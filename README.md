@@ -305,14 +305,14 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 
 ## ライセンスの注意
 
-* **本体コード**：MPL-2.0 推奨（Mozilla 標準・AMO 親和的）。
+* **本体コード**：MIT ライセンス（`LICENSE`）。
 * **kuromoji.js**：Apache-2.0。同梱の **IPADIC 辞書**（`dict/`）は
   ICOT/NAIST 由来の BSD 系ライセンス。いずれも再配布可・要表示。
 * **`src/engine/dict.js` と `data/wikt.json`（Wiktextract 由来）**：英語版 Wiktionary を
   [kaikki.org](https://kaikki.org)（Wiktextract）で機械可読化したものから抽出。
   **CC BY-SA 4.0**（表示＋継承）。したがって:
   * 配布時に出典表示（`NOTICE` を同梱）を必ず添える。
-  * この**データ部分**は CC BY-SA 4.0 を継承する（コードは MPL のままで可＝集合著作物）。
+  * この**データ部分**は CC BY-SA 4.0 を継承する（コードは MIT のままで可＝集合著作物）。
 * **`aozora/`（評価用コーパス）**：青空文庫の著作権切れ作品の本文。配布パッケージには含めない。
 * **使わなかったもの**：市販国語辞典（広辞苑・大辞林等）由来のデータは
   著作権上バンドル不可。出所不明の変換辞書も使用しない。

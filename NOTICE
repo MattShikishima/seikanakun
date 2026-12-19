@@ -12,16 +12,17 @@ This add-on bundles and/or derives from the following works:
    - Files: dict/*.dat.gz
    - License: BSD-style (ICOT / NAIST mecab-ipadic derivative)
 
-3. Historical-kana lexicon (src/engine/dict.js)
+3. Historical-kana lexicon (src/engine/dict.js, data/wikt.json)
    - Derived from the English Wiktionary via kaikki.org (Wiktextract).
    - Source work: English Wiktionary (https://en.wiktionary.org)
    - Extraction: kaikki.org / Wiktextract (https://kaikki.org)
    - License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)
      https://creativecommons.org/licenses/by-sa/4.0/
-   - The data in src/engine/dict.js is a derivative of Wiktionary content
+   - The data in src/engine/dict.js and data/wikt.json is a derivative of Wiktionary content
      and is therefore made available under CC BY-SA 4.0. Attribution is
      required; derivatives of this data must remain under CC BY-SA 4.0.
 
-The add-on's own source code (everything except the above) may be licensed
-separately (MPL-2.0 recommended). CC BY-SA applies to the dictionary data in
-src/engine/dict.js as an aggregate/collective work.
+The add-on's own source code (everything except the above) is licensed under
+the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in
+src/engine/dict.js and data/wikt.json, which are combined with the code as an
+aggregate/collective work.
