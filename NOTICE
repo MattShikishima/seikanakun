@@ -1,0 +1,27 @@
+正仮名くん (Seikana-kun) — third-party components and attributions
+==================================================================
+
+This add-on bundles and/or derives from the following works:
+
+1. kuromoji.js
+   - Files: src/vendor/kuromoji.js (patched; see README「kuromoji 同梱のメモ」)
+   - License: Apache License 2.0
+   - https://github.com/takuyaa/kuromoji.js
+
+2. IPADIC (bundled kuromoji dictionary)
+   - Files: dict/*.dat.gz
+   - License: BSD-style (ICOT / NAIST mecab-ipadic derivative)
+
+3. Historical-kana lexicon (src/engine/dict.js)
+   - Derived from the English Wiktionary via kaikki.org (Wiktextract).
+   - Source work: English Wiktionary (https://en.wiktionary.org)
+   - Extraction: kaikki.org / Wiktextract (https://kaikki.org)
+   - License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)
+     https://creativecommons.org/licenses/by-sa/4.0/
+   - The data in src/engine/dict.js is a derivative of Wiktionary content
+     and is therefore made available under CC BY-SA 4.0. Attribution is
+     required; derivatives of this data must remain under CC BY-SA 4.0.
+
+The add-on's own source code (everything except the above) may be licensed
+separately (MPL-2.0 recommended). CC BY-SA applies to the dictionary data in
+src/engine/dict.js as an aggregate/collective work.

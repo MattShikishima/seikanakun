@@ -1,0 +1,34 @@
+// popup.js — 設定 GUI(有効化 / 踊り字 / 仮名書き和語補正 / 合略仮名 / 変体仮名)。変更を storage に保存し、現在のタブを再変換。
+"use strict";
+
+const $enabled = document.getElementById("enabled");
+const $odoriji = document.getElementById("odoriji");
+const $fallback = document.getElementById("fallback");
+const $ligature = document.getElementById("ligature");
+const $hentaigana = document.getElementById("hentaigana");
+
+async function load() {
+  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, ligature: false, hentaigana: false });
+  $enabled.checked = r.enabled;
+  $odoriji.checked = r.odoriji;
+  $fallback.checked = r.fallback;
+  $ligature.checked = r.ligature;
+  $hentaigana.checked = r.hentaigana;
+}
+
+async function save() {
+  await browser.storage.local.set({
+    enabled: $enabled.checked, odoriji: $odoriji.checked, fallback: $fallback.checked,
+    ligature: $ligature.checked, hentaigana: $hentaigana.checked
+  });
+  // 現在のタブに再変換を依頼(content script の無いページは無視)
+  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tabs[0]) browser.tabs.sendMessage(tabs[0].id, { type: "apply" }).catch(() => {});
+}
+
+$enabled.addEventListener("change", save);
+$odoriji.addEventListener("change", save);
+$fallback.addEventListener("change", save);
+$ligature.addEventListener("change", save);
+$hentaigana.addEventListener("change", save);
+load();

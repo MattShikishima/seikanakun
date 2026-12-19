@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "正仮名くん (Seikana-kun)",
+  "version": "0.7.0",
+  "description": "現代仮名遣いのウェブページを歴史的仮名遣いへ変換します(漢字は現代字体のまま)。形態素解析(kuromoji)搭載。踊り字オプション付き。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "seikanakun@matthias",
+      "strict_min_version": "115.0"
+    }
+  },
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "96": "icons/icon-96.png", "128": "icons/icon-128.png" },
+  "permissions": ["storage"],
+  "background": {
+    "scripts": [
+      "src/vendor/kuromoji.js",
+      "src/engine/kana.js",
+      "src/engine/lexicon.js",
+      "src/engine/dict.js",
+      "src/engine/convert.js",
+      "src/background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "正仮名くん",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png" },
+    "default_popup": "src/popup.html"
+  }
+}

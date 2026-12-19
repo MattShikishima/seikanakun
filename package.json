@@ -1,0 +1,16 @@
+{
+  "name": "seikanakun",
+  "version": "1.0.0",
+  "description": "現代仮名遣いのウェブページを **歴史的仮名遣い** へ変換する Firefox 拡張機能。 漢字は現代字体のまま（旧字体には変換しない）。促音・拗音は伝統的に **大書き** で綴る（例：勝って → 勝つて）。外来語（片仮名）は変換しない。",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test-engine.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "kuromoji": "^0.1.2"
+  }
+}

@@ -1,0 +1,46 @@
+// background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
+//
+// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,convert → 本ファイル。
+// 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
+"use strict";
+
+let tokenizer = null;
+
+// 辞書読み込みは非同期。完了するまで変換要求は待たせる。
+const ready = new Promise((resolve) => {
+  try {
+    kuromoji
+      .builder({ dicPath: browser.runtime.getURL("dict/") })
+      .build((err, tok) => {
+        if (err) {
+          console.error("[正仮名くん] 辞書の読み込みに失敗しました:", err);
+          resolve(); // フォールバック(辞書のみ最長一致)で動く
+          return;
+        }
+        tokenizer = tok;
+        console.log("[正仮名くん] 形態素解析器の準備完了");
+        resolve();
+      });
+  } catch (e) {
+    console.error("[正仮名くん] kuromoji 初期化エラー:", e);
+    resolve();
+  }
+});
+
+// content.js からの変換要求。tokenizer 準備後に処理する。
+//   runs: テキストノードのラン(1語が複数ノードに割れる場合の連結解析用)
+//   rt  : ルビ読み(単独文字列)
+//   odoriji: 踊り字(繰返し記号)を使うか
+//   ligature / hentaigana: 合略仮名・助詞の変体仮名を使うか(本文のみ。ルビ読みには使わない)
+browser.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.type === "convert" && Array.isArray(msg.runs)) {
+    const od = !!msg.odoriji;
+    const fb = !!msg.fallback; // Tier 4 仮名ラン・フォールバック
+    const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana };
+    return ready.then(() => ({
+      runs: msg.runs.map((strings) => SK.convertRun(strings, tokenizer, od, fb, style)),
+      rt: (msg.rt || []).map((s) => SK.convert(s, tokenizer, od, fb))
+    }));
+  }
+  // それ以外は他リスナに委ねる(undefined を返す)。ツールバーの切替は popup が担う。
+});

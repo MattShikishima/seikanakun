@@ -1,0 +1,1210 @@
+[
+{
+"name": "043014_000015",
+"split": "dev",
+"author": "芥川竜之介",
+"title": "アグニの神",
+"sub": "",
+"chars": 8324
+},
+{
+"name": "000069_045761",
+"split": "test",
+"author": "芥川竜之介",
+"title": "河童",
+"sub": "",
+"chars": 38546
+},
+{
+"name": "000038_000037",
+"split": "dev",
+"author": "芥川竜之介",
+"title": "戯作三昧",
+"sub": "",
+"chars": 21391
+},
+{
+"name": "000158_043751",
+"split": "test",
+"author": "芥川竜之介",
+"title": "侏儒の言葉",
+"sub": "",
+"chars": 37913
+},
+{
+"name": "000144_002325",
+"split": "dev",
+"author": "芥川竜之介",
+"title": "仙人",
+"sub": "",
+"chars": 3337
+},
+{
+"name": "043015_000170",
+"split": "dev",
+"author": "芥川竜之介",
+"title": "杜子春",
+"sub": "",
+"chars": 9412
+},
+{
+"name": "042377_000040",
+"split": "dev",
+"author": "芥川竜之介",
+"title": "歯車",
+"sub": "",
+"chars": 25706
+},
+{
+"name": "055721_000048",
+"split": "test",
+"author": "芥川竜之介",
+"title": "本所両国",
+"sub": "",
+"chars": 21309
+},
+{
+"name": "043017_000098",
+"split": "test",
+"author": "芥川竜之介",
+"title": "蜜柑",
+"sub": "",
+"chars": 3173
+},
+{
+"name": "000186_004308",
+"split": "test",
+"author": "芥川竜之介",
+"title": "夢",
+"sub": "",
+"chars": 6485
+},
+{
+"name": "000818_049679",
+"split": "dev",
+"author": "石川啄木",
+"title": "弓町より",
+"sub": "",
+"chars": 8814
+},
+{
+"name": "057475_004557",
+"split": "dev",
+"author": "泉鏡花",
+"title": "海城発電",
+"sub": "",
+"chars": 12454
+},
+{
+"name": "004997_004560",
+"split": "dev",
+"author": "泉鏡花",
+"title": "化鳥",
+"sub": "",
+"chars": 18368
+},
+{
+"name": "003423_048403",
+"split": "dev",
+"author": "泉鏡花",
+"title": "紅玉",
+"sub": "",
+"chars": 11803
+},
+{
+"name": "000521_043466",
+"split": "dev",
+"author": "泉鏡花",
+"title": "高野聖",
+"sub": "",
+"chars": 37235
+},
+{
+"name": "003542_048411",
+"split": "test",
+"author": "泉鏡花",
+"title": "伯爵の釵",
+"sub": "",
+"chars": 20141
+},
+{
+"name": "057471_001091",
+"split": "dev",
+"author": "泉鏡花",
+"title": "竜潭譚",
+"sub": "",
+"chars": 15268
+},
+{
+"name": "053871_057164",
+"split": "dev",
+"author": "丘浅次郎",
+"title": "理科教育の根底",
+"sub": "",
+"chars": 6061
+},
+{
+"name": "058305_004996",
+"split": "dev",
+"author": "岡本かの子",
+"title": "愛",
+"sub": "",
+"chars": 1706
+},
+{
+"name": "058399_004182",
+"split": "dev",
+"author": "岡本かの子",
+"title": "汗",
+"sub": "",
+"chars": 1508
+},
+{
+"name": "058299_004178",
+"split": "test",
+"author": "岡本かの子",
+"title": "蝙蝠",
+"sub": "",
+"chars": 11367
+},
+{
+"name": "045496_001313",
+"split": "dev",
+"author": "岡本綺堂",
+"title": "魚妖",
+"sub": "",
+"chars": 6846
+},
+{
+"name": "045617_001309",
+"split": "dev",
+"author": "岡本綺堂",
+"title": "番町皿屋敷",
+"sub": "",
+"chars": 34246
+},
+{
+"name": "016032_024436",
+"split": "dev",
+"author": "折口信夫",
+"title": "最古日本の女性生活の根柢",
+"sub": "",
+"chars": 9601
+},
+{
+"name": "046383_047189",
+"split": "dev",
+"author": "折口信夫",
+"title": "詩語としての日本語",
+"sub": "",
+"chars": 13472
+},
+{
+"name": "004398_004388",
+"split": "dev",
+"author": "折口信夫",
+"title": "死者の書",
+"sub": "",
+"chars": 64249
+},
+{
+"name": "016031_024437",
+"split": "test",
+"author": "折口信夫",
+"title": "水の女",
+"sub": "",
+"chars": 18760
+},
+{
+"name": "046385_047826",
+"split": "dev",
+"author": "折口信夫",
+"title": "役者の一生",
+"sub": "",
+"chars": 15477
+},
+{
+"name": "046386_045498",
+"split": "dev",
+"author": "折口信夫",
+"title": "山越しの阿弥陀像の画因",
+"sub": "",
+"chars": 15222
+},
+{
+"name": "000427_047552",
+"split": "test",
+"author": "梶井基次郎",
+"title": "桜の樹の下には",
+"sub": "",
+"chars": 1780
+},
+{
+"name": "004822_013217",
+"split": "test",
+"author": "菊池寛",
+"title": "真珠夫人",
+"sub": "",
+"chars": 297935
+},
+{
+"name": "044861_044644",
+"split": "test",
+"author": "岸田国士",
+"title": "演出者として",
+"sub": "",
+"chars": 1321
+},
+{
+"name": "001436_043787",
+"split": "test",
+"author": "幸田露伴",
+"title": "観画談",
+"sub": "",
+"chars": 16205
+},
+{
+"name": "050351_043289",
+"split": "dev",
+"author": "幸田露伴",
+"title": "五重塔",
+"sub": "",
+"chars": 56483
+},
+{
+"name": "001438_043788",
+"split": "dev",
+"author": "幸田露伴",
+"title": "骨董",
+"sub": "",
+"chars": 18950
+},
+{
+"name": "053933_043502",
+"split": "dev",
+"author": "斎藤茂吉",
+"title": "仏法僧鳥",
+"sub": "",
+"chars": 5465
+},
+{
+"name": "049599_043503",
+"split": "dev",
+"author": "斎藤茂吉",
+"title": "遍路",
+"sub": "",
+"chars": 2916
+},
+{
+"name": "056808_042868",
+"split": "dev",
+"author": "坂口安吾",
+"title": "悪妻論",
+"sub": "",
+"chars": 3713
+},
+{
+"name": "045734_045809",
+"split": "dev",
+"author": "坂口安吾",
+"title": "新らしき性格感情",
+"sub": "",
+"chars": 1279
+},
+{
+"name": "045735_045811",
+"split": "test",
+"author": "坂口安吾",
+"title": "新らしき文学",
+"sub": "",
+"chars": 3671
+},
+{
+"name": "057478_042911",
+"split": "dev",
+"author": "坂口安吾",
+"title": "家康",
+"sub": "",
+"chars": 12085
+},
+{
+"name": "056809_045825",
+"split": "dev",
+"author": "坂口安吾",
+"title": "意慾的創作文章の形式と方法",
+"sub": "",
+"chars": 7945
+},
+{
+"name": "056800_042867",
+"split": "dev",
+"author": "坂口安吾",
+"title": "オモチャ箱",
+"sub": "",
+"chars": 22922
+},
+{
+"name": "056811_042886",
+"split": "dev",
+"author": "坂口安吾",
+"title": "咢堂小論",
+"sub": "",
+"chars": 7026
+},
+{
+"name": "042616_043024",
+"split": "dev",
+"author": "坂口安吾",
+"title": "風博士",
+"sub": "",
+"chars": 5433
+},
+{
+"name": "057479_043004",
+"split": "test",
+"author": "坂口安吾",
+"title": "閑山",
+"sub": "",
+"chars": 7123
+},
+{
+"name": "056812_042864",
+"split": "test",
+"author": "坂口安吾",
+"title": "教祖の文学",
+"sub": "――小林秀雄論――",
+"chars": 13400
+},
+{
+"name": "045720_045880",
+"split": "dev",
+"author": "坂口安吾",
+"title": "講談先生",
+"sub": "",
+"chars": 1722
+},
+{
+"name": "045738_045832",
+"split": "dev",
+"author": "坂口安吾",
+"title": "枯淡の風格を排す",
+"sub": "",
+"chars": 7479
+},
+{
+"name": "045737_045876",
+"split": "dev",
+"author": "坂口安吾",
+"title": "今日の感想",
+"sub": "",
+"chars": 620
+},
+{
+"name": "056801_045852",
+"split": "dev",
+"author": "坂口安吾",
+"title": "篠笹の陰の顔",
+"sub": "",
+"chars": 5955
+},
+{
+"name": "061162_042987",
+"split": "dev",
+"author": "坂口安吾",
+"title": "スタンダアルの文体",
+"sub": "",
+"chars": 1243
+},
+{
+"name": "057480_042978",
+"split": "dev",
+"author": "坂口安吾",
+"title": "禅僧",
+"sub": "",
+"chars": 9460
+},
+{
+"name": "057481_045807",
+"split": "dev",
+"author": "坂口安吾",
+"title": "小さな部屋",
+"sub": "",
+"chars": 15393
+},
+{
+"name": "045714_045846",
+"split": "dev",
+"author": "坂口安吾",
+"title": "茶番に寄せて",
+"sub": "",
+"chars": 3019
+},
+{
+"name": "045650_045890",
+"split": "dev",
+"author": "坂口安吾",
+"title": "土の中からの話",
+"sub": "",
+"chars": 10399
+},
+{
+"name": "056815_042901",
+"split": "dev",
+"author": "坂口安吾",
+"title": "デカダン文学論",
+"sub": "",
+"chars": 9645
+},
+{
+"name": "057482_042910",
+"split": "dev",
+"author": "坂口安吾",
+"title": "道鏡",
+"sub": "",
+"chars": 23023
+},
+{
+"name": "045742_045815",
+"split": "dev",
+"author": "坂口安吾",
+"title": "長島の死",
+"sub": "",
+"chars": 5317
+},
+{
+"name": "045728_045883",
+"split": "dev",
+"author": "坂口安吾",
+"title": "二十一",
+"sub": "",
+"chars": 10835
+},
+{
+"name": "056803_042847",
+"split": "dev",
+"author": "坂口安吾",
+"title": "二十七歳",
+"sub": "",
+"chars": 18990
+},
+{
+"name": "061161_042915",
+"split": "test",
+"author": "坂口安吾",
+"title": "花田清輝論",
+"sub": "",
+"chars": 1422
+},
+{
+"name": "056804_045803",
+"split": "dev",
+"author": "坂口安吾",
+"title": "母",
+"sub": "",
+"chars": 4523
+},
+{
+"name": "045716_045790",
+"split": "dev",
+"author": "坂口安吾",
+"title": "ピエロ伝道者",
+"sub": "",
+"chars": 2193
+},
+{
+"name": "045744_045828",
+"split": "dev",
+"author": "坂口安吾",
+"title": "悲願に就て",
+"sub": "――「文芸」の作品批評に関聯して――",
+"chars": 8377
+},
+{
+"name": "061138_045801",
+"split": "dev",
+"author": "坂口安吾",
+"title": "FARCE に就て",
+"sub": "",
+"chars": 10306
+},
+{
+"name": "044919_045861",
+"split": "dev",
+"author": "坂口安吾",
+"title": "文学のふるさと",
+"sub": "",
+"chars": 5217
+},
+{
+"name": "045746_045819",
+"split": "test",
+"author": "坂口安吾",
+"title": "文章その他",
+"sub": "",
+"chars": 4681
+},
+{
+"name": "056816_045838",
+"split": "dev",
+"author": "坂口安吾",
+"title": "文章の一形式",
+"sub": "",
+"chars": 4893
+},
+{
+"name": "056805_042899",
+"split": "test",
+"author": "坂口安吾",
+"title": "魔の退屈",
+"sub": "",
+"chars": 11498
+},
+{
+"name": "056818_045853",
+"split": "test",
+"author": "坂口安吾",
+"title": "文字と速力と文学",
+"sub": "",
+"chars": 3714
+},
+{
+"name": "045749_045888",
+"split": "dev",
+"author": "坂口安吾",
+"title": "予告殺人事件",
+"sub": "",
+"chars": 1250
+},
+{
+"name": "056819_042849",
+"split": "test",
+"author": "坂口安吾",
+"title": "余はベンメイす",
+"sub": "",
+"chars": 5932
+},
+{
+"name": "056807_042980",
+"split": "test",
+"author": "坂口安吾",
+"title": "流浪の追憶",
+"sub": "",
+"chars": 4231
+},
+{
+"name": "046792_046519",
+"split": "test",
+"author": "佐藤垢石",
+"title": "たぬき汁",
+"sub": "",
+"chars": 7029
+},
+{
+"name": "046520_046565",
+"split": "test",
+"author": "佐藤垢石",
+"title": "水垢を凝視す",
+"sub": "",
+"chars": 4922
+},
+{
+"name": "061603_059438",
+"split": "dev",
+"author": "佐藤春夫",
+"title": "夢に荷風先生を見る記",
+"sub": "",
+"chars": 2392
+},
+{
+"name": "043646_047034",
+"split": "dev",
+"author": "神西清",
+"title": "雪の宿り",
+"sub": "",
+"chars": 26135
+},
+{
+"name": "046597_004357",
+"split": "dev",
+"author": "太宰治",
+"title": "青森",
+"sub": "",
+"chars": 670
+},
+{
+"name": "045688_004356",
+"split": "dev",
+"author": "太宰治",
+"title": "五所川原",
+"sub": "",
+"chars": 699
+},
+{
+"name": "046599_004358",
+"split": "test",
+"author": "太宰治",
+"title": "純真",
+"sub": "",
+"chars": 496
+},
+{
+"name": "000268_000269",
+"split": "dev",
+"author": "太宰治",
+"title": "火の鳥",
+"sub": "",
+"chars": 38527
+},
+{
+"name": "053859_047990",
+"split": "dev",
+"author": "田中貢太郎",
+"title": "青い紐",
+"sub": "",
+"chars": 5772
+},
+{
+"name": "053860_047994",
+"split": "test",
+"author": "田中貢太郎",
+"title": "牡蠣船",
+"sub": "",
+"chars": 4644
+},
+{
+"name": "001615_047996",
+"split": "dev",
+"author": "田中貢太郎",
+"title": "蟇の血",
+"sub": "",
+"chars": 17094
+},
+{
+"name": "053861_047999",
+"split": "dev",
+"author": "田中貢太郎",
+"title": "水郷異聞",
+"sub": "",
+"chars": 18189
+},
+{
+"name": "053862_048000",
+"split": "dev",
+"author": "田中貢太郎",
+"title": "雑木林の中",
+"sub": "",
+"chars": 4190
+},
+{
+"name": "042343_048002",
+"split": "dev",
+"author": "田中貢太郎",
+"title": "提灯",
+"sub": "",
+"chars": 3488
+},
+{
+"name": "048249_000749",
+"split": "dev",
+"author": "種田山頭火",
+"title": "草木塔",
+"sub": "",
+"chars": 1190
+},
+{
+"name": "052018_045137",
+"split": "dev",
+"author": "土田耕平",
+"title": "峠",
+"sub": "",
+"chars": 3230
+},
+{
+"name": "049596_004625",
+"split": "dev",
+"author": "寺田寅彦",
+"title": "雨の上高地",
+"sub": "",
+"chars": 4525
+},
+{
+"name": "060611_056168",
+"split": "test",
+"author": "永井荷風",
+"title": "吾妻橋",
+"sub": "",
+"chars": 6546
+},
+{
+"name": "060628_051971",
+"split": "test",
+"author": "永井荷風",
+"title": "買出し",
+"sub": "",
+"chars": 5400
+},
+{
+"name": "060380_056409",
+"split": "test",
+"author": "永井荷風",
+"title": "枯葉の記",
+"sub": "",
+"chars": 2022
+},
+{
+"name": "060032_056410",
+"split": "test",
+"author": "永井荷風",
+"title": "勲章",
+"sub": "",
+"chars": 6936
+},
+{
+"name": "049642_050280",
+"split": "dev",
+"author": "永井荷風",
+"title": "里の今昔",
+"sub": "",
+"chars": 7515
+},
+{
+"name": "060631_060400",
+"split": "test",
+"author": "永井荷風",
+"title": "出版屋惣まくり",
+"sub": "",
+"chars": 3458
+},
+{
+"name": "050556_050448",
+"split": "test",
+"author": "永井荷風",
+"title": "すみだ川",
+"sub": "",
+"chars": 35085
+},
+{
+"name": "060636_051972",
+"split": "test",
+"author": "永井荷風",
+"title": "にぎり飯",
+"sub": "",
+"chars": 7453
+},
+{
+"name": "060637_059890",
+"split": "test",
+"author": "永井荷風",
+"title": "冬日の窓",
+"sub": "",
+"chars": 7644
+},
+{
+"name": "060710_050287",
+"split": "dev",
+"author": "永井荷風",
+"title": "虫干",
+"sub": "",
+"chars": 7022
+},
+{
+"name": "049670_050289",
+"split": "test",
+"author": "永井荷風",
+"title": "雪の日",
+"sub": "",
+"chars": 6076
+},
+{
+"name": "057874_053212",
+"split": "test",
+"author": "中谷宇吉郎",
+"title": "真夏の日本海",
+"sub": "",
+"chars": 4910
+},
+{
+"name": "000794_058842",
+"split": "dev",
+"author": "夏目漱石",
+"title": "三四郎",
+"sub": "",
+"chars": 173966
+},
+{
+"name": "056143_001746",
+"split": "dev",
+"author": "夏目漱石",
+"title": "それから",
+"sub": "",
+"chars": 176471
+},
+{
+"name": "045213_045084",
+"split": "dev",
+"author": "新美南吉",
+"title": "かぶと虫",
+"sub": "",
+"chars": 3808
+},
+{
+"name": "056452_045083",
+"split": "dev",
+"author": "新美南吉",
+"title": "耳",
+"sub": "",
+"chars": 7825
+},
+{
+"name": "050053_001792",
+"split": "test",
+"author": "萩原朔太郎",
+"title": "僕の孤独癖について",
+"sub": "",
+"chars": 4948
+},
+{
+"name": "003047_046643",
+"split": "dev",
+"author": "林芙美子",
+"title": "蛙",
+"sub": "",
+"chars": 2781
+},
+{
+"name": "059364_004599",
+"split": "dev",
+"author": "林芙美子",
+"title": "晩菊",
+"sub": "",
+"chars": 16014
+},
+{
+"name": "001856_004757",
+"split": "dev",
+"author": "原民喜",
+"title": "永遠のみどり",
+"sub": "",
+"chars": 11451
+},
+{
+"name": "001853_004748",
+"split": "dev",
+"author": "原民喜",
+"title": "壊滅の序曲",
+"sub": "",
+"chars": 29337
+},
+{
+"name": "001855_004755",
+"split": "dev",
+"author": "原民喜",
+"title": "鎮魂歌",
+"sub": "",
+"chars": 29002
+},
+{
+"name": "004680_001821",
+"split": "test",
+"author": "原民喜",
+"title": "夏の花",
+"sub": "",
+"chars": 12957
+},
+{
+"name": "001854_004747",
+"split": "dev",
+"author": "原民喜",
+"title": "廃墟から",
+"sub": "",
+"chars": 14381
+},
+{
+"name": "001852_004754",
+"split": "test",
+"author": "原民喜",
+"title": "火の唇",
+"sub": "",
+"chars": 10706
+},
+{
+"name": "001890_045347",
+"split": "test",
+"author": "牧野信一",
+"title": "鬼涙村",
+"sub": "",
+"chars": 14478
+},
+{
+"name": "049719_052919",
+"split": "dev",
+"author": "牧野信一",
+"title": "地球儀",
+"sub": "",
+"chars": 4313
+},
+{
+"name": "057876_043051",
+"split": "dev",
+"author": "正岡子規",
+"title": "あきまろに答ふ",
+"sub": "",
+"chars": 1798
+},
+{
+"name": "050379_003621",
+"split": "dev",
+"author": "正岡子規",
+"title": "犬",
+"sub": "",
+"chars": 1290
+},
+{
+"name": "046534_002533",
+"split": "test",
+"author": "正岡子規",
+"title": "歌よみに与ふる書",
+"sub": "",
+"chars": 17693
+},
+{
+"name": "047985_057362",
+"split": "test",
+"author": "正岡子規",
+"title": "俳人蕪村",
+"sub": "",
+"chars": 28255
+},
+{
+"name": "050400_042167",
+"split": "dev",
+"author": "正岡子規",
+"title": "墓",
+"sub": "",
+"chars": 5887
+},
+{
+"name": "050766_004417",
+"split": "test",
+"author": "宮沢賢治",
+"title": "イギリス海岸",
+"sub": "",
+"chars": 10679
+},
+{
+"name": "043753_001926",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "狼森と笊森、盗森",
+"sub": "",
+"chars": 5810
+},
+{
+"name": "046600_004421",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "蛙のゴム靴",
+"sub": "",
+"chars": 7761
+},
+{
+"name": "043755_001928",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "烏の北斗七星",
+"sub": "",
+"chars": 4968
+},
+{
+"name": "046606_004440",
+"split": "test",
+"author": "宮沢賢治",
+"title": "気のいい火山弾",
+"sub": "",
+"chars": 4250
+},
+{
+"name": "043737_048222",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "銀河鉄道の夜",
+"sub": "",
+"chars": 43907
+},
+{
+"name": "046601_004410",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "虔十公園林",
+"sub": "",
+"chars": 5097
+},
+{
+"name": "050762_004439",
+"split": "test",
+"author": "宮沢賢治",
+"title": "耕耘部の時計",
+"sub": "",
+"chars": 3584
+},
+{
+"name": "050763_000468",
+"split": "test",
+"author": "宮沢賢治",
+"title": "さいかち淵",
+"sub": "",
+"chars": 5534
+},
+{
+"name": "043760_001923",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "鹿踊りのはじまり",
+"sub": "",
+"chars": 6304
+},
+{
+"name": "046602_004442",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "十月の末",
+"sub": "",
+"chars": 4990
+},
+{
+"name": "043757_001930",
+"split": "test",
+"author": "宮沢賢治",
+"title": "水仙月の四日",
+"sub": "",
+"chars": 5877
+},
+{
+"name": "050764_004416",
+"split": "test",
+"author": "宮沢賢治",
+"title": "台川",
+"sub": "",
+"chars": 7911
+},
+{
+"name": "046603_001107",
+"split": "test",
+"author": "宮沢賢治",
+"title": "谷",
+"sub": "",
+"chars": 4640
+},
+{
+"name": "050767_004424",
+"split": "test",
+"author": "宮沢賢治",
+"title": "種山ヶ原",
+"sub": "",
+"chars": 8102
+},
+{
+"name": "043754_001927",
+"split": "test",
+"author": "宮沢賢治",
+"title": "注文の多い料理店",
+"sub": "",
+"chars": 5798
+},
+{
+"name": "043736_043735",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "『注文の多い料理店』序",
+"sub": "",
+"chars": 601
+},
+{
+"name": "043756_001929",
+"split": "test",
+"author": "宮沢賢治",
+"title": "月夜のでんしんばしら",
+"sub": "",
+"chars": 4529
+},
+{
+"name": "043752_001925",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "どんぐりと山猫",
+"sub": "",
+"chars": 6570
+},
+{
+"name": "046608_004438",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "楢ノ木大学士の野宿",
+"sub": "",
+"chars": 18799
+},
+{
+"name": "046604_004427",
+"split": "test",
+"author": "宮沢賢治",
+"title": "二十六夜",
+"sub": "",
+"chars": 17121
+},
+{
+"name": "050765_001064",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "二人の役人",
+"sub": "",
+"chars": 5176
+},
+{
+"name": "043758_001931",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "山男の四月",
+"sub": "",
+"chars": 5805
+},
+{
+"name": "046605_000472",
+"split": "dev",
+"author": "宮沢賢治",
+"title": "やまなし",
+"sub": "",
+"chars": 2812
+},
+{
+"name": "045679_002543",
+"split": "test",
+"author": "宮沢賢治",
+"title": "雪渡り",
+"sub": "",
+"chars": 6933
+},
+{
+"name": "045254_042226",
+"split": "test",
+"author": "森鴎外",
+"title": "花子",
+"sub": "",
+"chars": 5110
+},
+{
+"name": "058126_002078",
+"split": "test",
+"author": "森鴎外",
+"title": "舞姫",
+"sub": "",
+"chars": 16332
+},
+{
+"name": "052504_052454",
+"split": "test",
+"author": "柳田国男",
+"title": "遠野物語",
+"sub": "",
+"chars": 39327
+}
+]
