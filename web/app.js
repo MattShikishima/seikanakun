@@ -1,0 +1,41 @@
+// app.js — ウェブ版の画面。変換は worker.js(拡張機能と同じエンジン)が行う。
+"use strict";
+const $ = (id) => document.getElementById(id);
+const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
+const OPTS = ["odoriji", "fallback", "ligature", "hentaigana"];
+
+const worker = new Worker("web/worker.js");
+let seq = 0, note = ""; // note: 辞書が読めなかった時の注意書き(変換後も出しておく)
+
+worker.onmessage = (e) => {
+  const m = e.data;
+  if ("ready" in m) { // 辞書の読み込みが済んだ(失敗時は簡易変換で動く)
+    if (!m.ready) {
+      note = "辞書を読み込めませんでした。簡易変換（辞書の最長一致のみ）で動きます。";
+      console.error("[正仮名くん]", m.error);
+    }
+    status.textContent = note;
+    button.disabled = false;
+    return;
+  }
+  if (m.id !== seq) return; // 古い要求の結果は捨てる
+  output.value = m.out;
+  status.textContent = note;
+  button.disabled = false;
+};
+worker.onerror = (e) => {
+  status.textContent = "変換エンジンを起動できませんでした。";
+  console.error("[正仮名くん]", e.message);
+};
+
+function convert() {
+  const msg = { id: ++seq, text: input.value };
+  for (const k of OPTS) msg[k] = $(k).checked;
+  button.disabled = true;
+  status.textContent = "変換中…";
+  worker.postMessage(msg);
+}
+
+button.addEventListener("click", convert);
+// 設定を変えたら、変換済みの時だけ出力を作り直す
+for (const k of OPTS) $(k).addEventListener("change", () => { if (output.value) convert(); });
