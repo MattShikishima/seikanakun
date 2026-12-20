@@ -26,6 +26,9 @@
 
 更新は自動では来ないので、新しい版は同じく Releases から入れ直す（設定は引き継がれる）。
 
+手元の HTML ファイル（`file://`）も変換したい時は、`about:addons` → 正仮名くん → 「権限」で
+「ユーザーのコンピューター上のローカルファイルへのアクセス」をオンにする（Firefox の既定ではどのアドオンもオフ）。
+
 ---
 
 ## Firefox に読み込む（開発用）
@@ -249,6 +252,7 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 | 底本の流儀（〜やう、云ふて、用ひる） | 標準の綴りを採る | — |
 | 解析の誤り | 稀に品詞・分割を誤り、変換もつられる | 精度は kuromoji/IPADIC 依存 |
 | 初回の待ち | 辞書(約18MB)読込に数秒 | 常駐で2回目以降は即時 |
+| 手元の HTML ファイル（`file://`） | 既定では変換されない（Firefox がアドオンに手元のファイルへのアクセスを許していない） | `about:addons` → 正仮名くん → 「権限」で「ユーザーのコンピューター上のローカルファイルへのアクセス」（英語版は Access local files on your computer）をオンにする。またはウェブ版に貼るか、`python3 -m http.server` で `http://localhost:8000/` から開く |
 
 ### 踊り字（繰返し記号）オプション
 
