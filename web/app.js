@@ -5,6 +5,8 @@ const input = $("input"), output = $("output"), button = $("convert"), status = 
 const OPTS = ["odoriji", "fallback", "ligature", "hentaigana"];
 
 const worker = new Worker("web/worker.js");
+// 版数は拡張機能と同じ manifest.json から取る
+fetch("manifest.json").then((r) => r.json()).then((m) => { $("ver").textContent = "v" + m.version; }).catch(() => {});
 let seq = 0, note = ""; // note: 辞書が読めなかった時の注意書き(変換後も出しておく)
 
 worker.onmessage = (e) => {

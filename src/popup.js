@@ -31,4 +31,5 @@ $odoriji.addEventListener("change", save);
 $fallback.addEventListener("change", save);
 $ligature.addEventListener("change", save);
 $hentaigana.addEventListener("change", save);
+document.getElementById("ver").textContent = "v" + browser.runtime.getManifest().version;
 load();

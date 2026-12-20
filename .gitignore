@@ -1,3 +1,4 @@
 node_modules/
 backup-0.6.0/
+web-ext-artifacts/
 *.xpi

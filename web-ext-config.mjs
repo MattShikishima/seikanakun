@@ -1,0 +1,9 @@
+// web-ext の設定(npm run lint / build / sign)。配布物には拡張機能の実行に要るものだけを入れる。
+export default {
+  artifactsDir: "web-ext-artifacts",
+  ignoreFiles: [
+    "aozora", "backup-0.6.0", "data", "web", "index.html", ".nojekyll",
+    "*.cjs", "*.py", "*.mjs", "*.md", "package.json", "package-lock.json",
+  ],
+  build: { filename: "seikanakun-{version}.xpi", overwriteDest: true },
+};

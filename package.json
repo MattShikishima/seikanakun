@@ -1,16 +1,27 @@
 {
   "name": "seikanakun",
-  "version": "1.0.0",
-  "description": "現代仮名遣いのウェブページを **歴史的仮名遣い** へ変換する Firefox 拡張機能。 漢字は現代字体のまま（旧字体には変換しない）。促音・拗音は伝統的に **大書き** で綴る（例：勝って → 勝つて）。外来語（片仮名）は変換しない。",
-  "main": "index.js",
+  "version": "0.7.1",
+  "description": "現代仮名遣いを歴史的仮名遣ひに変換する Firefox 拡張機能とウェブ版",
   "scripts": {
-    "test": "node test-engine.cjs"
+    "test": "node test-engine.cjs",
+    "lint": "web-ext lint",
+    "build": "web-ext build",
+    "sign": "web-ext sign --channel=unlisted"
   },
   "keywords": [],
-  "author": "",
+  "author": "Matt Shikishima",
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "kuromoji": "^0.1.2"
+  },
+  "devDependencies": {
+    "web-ext": "^10.10.0"
+  },
+  "private": true,
+  "homepage": "https://mattshikishima.github.io/seikanakun/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MattShikishima/seikanakun.git"
   }
 }

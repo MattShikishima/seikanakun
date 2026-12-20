@@ -4,7 +4,7 @@
 漢字は現代字体のまま（旧字体には変換しない）。促音は伝統的に **大書き**
 で綴る（例：勝って → 勝つて）。外来語（片仮名）は変換しない。
 
-> **状態：v0.7.0** — **kuromoji.js**（形態素解析）＋ **Wiktextract 由来の辞書**。
+> **状態：v0.7.1** — **kuromoji.js**（形態素解析）＋ **Wiktextract 由来の辞書**。
 > 0.7.0 は精度の見直し版で、方針は **「迷ったら変えない」**（誤変換を減らす側に倒す）。
 > 青空文庫の新仮名／旧仮名の並行版 151 作品で測ると、検証用 56 作品（調整に使っていない）で
 > 誤変換が **1,057 → 322 件**、変換漏れが **3,121 → 1,339 件**
@@ -13,6 +13,18 @@
 **ウェブ版**：<https://mattshikishima.github.io/seikanakun/> で手元の文を変換できる。
 拡張機能と同じエンジン・辞書・設定（踊り字・仮名書き和語の補正・合略仮名・変体仮名）で、
 変換はブラウザ内で行う（`index.html`・`web/`。辞書 `dict/` とエンジン `src/engine/` はリポジトリのものをそのまま読む）。
+
+---
+
+## インストール
+
+[Releases](https://github.com/MattShikishima/seikanakun/releases) から最新の
+`seikanakun-<版>.xpi` を Firefox で開く（または Firefox のウィンドウへドラッグ＆ドロップ）と
+インストールできる。Mozilla の署名済み（AMO 非掲載）なので、通常版の Firefox 140 以降でそのまま入る。
+入れたら日本語のページを開くだけで変換される。設定はツールバーのアイコンから。
+変換はすべてブラウザ内で行い、ページの文をどこにも送らない。
+
+更新は自動では来ないので、新しい版は同じく Releases から入れ直す（設定は引き継がれる）。
 
 ---
 
@@ -32,7 +44,7 @@
 うまく動かない時は `about:debugging` の当拡張の **「調査」** からコンソールを開き、
 `[正仮名くん] 形態素解析器の準備完了` が出ているか確認する（辞書読込エラーもここに出る）。
 
-一時アドオンは Firefox を再起動すると消えます。恒久利用は AMO 署名が必要（下記）。
+一時アドオンは Firefox を再起動すると消えます。配布用のパッケージの作り方は「リリース」を参照。
 
 ---
 
@@ -40,6 +52,8 @@
 
 ```
 manifest.json            拡張機能の定義(MV3, Firefox)
+icons/                   アイコン(make-icons.py で生成)
+index.html, web/         ウェブ版(GitHub Pages)。web/worker.js が拡張機能と同じエンジンを読む
 dict/*.dat.gz            kuromoji の辞書(IPADIC, 約18MB) ← 起動時に読み込む
 src/
   vendor/kuromoji.js     kuromoji 本体(npm build)。※下記のパッチ済み
@@ -59,8 +73,10 @@ eval-aozora.cjs          並行コーパスで誤変換・変換漏れを数え�
 fetch-aozora-pairs.py    青空文庫の新仮名/旧仮名 並行版をまとめて取得(aozora/pairs/)
 convert-file.cjs         プレーンテキスト一括変換: node convert-file.cjs [--odoriji] [--fallback] in.txt
 compare-aozora.py        1作品を URL 2つから取得して文字一致率を見る簡易版
-backup-0.6.0/            0.7.0 で書き換える前のソース一式(不要なら削除してよい)
-node_modules/            開発用(kuromoji)。配布物には不要
+web-ext-config.mjs       npm run lint / build / sign の設定(配布物に入れるファイル)
+make-icons.py            アイコン生成(Noto Serif CJK JP の ゑ)
+CHANGELOG.md             変更履歴
+node_modules/            開発用(kuromoji・web-ext)。配布物には不要
 ```
 
 ### 処理の流れ
@@ -298,6 +314,27 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 
 ---
 
+## リリース
+
+```
+npm install                  # 初回のみ(kuromoji・web-ext)
+npm test                     # 回帰テスト
+npm run lint                 # web-ext lint(警告 1 件は下記)
+npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
+npm run sign                 # Mozilla に送って署名(AMO 非掲載)。要 API キー
+```
+
+* 版数は `manifest.json` と `package.json` の両方を上げ、`CHANGELOG.md` に書く。
+* `npm run sign` は AMO の API キーを環境変数 `WEB_EXT_API_KEY`・`WEB_EXT_API_SECRET` から読む
+  （<https://addons.mozilla.org/developers/addon/api/key/>）。署名済みの `.xpi` は
+  `web-ext-artifacts/` に出るので、それを GitHub の Release に添付する。
+* `web-ext lint` の警告 `DANGEROUS_EVAL` は `kuromoji.js` に同梱された lodash の
+  `Function('return this')()`（大域オブジェクトの検出。ブラウザでは実行されない）。
+  vendor ファイルは npm の build のままにしておく。
+* 拡張機能の ID（`seikanakun@mattshikishima.github.io`）は署名後は変えられない。
+
+---
+
 ## ロードマップ
 
 1. **ルビの字音仮名遣い**：`<rt>` を親文字（漢字）と突き合わせて変換する
@@ -320,5 +357,5 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 * **`aozora/`（評価用コーパス）**：青空文庫の著作権切れ作品の本文。配布パッケージには含めない。
 * **使わなかったもの**：市販国語辞典（広辞苑・大辞林等）由来のデータは
   著作権上バンドル不可。出所不明の変換辞書も使用しない。
-* **AMO 公開**：署名が必要。現状は素の JS（最小化なし）で可読ソース提出は容易。
-  `node_modules/`・`data/`・`aozora/`・`backup-0.6.0/` は配布パッケージから除外する。
+* **配布パッケージ**には拡張機能の実行に要るものだけを入れる（`web-ext-config.mjs`）。
+  `LICENSE` と `NOTICE` は同梱する。
