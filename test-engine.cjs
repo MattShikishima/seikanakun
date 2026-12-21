@@ -6,7 +6,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js"]) require(path.join(engine, f));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
 const CASES = {
@@ -222,6 +222,33 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     n++;
     if (JSON.stringify(got) !== JSON.stringify(["學", "がく", "校", "こう"]) && JSON.stringify(got) !== JSON.stringify(["學", "がく", "校", "かう"])) fails.push(`[旧字体+ラン] → ${JSON.stringify(got)}`);
   }
+  // 片仮名(0.10.0、設定): 小書きを大書きに。戦前に ヂ・ヅ・ヰ・ヱ で書いた語は表から
+  const KT = { model: true, kata: true };
+  run("片仮名: 小書きを大書きに", [
+    ["インターネットでチョコレートを買う。", "インターネツトでチヨコレートを買ふ。"], ["ファイルをウィキペディアに置く。", "フアイルをウイキペデイアに置く。"],
+    ["ヴァイオリンとティーカップ", "ヴアイオリンとテイーカツプ"], ["コンピューター", "コンピユーター"], ["サボってばかり", "サボつてばかり"],
+    ["一ヶ月と三ヵ所"], ["ドアを開ける"], ["クヮルテット", "クワルテツト"]
+  ], (s) => SK.convert(s, tok, false, true, KT));
+  run("片仮名: ヂ・ヅ の語", [
+    ["ラジオを聞く。", "ラヂオを聞く。"], ["スタジオでオレンジを食べる。", "スタヂオでオレンヂを食べる。"], ["ラジオドラマとカーラジオ", "ラヂオドラマとカーラヂオ"],
+    ["エンジンをかける。", "エンヂンをかける。"], ["ラジウムとパラジウム", "ラヂウムとパラヂウム"], ["イタズラをするオヤジ", "イタヅラをするオヤヂ"],
+    // 現代と同じ綴りの方が多かった語・借用元との対応がはっきりしない語は、大書きにするだけ
+    ["ウイスキーとウィスキー", "ウイスキーとウイスキー"], ["ビルディング", "ビルデイング"], ["デジタル"], ["ページをめくる。"], ["ジャズ", "ジヤズ"], ["ラジオン"]
+  ], (s) => SK.convert(s, tok, false, true, KT));
+  run("片仮名: 既に歴史的仮名遣いの文・設定なし", [["さうしてラジオを聞いてゐた。"]], (s) => SK.convert(s, tok, false, true, KT));
+  run("片仮名: 設定が無ければ変えない", [["インターネットでラジオを聞く。"]], (s) => SK.convert(s, tok, false, true, { model: true }));
+  // 長さの変わる置き換え(SK.spanReplace): ノードで割れた語は、範囲の最初の字のノードへ置き、前後の字は元のノードへ
+  {
+    const sr = (strings, start, n, s) => {
+      const text = strings.join(""), pieces = SK.analyze(text, tok, true, false);
+      const ok = SK.spanReplace(pieces, start, n, s, "test");
+      return (ok ? "" : "×") + pieces.map((p) => p.conv).join("");
+    };
+    run("長さの変わる置き換え", [
+      ["今日はかじだ。|3|2|くわじ", "今日はくわじだ。"], ["今日はかじだ。|3|2|かぢ", "今日はかぢだ。"], ["台所にいた。|2|3|X", "台所X。"],
+      ["さうしてかじを見てゐた。|4|2|くわじ", "×さうしてかじを見てゐた。"]
+    ], (s) => { const [t, a, n, r] = s.split("|"); return sr([t], +a, +n, r); });
+  }
   // ルビの読み(0.10.0): 親文字と突き合わせて決める。入力は「親文字《読み》」
   run("ルビ: 親文字から決める", [
     ["学校《がっこう》", "がくかう"], ["今日《きょう》", "けふ"], ["地震《じしん》", "ぢしん"], ["自信《じしん》", "じしん"], ["公園《こうえん》", "こうゑん"],
@@ -242,6 +269,17 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   const styledRuns = [
     [["そんなこ", "とはない"], ["そんな\u{1B123}", "はない"]] // サロゲート対は割らずに先頭ノードへ
   ];
+  // 片仮名の語がノードで割れた時: 同じ長さなら 1 字ずつ、長さが変われば(ディッケンス → ヂツケンス)範囲の最初の字のノードへ
+  const kataRuns = [
+    [["ラ", "ジオを聞", "く"], ["ラ", "ヂオを聞", "く"]], [["インターネッ", "トで買", "う"], ["インターネツ", "トで買", "ふ"]],
+    [["私はディッ", "ケンス", "を読んだ"], ["私はヂツケンス", "", "を読んだ"]]
+  ];
+  for (const [input, exp] of kataRuns) {
+    const got = SK.convertRun(input, tok, false, true, { kata: true });
+    n++;
+    if (show) console.log("  " + JSON.stringify(input) + " → " + JSON.stringify(got));
+    if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換+片仮名] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
+  }
   for (const [input, exp] of styledRuns) {
     const got = SK.convertRun(input, tok, false, true, { ligature: true });
     n++;

@@ -569,7 +569,7 @@ globalThis.SK = globalThis.SK || {};
   };
 
   // ---- 表記の好み(任意): 合略仮名・変体仮名 ---------------------------------------------
-  //   style = { ligature, hentaigana, model, kyuji }(model は文脈モデルの有無で、SK.analyze に渡すだけ。kyuji は旧字体への変換で、kyuji.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  //   style = { ligature, hentaigana, model, kyuji, kata }(model は文脈モデルの有無で、SK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
   //   変体仮名: 助詞 は → 𛂦(者, HA-9) / に → 𛂋(爾・尓, NI-5)。
@@ -599,12 +599,54 @@ globalThis.SK = globalThis.SK || {};
     return useOdoriji ? SK.odoriji(s) : s;
   };
 
-  // 1文字列の変換(単独ノード・ルビ読み・単体テスト用)
-  SK.convert = function (text, tokenizer, useOdoriji, useFallback, style) {
-    if (!tokenizer) return SK.convertString(text);
+  // ---- 長さの変わる置き換え(共通) -------------------------------------------------------
+  // 元の文の [start, start+n) を s に置き換える。s の長さは n と違ってよく(かじ → くわじ、ラディオ → ラヂオ)、
+  // 範囲はトークンの境目に合っていなくてよい。返り値: 置き換えたか。
+  //   ・既に歴史的仮名遣いの文(keep)と、範囲の端で長さの変わっているトークンには触らない(false)
+  //   ・同じ長さなら 1 字ずつ書く。違う長さなら、先頭のトークンに「範囲より前の字＋s」、最後のトークンに
+  //     「範囲より後ろの字」を持たせ、間のトークンは空にする。head / tail は、元の位置のまま残った字数で、
+  //     convertRun が s を範囲の最初の字のノードへ、残りを元のノードへ配るのに使う
+  SK.spanReplace = function (pieces, start, n, s, rule) {
+    const end = start + n;
+    let lo = 0, hi = pieces.length - 1, first = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (pieces[mid].start + pieces[mid].L > start) { first = mid; hi = mid - 1; } else lo = mid + 1; }
+    if (first < 0 || pieces[first].start > start) return false;
+    let last = first;
+    while (last + 1 < pieces.length && pieces[last + 1].start < end) last++;
+    if (pieces[last].start + pieces[last].L < end) return false;
+    const plain = (p) => p.conv.length === p.L && !p.span;
+    for (let i = first; i <= last; i++) if (pieces[i].keep) return false;
+    const A = pieces[first], B = pieces[last], a = start - A.start, b = B.start + B.L - end;
+    if ((a > 0 && !plain(A)) || (b > 0 && !plain(B))) return false;
+    let same = s.length === n;
+    for (let i = first; i <= last && same; i++) same = plain(pieces[i]);
+    if (same) {
+      for (let i = first; i <= last; i++) {
+        const p = pieces[i], c = p.conv.split("");
+        for (let k = 0; k < p.L; k++) { const at = p.start + k - start; if (at >= 0 && at < n) c[k] = s[at]; }
+        p.conv = c.join(""); p.rule = rule; p.cand = false;
+      }
+      return true;
+    }
+    const tailStr = b > 0 ? B.conv.slice(B.L - b) : "";
+    for (let i = first; i <= last; i++) { const p = pieces[i]; p.conv = i === first ? p.conv.slice(0, a) + s : ""; p.head = i === first ? a : 0; p.tail = 0; p.span = true; p.rule = rule; p.cand = false; }
+    B.conv += tailStr; B.tail = b;
+    return true;
+  };
+
+  // 解析から表記の好み・旧字体・片仮名までの共通の手順(convert / convertRun)
+  function process(text, tokenizer, useFallback, style) {
     const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model);
     applyStyle(pieces, style);
     if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces);
+    if (style && style.kata && SK.kataApply) SK.kataApply(text, pieces);
+    return pieces;
+  }
+
+  // 1文字列の変換(単独ノード・ルビ読み・単体テスト用)
+  SK.convert = function (text, tokenizer, useOdoriji, useFallback, style) {
+    if (!tokenizer) return SK.convertString(text);
+    const pieces = process(text, tokenizer, useFallback, style);
     let out = "";
     for (const p of pieces) out += p.conv;
     return finish(out, useOdoriji, style);
@@ -614,6 +656,7 @@ globalThis.SK = globalThis.SK || {};
   // strings を連結して解析し、出力を元のノード境界へ配り直す。
   //   ・長さが変わらないトークンは元の文字境界どおりに分配(ルビ 買|ふ が綺麗)
   //   ・長さが変わるトークンは先頭ノードへまとめて置く
+  //   ・SK.spanReplace が置き換えた範囲は、範囲の最初の字のノードへ置き、範囲の前後の字は元のノードへ
   SK.convertRun = function (strings, tokenizer, useOdoriji, useFallback, style) {
     if (!tokenizer) return strings.map((s) => SK.convertString(s));
     const concat = strings.join("");
@@ -630,12 +673,15 @@ globalThis.SK = globalThis.SK || {};
       }
       return ans;
     };
-    const pieces = SK.analyze(concat, tokenizer, useFallback, style && style.model);
-    applyStyle(pieces, style);
-    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(concat, pieces);
+    const pieces = process(concat, tokenizer, useFallback, style);
     for (const p of pieces) {
       // 文字ごとに配るのは長さが同じ時だけ。サロゲート対(𛄣 等)は割らずに先頭ノードへ
-      if (p.conv.length === p.L && !/[\uD800-\uDFFF]/.test(p.conv)) {
+      if (p.span) {
+        const h = p.head || 0, tl = p.tail || 0, mid = p.conv.length - h - tl;
+        for (let i = 0; i < h; i++) out[segOf(p.start + i)] += p.conv[i];
+        if (mid > 0) out[segOf(p.start + h)] += p.conv.substr(h, mid);
+        for (let i = 0; i < tl; i++) out[segOf(p.start + p.L - tl + i)] += p.conv[h + mid + i];
+      } else if (p.conv.length === p.L && !/[\uD800-\uDFFF]/.test(p.conv)) {
         for (let i = 0; i < p.L; i++) out[segOf(p.start + i)] += p.conv[i];
       } else {
         out[segOf(p.start)] += p.conv;

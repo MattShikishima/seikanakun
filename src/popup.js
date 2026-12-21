@@ -8,9 +8,10 @@ const $model = document.getElementById("model");
 const $ligature = document.getElementById("ligature");
 const $hentaigana = document.getElementById("hentaigana");
 const $kyuji = document.getElementById("kyuji");
+const $kata = document.getElementById("kata");
 
 async function load() {
-  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false });
+  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true });
   $enabled.checked = r.enabled;
   $odoriji.checked = r.odoriji;
   $fallback.checked = r.fallback;
@@ -18,12 +19,13 @@ async function load() {
   $ligature.checked = r.ligature;
   $hentaigana.checked = r.hentaigana;
   $kyuji.checked = r.kyuji;
+  $kata.checked = r.kata;
 }
 
 async function save() {
   await browser.storage.local.set({
     enabled: $enabled.checked, odoriji: $odoriji.checked, fallback: $fallback.checked, model: $model.checked,
-    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked
+    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked, kata: $kata.checked
   });
   // 現在のタブに再変換を依頼(content script の無いページは無視)
   const tabs = await browser.tabs.query({ active: true, currentWindow: true });
@@ -37,5 +39,6 @@ $model.addEventListener("change", save);
 $ligature.addEventListener("change", save);
 $hentaigana.addEventListener("change", save);
 $kyuji.addEventListener("change", save);
+$kata.addEventListener("change", save);
 document.getElementById("ver").textContent = "v" + browser.runtime.getManifest().version;
 load();

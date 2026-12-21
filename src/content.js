@@ -28,7 +28,8 @@
   let ligature = false; // 合略仮名(ゟ・𛄣 等)
   let hentaigana = false; // 助詞の変体仮名(𛂦・𛂋)
   let kyuji = false; // 旧字体(國・學・辯)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false };
+  let kata = true; // 片仮名も変換する(インターネツト・ラヂオ)
+  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled;
@@ -38,6 +39,7 @@
     ligature = r.ligature;
     hentaigana = r.hentaigana;
     kyuji = r.kyuji;
+    kata = r.kata;
   }
 
   function inSkippable(node) {
@@ -151,7 +153,8 @@
         ligature: ligature,
         hentaigana: hentaigana,
         kyuji: kyuji,
-        noKyuji: kyuji ? runs.map((r) => r.han) : undefined
+        kata: kata,
+        noKyuji: kyuji || kata ? runs.map((r) => r.han) : undefined
       });
     } catch (e) { return; }
     if (!res) return;

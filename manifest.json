@@ -42,6 +42,8 @@
       "src/engine/kyuji.js",
       "src/engine/ruby-table.js",
       "src/engine/ruby.js",
+      "src/engine/kata-table.js",
+      "src/engine/kata.js",
       "src/background.js"
     ]
   },
