@@ -24,14 +24,16 @@
   let enabled = true;
   let odoriji = false;
   let fallback = true; // Tier 4 仮名ラン・フォールバック(検証済みホワイトリスト)
+  let model = true; // 文脈モデル(辞書に無い語を文脈から推定)
   let ligature = false; // 合略仮名(ゟ・𛄣 等)
   let hentaigana = false; // 助詞の変体仮名(𛂦・𛂋)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, ligature: false, hentaigana: false };
+  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled;
     odoriji = r.odoriji;
     fallback = r.fallback;
+    model = r.model;
     ligature = r.ligature;
     hentaigana = r.hentaigana;
   }
@@ -108,6 +110,7 @@
         rt: rtNodes.map((nd) => source(nd)),
         odoriji: odoriji,
         fallback: fallback,
+        model: model,
         ligature: ligature,
         hentaigana: hentaigana
       });

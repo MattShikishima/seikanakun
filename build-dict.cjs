@@ -122,7 +122,10 @@ const MANUAL_STEM = {
 
 // 漢字まじりの名詞・副詞・接続詞など: 表記 → 歴史的表記。null = 変えない。
 const MANUAL_WORD = {
-  "向う": "向ふ", "向こう": "向かふ", "或いは": null, "或は": null, "例えば": "例へば", "譬えば": "譬へば",
+  "入ろう": "入らう",   // IPADIC に名詞 入ろう がある(はいらう の誤解析先)
+  // 名詞の 向う(むかう)は「向かひ」の音便とされ、辞書(日本国語大辞典・大辞林)は むかう。戦前の文章には 向ふ も多いが
+  // (旧仮名の青空文庫 4,263 作品で 向う 1,493 : 向ふ 729)、正しい方をそのまま残す。動詞の 向う(向ふ)は VSTEM。
+  "向う": null, "向う側": null, "向こう": "向かう", "或いは": null, "或は": null, "例えば": "例へば", "譬えば": "譬へば",
   "先ず": "先づ", "自ずから": "自づから", "自ずと": "自づと", "手ずから": "手づから", "取り敢えず": "取り敢へず",
   "取敢えず": "取敢へず", "言わば": "言はば", "謂わば": "謂はば", "所謂": null, "言わずもがな": "言はずもがな",
   "幸い": "幸ひ", "災い": "災ひ", "禍い": "禍ひ", "互い": "互ひ", "お互い": "お互ひ", "類い": "類ひ", "比い": "比ひ",
@@ -163,6 +166,8 @@ const MANUAL_KANA = {
   // 底本で表記が割れる語・擬態語・別語の断片に当たりやすい語(迷ったら変えない)
   "ついぞ|*": null, "ふわり|*": null, "ふわっと|*": null, "ふわふわ|*": null, "そわそわ|*": null, "どうどう|*": null,
   "やんわり|*": null, "かお|N": null, "うず|N": null, "ほお|N": null, "べらぼう|N": null,
+  // じっと(凝と): 広辞苑は ぢつと・じつと の両方を挙げる。調整用の底本は ぢつと 57 : じつと 43 なので ぢ を採る。
+  "じっと|a": "ぢつと", "じいっと|a": "ぢいつと",
   "まわり|N": "まはり", "おしまい|N": "おしまひ", "きらい|N": "きらひ", "じき|N": "ぢき", "せい|s": "せゐ",
   "ずいぶん|*": "ずゐぶん", "たとい|*": "たとひ", "にわかに|*": "にはかに", "しまいに|*": "しまひに",
   "なおも|*": "なほも", "かわるがわる|*": "かはるがはる", "さよう|*": "さやう", "ぐずぐず|*": "ぐづぐづ", "なまじい|*": "なまじひ",
@@ -519,6 +524,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   // 3) 漢字まじりの名詞・副詞・接続詞など
   // ==================================================================================
   const WORD = {};
+  const KEEP = {};   // そのままで正しいと決めた語(文脈モデルにも変えさせない)
   // 名詞・副詞などに含まれる動詞の連用形/未然形を歴史的表記へ。
   //   願い→願ひ / 買い|物→買ひ物 / 考え|方→考へ方 / 思い|やり→思ひやり / 思わ|ず→思はず / 相|変わら|ず→相変はらず
   function composeWord(S, R) {
@@ -566,16 +572,100 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
       }
       if (val === null) { val = composeWord(S, R); if (val !== null) why = why || "compose"; }
       if (val === null) {
-        // 〜尽く(づく): 腕ずく・力ずく・黒ずくめ / 向う(むかふ)〜: 向う側・向こう岸
+        // 漢字を仮名に開いた表記(知りあい・身ぶるい): 同じ読みで、S の漢字をすべて同じ順に含む語(知り合い・身震い)が
+        // Wiktionary にあり、歴史的仮名が明記されていて一致する時、その読みを S の仮名へ写す
+        const ks = [...S].filter(isKanji);
+        if (ks.length) {
+          const sup = [];
+          for (const c of e.cls) for (const r of nByRead.get(R + "|" + (c === "s" || c === "p" ? "n" : c)) || []) {
+            let j = 0;
+            for (const ch of r.w) if (ch === ks[j]) j++;
+            if (j === ks.length && r.w !== S) sup.push(r);
+          }
+          if (sup.length && sup.every((r) => r.hist !== null && r.src === 1)) {
+            const outs = new Set(sup.map((r) => histSurface(S, R, r.hist)));
+            if (outs.size === 1 && !outs.has(null)) { val = [...outs][0]; why = "読みが同じ語: " + sup.map((r) => r.w).join(","); }
+          }
+        }
+      }
+      if (val === null) {
+        // 〜尽く(づく): 腕ずく・力ずく・黒ずくめ / 向う(むかう)〜: 向う側・向こう岸
         if (/[一-鿿]ずく(め)?$/.test(S) && /ずく(め)?$/.test(R)) { val = S.replace(/ずく(め)?$/, "づく$1"); why = "rule: 尽く"; }
-        else if (/^向う[一-鿿]/.test(S) && R.startsWith("むこう")) { val = "向ふ" + S.slice(2); why = "rule: 向う"; }
-        else if (/^向こう[一-鿿]/.test(S) && R.startsWith("むこう")) { val = "向かふ" + S.slice(3); why = "rule: 向う"; }
+        else if (/^向う[一-鿿]/.test(S) && R.startsWith("むこう")) { KEEP[S] = 1; }                                   // 向う側: そのまま
+        else if (/^向こう[一-鿿]/.test(S) && R.startsWith("むこう")) { val = "向かう" + S.slice(3); why = "rule: 向う"; }
       }
       vals.add(val === null ? S : val);
     }
     if (vals.size === 1 && !vals.has(S)) { const val = [...vals][0]; WORD[S] = val; note("WORD", S, val, why); }
   }
-  for (const [S, h] of Object.entries(MANUAL_WORD)) { if (h === null) delete WORD[S]; else { WORD[S] = h; note("WORD", S, h, "manual"); } }
+  for (const [S, h] of Object.entries(MANUAL_WORD)) { if (h === null) { delete WORD[S]; KEEP[S] = 1; } else { WORD[S] = h; note("WORD", S, h, "manual"); } }
+
+  // ==================================================================================
+  // 5) IPADIC に無い漢字書きの語の送り仮名(OKURI)
+  // ==================================================================================
+  // kuromoji は IPADIC に無い 顫える・掩う・啣える・類い を「顫|え|た」「類|い|の」のように砕くので、
+  // 語として引けない。漢字だけのトークンの直後に来る仮名片を、Wiktionary の語と突き合わせる。
+  //   OKURI[漢字列] = [[現代の送り仮名の語幹, 歴史的な語幹, 活用], …]
+  //   活用: 五段は終止形の語尾(う・く・す・る …) / "1" 一段 / "a" 形容詞 / "n" 活用しない(送り仮名全体)
+  // 同じ表記の語がすべて同じ歴史的表記になり、歴史的仮名が明記されている時だけ採る。
+  const OKURI = {};
+  const KANJI_HEAD = /^([一-鿿㐀-䶿々]+)([ぁ-ゖ]+)$/;
+  const addOkuri = (P, ent, why) => {
+    const a = OKURI[P] || (OKURI[P] = []);
+    if (a.some((x) => x[0] === ent[0] && x[2] === ent[2])) return;
+    a.push(ent); note("OKURI", P + "+" + ent[0] + "(" + ent[2] + ")", ent[1], why);
+  };
+  // 動詞・形容詞: 送り仮名のゆれも読みから作る(横たわる→横わる / 損なう→損う / 現す→現わす / 計らう→計う)。
+  //   読み R の k 文字目以降を送り仮名と見なす(標準の送り仮名との差は 1 字まで、漢字 1 字の語だけ)。
+  //   同じ「漢字+語幹+活用」に別の結果(変わらない語・歴史的仮名の不明な語も含む)があれば捨てる。
+  const pend = new Map(); // "P|語幹|活用" → { res:Set(歴史的語幹|null), why }
+  const propose = (P, sm, c, sh, why) => {
+    const k = P + "|" + sm + "|" + c;
+    let e = pend.get(k);
+    if (!e) pend.set(k, (e = { res: new Set(), why }));
+    e.res.add(sh);
+  };
+  for (const [key, cands] of vByWord) {
+    const [w, cls] = key.split("|");
+    const m = KANJI_HEAD.exec(w);
+    if (!m) continue;
+    const P = m[1], ok0 = big(m[2]);
+    for (const c of cands) {
+      const R = big(c.mod), H = c.hist;
+      if (!R.endsWith(ok0)) continue;
+      const bad = H === null || H.length !== R.length;   // 歴史的仮名が不明 → その形は決められない
+      for (let k = 1; k < R.length; k++) {
+        const ok = R.slice(k), std = ok === ok0;
+        if (Math.abs(ok.length - ok0.length) > 1 || (!std && P.length > 1)) continue;
+        if (verbs.has(P + ok + "|" + cls)) continue;                       // IPADIC にある形はトークンとして扱える
+        if (!std && vByWord.has(P + ok + "|" + cls)) continue;             // その形は別の見出し語として処理される
+        const end = ok.slice(-1), sm = ok.slice(0, -1);
+        const code = cls === "5" ? (A_DAN[end] ? end : null) : cls === "1" ? (end === "る" && sm ? "1" : null) : (end === "い" && sm ? "a" : null);
+        if (!code) continue;
+        // 逸う と 逸い(形容詞)のように、連用形が形容詞と同じ形になる語は見分けられないので入れない
+        if (code === "う" && vByWord.has(P + sm + "い|a")) continue;
+        propose(P, sm, code, bad ? null : H.slice(k, -1), "wikt: " + w + (std ? "" : " (送り仮名のゆれ)"));
+      }
+    }
+  }
+  for (const [k, e] of pend) {
+    const [P, sm, c] = k.split("|");
+    if (e.res.size !== 1 || e.res.has(null)) continue;
+    const sh = [...e.res][0];
+    if (sh.length !== sm.length || (sm === sh && c !== "う")) continue;
+    addOkuri(P, [sm, sh, c], e.why);
+  }
+  for (const [w, cands] of nByWord) {
+    const m = KANJI_HEAD.exec(w);
+    if (!m || nounish.has(w) || Object.prototype.hasOwnProperty.call(MANUAL_WORD, w)) continue;
+    if (cands.some((c) => c.hist === null || c.src !== 1)) continue;
+    const outs = new Set(cands.map((c) => histSurface(w, c.mod, c.hist)));
+    if (outs.size !== 1 || outs.has(null)) continue;
+    const hs = [...outs][0], P = m[1];
+    if (hs === w || !hs.startsWith(P) || hs.length !== w.length) continue;
+    addOkuri(P, [big(m[2]), hs.slice(P.length), "n"], "wikt: " + w);
+  }
+  for (const P of Object.keys(OKURI)) OKURI[P].sort((a, b) => b[0].length - a[0].length || (a[0] < b[0] ? -1 : 1));
 
   // ---- 書き出し ---------------------------------------------------------------------
   const sortObj = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
@@ -584,14 +674,19 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     "// Source: English Wiktionary via kaikki.org (Wiktextract). License: CC BY-SA 4.0. ＋ IPADIC の見出し語。\n" +
     "// VSTEM: 漢字書きの動詞・形容詞 基本形→歴史的語幹 / STEM: 仮名書きの動詞・形容詞 基本形|活用→歴史的語幹\n" +
     "// WORD: 漢字まじりの名詞・副詞等 表記→歴史的表記 / KANA: 仮名書きの名詞・副詞等 表記|品詞→歴史的表記\n" +
+    "// OKURI: IPADIC に無い漢字書きの語 漢字列→[[送り仮名の語幹, 歴史的な語幹, 活用], …]\n" +
+    "// KEEP: そのままで正しいと決めた漢字まじりの語(文脈モデルにも変えさせない)\n" +
     "globalThis.SK = globalThis.SK || {};\n" +
     "globalThis.SK.VSTEM = " + JSON.stringify(sortObj(VSTEM)) + ";\n" +
     "globalThis.SK.STEM = " + JSON.stringify(sortObj(STEM)) + ";\n" +
     "globalThis.SK.WORD = " + JSON.stringify(sortObj(WORD)) + ";\n" +
-    "globalThis.SK.KANA = " + JSON.stringify(sortObj(KANA)) + ";\n";
+    "globalThis.SK.KANA = " + JSON.stringify(sortObj(KANA)) + ";\n" +
+    "globalThis.SK.OKURI = " + JSON.stringify(sortObj(OKURI)) + ";\n" +
+    "globalThis.SK.KEEP = " + JSON.stringify(sortObj(KEEP)) + ";\n";
   fs.writeFileSync(outPath, out);
   if (auditPath) fs.writeFileSync(auditPath, audit.join("\n") + "\n");
   console.log("VSTEM:", Object.keys(VSTEM).length, " STEM:", Object.keys(STEM).length,
     " WORD:", Object.keys(WORD).length, " KANA:", Object.keys(KANA).length,
+    " OKURI:", Object.values(OKURI).reduce((n, a) => n + a.length, 0),
     " size:", fs.statSync(outPath).size);
 });

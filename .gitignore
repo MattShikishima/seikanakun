@@ -4,3 +4,4 @@ web-ext-artifacts/
 *.xpi
 .amo-upload-uuid
 .web-extension-id
+__pycache__/

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // eval-aozora.cjs — 並行版(新仮名 modern.txt / 旧仮名 hist.txt)で「誤変換」と「変換漏れ」を分けて測る。
 //
-//   node eval-aozora.cjs [--engine DIR] [--no-fallback] [--top N] [--json FILE] <corpusDir>...
+//   node eval-aozora.cjs [--engine DIR] [--no-fallback] [--model [しきい値]] [--top N] [--json FILE] <corpusDir>...
 //
 //   corpusDir には modern.txt と hist.txt を置く(compare-aozora.py が作る aozora/<名前>/)。
 //   --engine DIR : kana.js/lexicon.js/dict.js/convert.js を DIR から読む(旧版との A/B 比較用)。
@@ -19,20 +19,22 @@ const path = require("path");
 const kuromoji = require("kuromoji");
 
 const args = process.argv.slice(2);
-const opt = { engine: path.join(__dirname, "src/engine"), fallback: true, top: 40, json: null, dump: null, dirs: [] };
+const opt = { engine: path.join(__dirname, "src/engine"), fallback: true, model: false, top: 40, json: null, dump: null, lines: null, dirs: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--engine") opt.engine = path.resolve(args[++i]);
   else if (a === "--no-fallback") opt.fallback = false;
+  else if (a === "--model") opt.model = /^[0-9.]+$/.test(args[i + 1] || "") ? Number(args[++i]) : true; // 文脈モデルも使う(しきい値は省略可)
   else if (a === "--top") opt.top = +args[++i];
   else if (a === "--json") opt.json = args[++i];
   else if (a === "--dump") opt.dump = fs.openSync(args[++i], "w"); // 全トークンを JSONL で書き出す(規則設計の分析用)
+  else if (a === "--lines") opt.lines = fs.openSync(args[++i], "w"); // 行ごとの文字単位の対応を JSONL で書き出す(モデルの学習用)
   else opt.dirs.push(a);
 }
-if (!opt.dirs.length) { console.error("usage: eval-aozora.cjs [--engine DIR] [--no-fallback] [--top N] [--json FILE] <corpusDir>..."); process.exit(1); }
+if (!opt.dirs.length) { console.error("usage: eval-aozora.cjs [--engine DIR] [--no-fallback] [--model [しきい値]] [--top N] [--json FILE] <corpusDir>..."); process.exit(1); }
 
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"].concat(opt.model ? ["context-model.js", "context.js"] : [])) require(path.join(opt.engine, f));
 
 const isHira = (c) => c >= "ぁ" && c <= "ゖ";
 const VOICE = {}, DEVOICE = {};
@@ -141,8 +143,15 @@ function align(A, B) {
 function evalCorpus(dir, tok) {
   const M = fs.readFileSync(path.join(dir, "modern.txt"), "utf8");
   const H0 = fs.readFileSync(path.join(dir, "hist.txt"), "utf8");
-  const Mn = norm(M);
+  // 新仮名版にも踊り字がある(いたゞく・こゝ)。両側とも展開してから比べる(変換器には元の行を渡す)。
+  const Mn = norm(expandOdoriji(M));
   const Hn = norm(expandOdoriji(H0));
+  // 出力に残った踊り字(入力のまま=変えなかった字)は、展開した新仮名の同じ位置の字とみなす
+  const normConv = (p, s) => {
+    const c = norm(p.conv);
+    if (c.length !== p.L || !/[ゝゞヽヾ々]/.test(c)) return c;
+    return c.replace(/[ゝゞヽヾ々]/g, (x, k) => Mn[s + k]);
+  };
   const hidx = align(Mn, Hn);
 
   const st = { chars: 0, scored: 0, TP: 0, FP: 0, WRONG: 0, FN: 0, goldChanged: 0 };
@@ -156,12 +165,31 @@ function evalCorpus(dir, tok) {
 
   let lineStart = 0;
   for (const line of M.split("\n")) {
-    const pieces = line ? SK.analyze(line, tok, opt.fallback) : [];
+    const pieces = line ? SK.analyze(line, tok, opt.fallback, opt.model) : [];
+    if (opt.lines !== null && line) {
+      // r: 新仮名の行(そのまま) / m: 同(正規化) / g: 底本の対応する文字(整列できない位置は \u0001) /
+      // c: エンジンの出力(長さの変わるトークンは \u0001) / t: [[開始, 品詞, 活用形, 基本形], …]
+      const NA = "\u0001";
+      let g = "", c = "";
+      const t = [];
+      for (const p of pieces) {
+        const s = lineStart + p.start, e = s + p.L;
+        let ok = true;
+        for (let i = s; i < e; i++) if (hidx[i] < 0) { ok = false; break; }
+        if (ok && hidx[e - 1] - hidx[s] !== p.L - 1) ok = false;
+        if (ok) for (let i = s; i < e; i++) g += Hn[hidx[i]]; else g += NA.repeat(p.L);
+        const conv = normConv(p, s);
+        c += conv.length === p.L ? conv : NA.repeat(p.L);
+        t.push([p.start, p.t.pos + (p.t.pos_detail_1 && p.t.pos_detail_1 !== "*" ? "-" + p.t.pos_detail_1 : ""), p.t.conjugated_form || "*", p.t.basic_form && p.t.basic_form !== "*" ? p.t.basic_form : p.t.surface_form]);
+      }
+      const m = Mn.slice(lineStart, lineStart + line.length);
+      if (g.length === m.length && c.length === m.length) fs.writeSync(opt.lines, JSON.stringify({ w: path.basename(dir), r: line, m, g, c, t }) + "\n");
+    }
     for (let pi = 0; pi < pieces.length; pi++) {
       const p = pieces[pi];
       const s = lineStart + p.start, e = s + p.L;
       const surf = Mn.slice(s, e);
-      const conv = norm(p.conv);
+      const conv = normConv(p, s);
       st.chars += p.L;
       // トークン全体が整列できたか
       let ok = true;

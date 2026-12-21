@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, fallback, ligature, hentaigana }
+//   受信: { id, text, odoriji, fallback, model, ligature, hentaigana }
 //   送信: { ready: true } / { ready: false, error } / { id, out }
 "use strict";
 importScripts(
@@ -7,7 +7,9 @@ importScripts(
   "../src/engine/kana.js",
   "../src/engine/lexicon.js",
   "../src/engine/dict.js",
-  "../src/engine/convert.js"
+  "../src/engine/convert.js",
+  "../src/engine/context-model.js",
+  "../src/engine/context.js"
 );
 
 let tokenizer = null;
@@ -28,7 +30,7 @@ const ready = new Promise((resolve) => {
 onmessage = (e) => {
   const m = e.data;
   ready.then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana };
+    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => SK.convert(line, tokenizer, !!m.odoriji, !!m.fallback, style))

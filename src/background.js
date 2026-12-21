@@ -1,6 +1,6 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,convert → 本ファイル。
+// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context → 本ファイル。
 // 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
 "use strict";
 
@@ -32,11 +32,12 @@ const ready = new Promise((resolve) => {
 //   rt  : ルビ読み(単独文字列)
 //   odoriji: 踊り字(繰返し記号)を使うか
 //   ligature / hentaigana: 合略仮名・助詞の変体仮名を使うか(本文のみ。ルビ読みには使わない)
+//   model: 文脈モデル(context.js)で、辞書に無い語も文脈から直すか(本文のみ)
 browser.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === "convert" && Array.isArray(msg.runs)) {
     const od = !!msg.odoriji;
     const fb = !!msg.fallback; // Tier 4 仮名ラン・フォールバック
-    const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana };
+    const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model };
     return ready.then(() => ({
       runs: msg.runs.map((strings) => SK.convertRun(strings, tokenizer, od, fb, style)),
       rt: (msg.rt || []).map((s) => SK.convert(s, tokenizer, od, fb))
