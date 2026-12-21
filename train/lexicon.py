@@ -91,6 +91,29 @@ def segment(surface, reading, on):
     return chars, list(parts), info
 
 
+def fixed(r):
+    """変わりようのない読み(歴史的仮名でも同じ綴り)。"""
+    return not CAND.search(synth.big(r)) and "か" not in r and "が" not in r
+
+
+def compose(w, r, jion, on):
+    """漢字だけの語 w(読み r)の歴史的仮名を、1 字ずつの字音(jion: 「字\t音」→ 歴史的仮名)から組み立てる。
+    一通りに切り分けられない語・字音の分からない字のある語は None。実行時の src/engine/ruby.js と同じ手順。"""
+    if not all(HAS_KANJI.match(c) or c == "々" for c in w) or len(w) > 6: return None
+    sg = segment(w, r, on)
+    if not sg: return None
+    hs = []
+    for ch, p, (base, how) in zip(*sg):
+        soku = bool(how and how[1] and base and base != p)             # 促音の形は、もとの音から作る(学校 がくかう)
+        x = None if soku else (jion.get(ch + "\t" + p) or (synth.big(p) if fixed(p) else None))
+        if not x and base and base != p:
+            bh = jion.get(ch + "\t" + base) or (synth.big(base) if fixed(base) else None)
+            if bh: x = derive(bh, how)
+        if not x: return None
+        hs.append(x)
+    return "".join(hs)
+
+
 def main():
     args = sys.argv[1:]; wikt = None; validate = "--validate" in args
     if validate: args.remove("--validate")
@@ -153,6 +176,10 @@ def main():
         else: jsrc["割れている"] += 1
 
     def part_hist(ch, p, base, how):
+        # 促音の形(学 がっ)は、もとの音から作る(がく → がく: 学校 がくかう)。ルビは発音どおりの「がつかう」が多く、当てにしない
+        if how and how[1] and base and base != p:
+            bh = jdec.get((ch, base)) or (big(base) if fixed(base) else None)
+            return derive(bh, how) if bh else None
         h = jdec.get((ch, p))
         if h: return h
         if fixed(p): return big(p)

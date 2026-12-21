@@ -6,7 +6,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js"]) require(path.join(engine, f));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
 const CASES = {
@@ -222,6 +222,17 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     n++;
     if (JSON.stringify(got) !== JSON.stringify(["學", "がく", "校", "こう"]) && JSON.stringify(got) !== JSON.stringify(["學", "がく", "校", "かう"])) fails.push(`[旧字体+ラン] → ${JSON.stringify(got)}`);
   }
+  // ルビの読み(0.10.0): 親文字と突き合わせて決める。入力は「親文字《読み》」
+  run("ルビ: 親文字から決める", [
+    ["学校《がっこう》", "がくかう"], ["今日《きょう》", "けふ"], ["地震《じしん》", "ぢしん"], ["自信《じしん》", "じしん"], ["公園《こうえん》", "こうゑん"],
+    ["講演《こうえん》", "かうえん"], ["銀行《ぎんこう》", "ぎんかう"], ["火事《かじ》", "くわじ"], ["東京《とうきょう》", "とうきやう"], ["蝶《ちょう》", "てふ"],
+    ["一緒《いっしょ》", "いつしよ"], ["国会《こっかい》", "こくくわい"], ["紫陽花《あじさい》", "あぢさゐ"],
+    // 1 字ずつのルビ(東《とう》京《きょう》・三《さん》階《がい》)、送り仮名のある語の語幹(遮《さえぎ》る・居《お》る)、当て字(男児《おとこ》)
+    ["京《きょう》", "きやう"], ["階《がい》", "がい"], ["会《かい》", "くわい"], ["遮《さえぎ》", "さへぎ"], ["居《お》", "を"], ["頷《うなず》", "うなづ"], ["男児《おとこ》", "をとこ"],
+    // 変わらない読み・決められない読み
+    ["時間《じかん》", "じかん"], ["生活《せいかつ》", "せいくわつ"], ["愕《おど》", "おど"], ["買《か》", "か"], ["斯《こ》", "こ"]
+  ], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, {}); });
+  run("ルビ: 親文字が無ければ読みだけで変換", [["おもい"], ["がっこう", "がつかう"]], (s) => SK.convertRuby("", s, tok, false, true, {}));
   // ラン変換: ルビで割れた語を連結して解析し、ノード境界へ配り直す
   const runCases = [
     [["買", "う"], ["買", "ふ"]], [["思", "い", "出"], ["思", "ひ", "出"]], [["考", "えている"], ["考", "へてゐる"]],

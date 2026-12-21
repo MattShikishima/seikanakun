@@ -71,6 +71,35 @@
   function source(node) {
     return ORIGINAL.has(node) ? ORIGINAL.get(node) : node.nodeValue;
   }
+  // ルビの読み(rt の中のテキストノード)の親文字。読みの歴史的仮名は親文字で決まる(学校《がっこう》→ がくかう)。
+  //   <ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>          → 東京
+  //   <ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>                      → 東 / 京(直前の rt より後ろ)
+  //   <ruby><rb>東</rb><rb>京</rb><rt>とう</rt><rt>きょう</rt></ruby>    → 東 / 京(親文字と読みが同数)
+  // 分からない形(rtc・読みが複数ノード)は ""(これまでどおり読みだけで変換)。
+  function rubyBase(node) {
+    const rt = node.parentElement ? node.parentElement.closest("rt") : null;
+    const ruby = rt && rt.parentElement;
+    if (!ruby || ruby.tagName !== "RUBY" || rt.childNodes.length !== 1) return "";
+    const isRt = (n) => n.nodeType === Node.ELEMENT_NODE && n.tagName === "RT";
+    const text = (n) => {
+      if (n.nodeType === Node.TEXT_NODE) return source(n);
+      if (n.nodeType !== Node.ELEMENT_NODE || n.tagName === "RT" || n.tagName === "RP" || n.tagName === "RTC") return "";
+      let s = "";
+      for (const c of n.childNodes) s += text(c);
+      return s;
+    };
+    const sib = Array.from(ruby.childNodes).filter((n) => isRt(n) || text(n).trim());
+    const at = sib.indexOf(rt);
+    if (at < 0) return "";
+    let a = at, b = at;
+    while (a > 0 && isRt(sib[a - 1])) a--;                 // 連続した読みの並び a..b
+    while (b + 1 < sib.length && isRt(sib[b + 1])) b++;
+    let c = a;
+    while (c > 0 && !isRt(sib[c - 1])) c--;                // その前の親文字 c..a-1
+    const bases = sib.slice(c, a);
+    if (a === b) return bases.map(text).join("").trim();
+    return bases.length === b - a + 1 ? text(bases[at - a]).trim() : "";
+  }
 
   // root 以下から、変換対象のランと ルビ読みノードを集める
   function build(root) {
@@ -115,6 +144,7 @@
         type: "convert",
         runs: runs.map((r) => r.strings),
         rt: rtNodes.map((nd) => source(nd)),
+        rtBase: rtNodes.map((nd) => rubyBase(nd)),
         odoriji: odoriji,
         fallback: fallback,
         model: model,

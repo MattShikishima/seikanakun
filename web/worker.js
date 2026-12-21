@@ -12,8 +12,32 @@ importScripts(
   "../src/engine/context.js",
   "../src/engine/kyuji-table.js",
   "../src/engine/kyuji-model.js",
-  "../src/engine/kyuji.js"
+  "../src/engine/kyuji.js",
+  "../src/engine/ruby-table.js",
+  "../src/engine/ruby.js"
 );
+
+// 青空文庫の書き方のルビ(漢字《かんじ》・｜親文字《おやもじ》)は、読みを親文字と突き合わせて変換する(ruby.js)。
+// 本文はルビを外してつなげて解析し(1 語がルビで割れても読める)、結果を元の位置へ戻す。
+const RUBY_RE = /(?:｜([^《》｜\n]+)|([一-鿿㐀-䶿々〆ヶ]+))《([^》\n]*)》/g;
+function convertLine(line, tokenizer, od, fb, style) {
+  if (!line.includes("《")) return SK.convert(line, tokenizer, od, fb, style);
+  const parts = [], rubies = [];
+  let pos = 0, m;
+  RUBY_RE.lastIndex = 0;
+  while ((m = RUBY_RE.exec(line))) {
+    parts.push(line.slice(pos, m.index), m[1] || m[2]);
+    rubies.push({ bar: !!m[1], base: m[1] || m[2], rt: m[3] });
+    pos = m.index + m[0].length;
+  }
+  parts.push(line.slice(pos));
+  const outs = SK.convertRun(parts, tokenizer, od, fb, style);
+  let out = outs[0];
+  rubies.forEach((r, i) => {
+    out += (r.bar ? "｜" : "") + outs[2 * i + 1] + "《" + SK.convertRuby(r.base, r.rt, tokenizer, od, fb, { kyuji: style.kyuji }) + "》" + outs[2 * i + 2];
+  });
+  return out;
+}
 
 let tokenizer = null;
 const ready = new Promise((resolve) => {
@@ -36,7 +60,7 @@ onmessage = (e) => {
     const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
-      .map((line) => SK.convert(line, tokenizer, !!m.odoriji, !!m.fallback, style))
+      .map((line) => convertLine(line, tokenizer, !!m.odoriji, !!m.fallback, style))
       .join("\n");
     postMessage({ id: m.id, out });
   });

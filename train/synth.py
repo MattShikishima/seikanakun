@@ -98,8 +98,9 @@ def tagger():
     return _tagger
 
 
-def convert_pieces(line):
-    """行を語ごとに変換する → (m の断片, g の断片, 語の情報)。語の情報は (表記, 現代仮名の読み, 品詞) で、語でない断片は None。"""
+def convert_pieces(line, lemma=False):
+    """行を語ごとに変換する → (m の断片, g の断片, 語の情報)。語の情報は (表記, 現代仮名の読み, 品詞) で、語でない断片は None。
+    lemma が真なら、語の情報に語彙素(具合・今日)を足す。"""
     line = expand_odoriji(line)
     m, g, info = [], [], []
     pos = 0
@@ -113,7 +114,7 @@ def convert_pieces(line):
         if w.surface == "う" and w.feature[0] == "助動詞" and m and m[-1] and m[-1][-1] in A2O and len(m[-1]) == len(g[-1]):
             m[-1] = m[-1][:-1] + A2O[m[-1][-1]]
         new = k2h(w.feature[22]) if len(w.feature) > 22 else "*"
-        m.append(a); g.append(b); info.append((w.surface, new, w.feature[0]))
+        m.append(a); g.append(b); info.append((w.surface, new, w.feature[0]) + ((w.feature[7] if len(w.feature) > 7 else "",) if lemma else ()))
     if pos < len(line): m.append(line[pos:]); g.append(line[pos:]); info.append(None)
     return m, g, info
 

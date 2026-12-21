@@ -40,6 +40,8 @@
       "src/engine/kyuji-table.js",
       "src/engine/kyuji-model.js",
       "src/engine/kyuji.js",
+      "src/engine/ruby-table.js",
+      "src/engine/ruby.js",
       "src/background.js"
     ]
   },

@@ -1,6 +1,6 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji → 本ファイル。
+// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby → 本ファイル。
 // 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
 "use strict";
 
@@ -29,7 +29,7 @@ const ready = new Promise((resolve) => {
 
 // content.js からの変換要求。tokenizer 準備後に処理する。
 //   runs: テキストノードのラン(1語が複数ノードに割れる場合の連結解析用)
-//   rt  : ルビ読み(単独文字列)
+//   rt  : ルビ読み(単独文字列)。rtBase はその親文字(漢字)で、読みの歴史的仮名を決めるのに使う(ruby.js)
 //   odoriji: 踊り字(繰返し記号)を使うか
 //   ligature / hentaigana: 合略仮名・助詞の変体仮名を使うか(本文のみ。ルビ読みには使わない)
 //   model: 文脈モデル(context.js)で、辞書に無い語も文脈から直すか(本文のみ)
@@ -45,7 +45,7 @@ browser.runtime.onMessage.addListener((msg) => {
     const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];
     return ready.then(() => ({
       runs: msg.runs.map((strings, i) => SK.convertRun(strings, tokenizer, od, fb, skip[i] ? plain : style)),
-      rt: (msg.rt || []).map((s) => SK.convert(s, tokenizer, od, fb, rtStyle))
+      rt: (msg.rt || []).map((s, i) => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle))
     }));
   }
   // それ以外は他リスナに委ねる(undefined を返す)。ツールバーの切替は popup が担う。
