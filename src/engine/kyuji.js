@@ -99,6 +99,14 @@
     return out;
   }
 
+  // 表の 1 対 1 の字だけを旧字体にする(oldwords.js が、戻した語を旧字体にするのに使う)
+  SK.kyujiOne = function (s) {
+    if (!T && !init()) return s;
+    let out = "";
+    for (const ch of s) out += T.one.has(ch) ? T.one.get(ch) : ch;
+    return out;
+  };
+
   // text を解析した pieces(SK.analyze の結果)の漢字を旧字体にする。返り値: 変えた字数。
   SK.kyujiApply = function (text, pieces, tau) {
     if (!T && !init()) return 0;

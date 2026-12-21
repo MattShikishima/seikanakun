@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // convert-file.cjs — プレーンテキストを現代仮名→歴史的仮名に変換(Aozora 等の評価用)
-//   node convert-file.cjs [--odoriji] [--fallback] [--model] [--model-js FILE] [--kyuji] [--kata] input.txt > out.txt   /   cat input.txt | node convert-file.cjs
+//   node convert-file.cjs [--odoriji] [--fallback] [--model] [--model-js FILE] [--kyuji] [--kata] [--oldwords] input.txt > out.txt   /   cat input.txt | node convert-file.cjs
 const fs = require("fs");
 const kuromoji = require("kuromoji");
 globalThis.SK = {};
@@ -13,10 +13,10 @@ const args = process.argv.slice(2);
 let modelJs = "./src/engine/context-model.js";
 { const k = args.indexOf("--model-js"); if (k >= 0) { modelJs = require("path").resolve(args[k + 1]); args.splice(k, 2); } }
 require(modelJs);
-for (const f of ["context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js"]) require("./src/engine/" + f);
+for (const f of ["context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js"]) require("./src/engine/" + f);
 const useOdoriji = args.includes("--odoriji");
 const useFallback = args.includes("--fallback"); // 拡張機能の既定(仮名書き和語も補正=オン)に合わせる時に付ける
-const style = { model: args.includes("--model"), kyuji: args.includes("--kyuji"), kata: args.includes("--kata") }; // 文脈モデル・旧字体(拡張機能の設定と同じ)
+const style = { model: args.includes("--model"), kyuji: args.includes("--kyuji"), kata: args.includes("--kata"), oldwords: args.includes("--oldwords") }; // 文脈モデル・旧字体(拡張機能の設定と同じ)
 const file = args.find((a) => !a.startsWith("--"));
 const input = file ? fs.readFileSync(file, "utf8") : fs.readFileSync(0, "utf8");
 kuromoji.builder({ dicPath: "node_modules/kuromoji/dict" }).build((err, tok) => {

@@ -6,7 +6,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js"]) require(path.join(engine, f));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
 const CASES = {
@@ -249,6 +249,27 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
       ["さうしてかじを見てゐた。|4|2|くわじ", "×さうしてかじを見てゐた。"]
     ], (s) => { const [t, a, n, r] = s.split("|"); return sr([t], +a, +n, r); });
   }
+  // 戦前の表記の語(0.10.0、設定): 書きかえ・交ぜ書き
+  const OW = { model: true, oldwords: true }, OWK = { model: true, oldwords: true, kyuji: true };
+  run("戦前の表記の語: 書きかえ", [
+    ["台風で区画が変わった。", "颱風で区劃が変はつた。"], ["資料を収集して総合する。", "資料を蒐集して綜合する。"], ["刺激の強い短編を編集した。", "刺戟の強い短篇を編輯した。"],
+    ["国際連盟と連隊", "国際聯盟と聯隊"], ["奇跡的に助かった。", "奇蹟的に助かつた。"], ["交差点を曲がる。", "交叉点を曲がる。"],
+    // 戦前から今の字でも書いた語・語の境目に合わない並びは変えない
+    ["連絡して注文する。"], ["希望と興奮", "希望と興奮"], ["国連合意"], ["映画一本"], ["升野英知が出演した。"], ["人類の英知", "人類の叡智"]
+  ], (s) => SK.convert(s, tok, false, true, OW));
+  run("戦前の表記の語: 交ぜ書き", [
+    ["データを改ざんした。", "データを改竄した。"], ["会社が破たんする。", "会社が破綻する。"], ["急きょ帰国した。", "急遽帰国した。"], ["市史を編さんする。", "市史を編纂する。"],
+    ["損失を補てんする。", "損失を補填する。"], ["ふ頭に船が着く。", "埠頭に船が着く。"], ["肺がんの検診", "肺癌の検診"], ["覚せい剤", "覚醒剤"],
+    // 助詞や活用語尾の続き・別の語
+    ["暖かい日が続く。", "暖かい日が続く。"], ["頭がいい人だ。", "頭がいい人だ。"], ["頭がいっぱいだ。", "頭がいつぱいだ。"], ["大そうじをした。", "大さうぢをした。"],
+    ["彼ら致し方なく帰った。", "彼ら致し方なく帰つた。"], ["浅野ゆう子が出た。"]
+  ], (s) => SK.convert(s, tok, false, true, OW));
+  run("戦前の表記の語+旧字体", [
+    ["台風で区画が変わった。", "颱風で區劃が變はつた。"], ["国際連盟の総合的な知恵", "國際聯盟の綜合的な智惠"], ["発酵と湾曲", "醱酵と彎曲"], ["データを改ざんした。", "データを改竄した。"],
+    ["さうして台風が来た。", "さうして颱風が來た。"]                                       // 漢字だけの語は、既に歴史的仮名遣いの文でも戻す
+  ], (s) => SK.convert(s, tok, false, true, OWK));
+  run("戦前の表記の語: 設定が無ければ変えない", [["台風でデータを改ざんした。", "台風でデータを改ざんした。"]], (s) => SK.convert(s, tok, false, true, { model: true }));
+  run("戦前の表記の語: 旧字体だけなら語ごとそのまま", [["台風で区画が変わった。", "台風で区画が變はつた。"]], (s) => SK.convert(s, tok, false, true, { model: true, kyuji: true }));
   // ルビの読み(0.10.0): 親文字と突き合わせて決める。入力は「親文字《読み》」
   run("ルビ: 親文字から決める", [
     ["学校《がっこう》", "がくかう"], ["今日《きょう》", "けふ"], ["地震《じしん》", "ぢしん"], ["自信《じしん》", "じしん"], ["公園《こうえん》", "こうゑん"],
@@ -274,6 +295,12 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     [["ラ", "ジオを聞", "く"], ["ラ", "ヂオを聞", "く"]], [["インターネッ", "トで買", "う"], ["インターネツ", "トで買", "ふ"]],
     [["私はディッ", "ケンス", "を読んだ"], ["私はヂツケンス", "", "を読んだ"]]
   ];
+  // 交ぜ書きがノードで割れた時(改<b>ざ</b>んした): 漢字の語を最初の字のノードへ
+  {
+    const got = SK.convertRun(["記録を改", "ざ", "んした。区", "画"], tok, false, true, { oldwords: true });
+    n++;
+    if (JSON.stringify(got) !== JSON.stringify(["記録を改竄", "", "した。区", "劃"])) fails.push(`[ラン変換+戦前の表記の語] → ${JSON.stringify(got)}`);
+  }
   for (const [input, exp] of kataRuns) {
     const got = SK.convertRun(input, tok, false, true, { kata: true });
     n++;

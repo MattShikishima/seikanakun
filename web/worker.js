@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, fallback, model, kata, kyuji, ligature, hentaigana }
+//   受信: { id, text, odoriji, fallback, model, kata, kyuji, oldwords, ligature, hentaigana }
 //   送信: { ready: true } / { ready: false, error } / { id, out }
 "use strict";
 importScripts(
@@ -16,7 +16,9 @@ importScripts(
   "../src/engine/ruby-table.js",
   "../src/engine/ruby.js",
   "../src/engine/kata-table.js",
-  "../src/engine/kata.js"
+  "../src/engine/kata.js",
+  "../src/engine/oldwords-table.js",
+  "../src/engine/oldwords.js"
 );
 
 // 青空文庫の書き方のルビ(漢字《かんじ》・｜親文字《おやもじ》)は、読みを親文字と突き合わせて変換する(ruby.js)。
@@ -59,7 +61,7 @@ const ready = new Promise((resolve) => {
 onmessage = (e) => {
   const m = e.data;
   ready.then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata };
+    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => convertLine(line, tokenizer, !!m.odoriji, !!m.fallback, style))

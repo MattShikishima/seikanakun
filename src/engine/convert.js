@@ -569,7 +569,7 @@ globalThis.SK = globalThis.SK || {};
   };
 
   // ---- 表記の好み(任意): 合略仮名・変体仮名 ---------------------------------------------
-  //   style = { ligature, hentaigana, model, kyuji, kata }(model は文脈モデルの有無で、SK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  //   style = { ligature, hentaigana, model, kyuji, kata, oldwords }(model は文脈モデルの有無で、SK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
   //   変体仮名: 助詞 は → 𛂦(者, HA-9) / に → 𛂋(爾・尓, NI-5)。
@@ -602,11 +602,12 @@ globalThis.SK = globalThis.SK || {};
   // ---- 長さの変わる置き換え(共通) -------------------------------------------------------
   // 元の文の [start, start+n) を s に置き換える。s の長さは n と違ってよく(かじ → くわじ、ラディオ → ラヂオ)、
   // 範囲はトークンの境目に合っていなくてよい。返り値: 置き換えたか。
-  //   ・既に歴史的仮名遣いの文(keep)と、範囲の端で長さの変わっているトークンには触らない(false)
+  //   ・既に歴史的仮名遣いの文(keep)と、範囲の端で長さの変わっているトークンには触らない(false)。
+  //     keepOk: 既に歴史的仮名遣いの文でも置き換える(漢字だけの語)
   //   ・同じ長さなら 1 字ずつ書く。違う長さなら、先頭のトークンに「範囲より前の字＋s」、最後のトークンに
   //     「範囲より後ろの字」を持たせ、間のトークンは空にする。head / tail は、元の位置のまま残った字数で、
   //     convertRun が s を範囲の最初の字のノードへ、残りを元のノードへ配るのに使う
-  SK.spanReplace = function (pieces, start, n, s, rule) {
+  SK.spanReplace = function (pieces, start, n, s, rule, keepOk) {
     const end = start + n;
     let lo = 0, hi = pieces.length - 1, first = -1;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (pieces[mid].start + pieces[mid].L > start) { first = mid; hi = mid - 1; } else lo = mid + 1; }
@@ -615,7 +616,7 @@ globalThis.SK = globalThis.SK || {};
     while (last + 1 < pieces.length && pieces[last + 1].start < end) last++;
     if (pieces[last].start + pieces[last].L < end) return false;
     const plain = (p) => p.conv.length === p.L && !p.span;
-    for (let i = first; i <= last; i++) if (pieces[i].keep) return false;
+    if (!keepOk) for (let i = first; i <= last; i++) if (pieces[i].keep) return false;
     const A = pieces[first], B = pieces[last], a = start - A.start, b = B.start + B.L - end;
     if ((a > 0 && !plain(A)) || (b > 0 && !plain(B))) return false;
     let same = s.length === n;
@@ -639,6 +640,7 @@ globalThis.SK = globalThis.SK || {};
     const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model);
     applyStyle(pieces, style);
     if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces);
+    if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji);
     if (style && style.kata && SK.kataApply) SK.kataApply(text, pieces);
     return pieces;
   }

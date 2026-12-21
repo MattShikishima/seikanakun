@@ -29,7 +29,8 @@
   let hentaigana = false; // 助詞の変体仮名(𛂦・𛂋)
   let kyuji = false; // 旧字体(國・學・辯)
   let kata = true; // 片仮名も変換する(インターネツト・ラヂオ)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true };
+  let oldwords = false; // 戦前の表記の語に戻す(颱風・綜合・改竄)
+  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled;
@@ -40,6 +41,7 @@
     hentaigana = r.hentaigana;
     kyuji = r.kyuji;
     kata = r.kata;
+    oldwords = r.oldwords;
   }
 
   function inSkippable(node) {
@@ -154,7 +156,8 @@
         hentaigana: hentaigana,
         kyuji: kyuji,
         kata: kata,
-        noKyuji: kyuji || kata ? runs.map((r) => r.han) : undefined
+        oldwords: oldwords,
+        noKyuji: kyuji || kata || oldwords ? runs.map((r) => r.han) : undefined
       });
     } catch (e) { return; }
     if (!res) return;
