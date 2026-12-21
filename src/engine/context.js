@@ -232,9 +232,11 @@
         out.fill(0);
         forward(M.nets[0], ids, starts, i, feats, hashes, legal, out);
         // 変えていない字で、1 つ目の網がほぼ確実に「そのまま」と言うなら、残りの網は見ない(大半の候補はここで終わる)
-        // エンジンが変えた字で、1 つ目の網がエンジンに賛成なら、残りの網がどう言っても平均はしきい値に届かない
+        // エンジンが変えた字で、1 つ目の網がエンジンに賛成なら、残りの網がどう言っても平均はしきい値に届かない。
+        // 届き得る場合でも、1 つ目の網がほぼ確実にエンジンと同じなら残りは見ない(取り消しのしきい値 0.7 では上の式が
+        // いつも成り立つので、これが無いと変えた字ごとに 4 つの網を全部計算する。調整用の作品と見本 204 万字で出力は同じ)
         let done = 1;
-        if (eng ? (1 - out[eng]) + (NN - 1) >= NN * minTh : 1 - out[0] >= QUICK) for (; done < NN; done++) forward(M.nets[done], ids, starts, i, feats, hashes, legal, out);
+        if (eng ? (1 - out[eng]) + (NN - 1) >= NN * minTh && out[eng] < SURE : 1 - out[0] >= QUICK) for (; done < NN; done++) forward(M.nets[done], ids, starts, i, feats, hashes, legal, out);
         const pr = new Float64Array(NCLS);
         for (let c = 0; c < NCLS; c++) pr[c] = out[c] / done;
         recs.push({ k, i, ch, eng, pr });
@@ -242,7 +244,7 @@
     }
     return recs;
   };
-  const QUICK = 0.02;
+  const QUICK = 0.02, SURE = 0.98;
   const isHira = (c) => (c >= 0x3041 && c <= 0x3096) || c === 0x30fc;
 
   // ---- 判定: 採点の結果から、どの字をどう変えるかを決める -------------------------------------------

@@ -15,6 +15,13 @@ for (let i = 0; i < args.length; i++) {
   if (a === "--engine") opt.engine = path.resolve(args[++i]);
   else if (a === "--model") opt.model = /^[0-9.]+$/.test(args[i + 1] || "") ? Number(args[++i]) : true;
   else if (a === "--model-js") opt.modelJs = path.resolve(args[++i]);
+  else if (a === "--lc-keep") opt.lcKeep = true;
+  else if (a === "--sense") opt.sense = true;                           // 仮名で書いた語の見分け(sense.js)
+  else if (a === "--sense-js") opt.senseJs = path.resolve(args[++i]);   // 別の重みファイルで試す
+  else if (a === "--sense-tau") opt.senseTau = Number(args[++i]);
+  else if (a === "--sense-keep") opt.senseKeep = Number(args[++i]);
+  else if (a === "--sense-opt") opt.senseOpt = JSON.parse(args[++i]);      // sense.js の opts をそのまま渡す(試し用)
+  else if (a === "--sense-nolen") opt.senseNoLen = true;                // 長さの変わる綴りは使わない(字ごとの採点のため)
   else if (a === "--over") opt.co.over = Number(args[++i]);
   else if (a === "--unc") opt.co.unc = Number(args[++i]);
   else if (a === "--back") opt.co.back = Number(args[++i]);
@@ -26,6 +33,14 @@ for (let i = 0; i < args.length; i++) {
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
 if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
+if (opt.sense) {
+  // 重みは engine/sense-model.json・.bin。--sense-js に .js のファイル(export OUT.js)か、.json・.bin の頭の名前を渡せば別の重みで試せる
+  require(path.join(opt.engine, "sense.js"));
+  if (opt.senseJs && opt.senseJs.endsWith(".js")) require(opt.senseJs); else SK.senseLoadFiles(opt.senseJs || path.join(opt.engine, "sense-model"));
+  opt.sense = Object.assign({ noLen: !!opt.senseNoLen }, opt.senseOpt || {});
+  if (opt.senseTau !== undefined) opt.sense.tau = opt.senseTau;
+  if (opt.senseKeep !== undefined) opt.sense.keep = opt.senseKeep;
+}
 if (Object.keys(opt.co).length) SK.CONTEXT_OPTS = opt.co;
 const NA = "\u0001", LC = "\u0002";
 const norm = (s) => SK.fullSizeKana(s);
@@ -40,14 +55,25 @@ kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict"
     const d = JSON.parse(line);
     if (opt.max && n >= opt.max) break;
     n++;
-    const pieces = SK.analyze(d.r, tok, true, opt.model);
+    const pieces = SK.analyze(d.r, tok, true, opt.model, opt.sense);
+    // 位置ごとの出力。長さの変わる置き換え(SK.spanReplace)は、置き換えた綴りをその最初の字の位置に置く
     const out = new Array(d.r.length).fill("?");
-    for (const p of pieces) { const c = norm(p.conv); if (c.length === p.L) for (let k = 0; k < p.L; k++) out[p.start + k] = c[k]; }
+    for (const p of pieces) {
+      const c = norm(p.conv);
+      if (!p.span && c.length === p.L) { for (let k = 0; k < p.L; k++) out[p.start + k] = c[k]; continue; }
+      const head = p.span ? p.head || 0 : 0, tail = p.span ? p.tail || 0 : 0;
+      for (let k = 0; k < p.L; k++) out[p.start + k] = "";
+      for (let k = 0; k < head; k++) out[p.start + k] = c[k];
+      for (let k = 0; k < tail; k++) out[p.start + p.L - tail + k] = c[c.length - tail + k];
+      if (head + tail < p.L) out[p.start + head] = c.slice(head, c.length - tail);
+    }
     let a = -1, b = -1;
     for (let i = 0; i < d.g.length; i++) if (d.g[i] !== NA) { if (a < 0) a = i; b = i + 1; }
     if (a < 0) continue;
     let tgt = "", lc = false;
     for (let i = a; i < b; i++) { if (d.g[i] === LC) { lc = true; tgt += d.m[i]; } else tgt += d.g[i]; }
+    // 長さの変わる語(がっこう → がくかう): 歴史的仮名 h があればそれが正解(0.10.0)。--lc-keep なら 0.9.0 までと同じく「そのまま」が正解
+    if (lc && d.h && !opt.lcKeep) { tgt = norm(d.h); lc = false; }
     const mod = d.m.slice(a, b), got = out.slice(a, b).join("");
     const kind = got === tgt ? (tgt === mod ? "保" : "正") : got === mod ? "残" : "誤";
     cnt[kind]++;

@@ -33,7 +33,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict"
     }
     const m = norm(d.m), g = norm(d.g);
     if (c.length !== m.length || g.length !== m.length) { skipped++; continue; } // kuromoji が落とした文字がある行
-    fs.writeSync(out, JSON.stringify({ w: d.w, r: d.m, m, g, c, t }) + "\n");
+    fs.writeSync(out, JSON.stringify({ w: d.w, r: d.m, m, g, c, t, h: d.h }) + "\n");
     if (++n % 20000 === 0) console.log(n, "lines");
   }
   console.log("done:", n, "lines,", skipped, "skipped");

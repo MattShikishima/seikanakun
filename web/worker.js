@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, fallback, model, kata, kyuji, oldwords, ligature, hentaigana }
+//   受信: { id, text, odoriji, fallback, model, sense, kata, kyuji, oldwords, ligature, hentaigana }
 //   送信: { ready: true } / { ready: false, error } / { id, out }
 "use strict";
 importScripts(
@@ -18,7 +18,8 @@ importScripts(
   "../src/engine/kata-table.js",
   "../src/engine/kata.js",
   "../src/engine/oldwords-table.js",
-  "../src/engine/oldwords.js"
+  "../src/engine/oldwords.js",
+  "../src/engine/sense.js"
 );
 
 // 青空文庫の書き方のルビ(漢字《かんじ》・｜親文字《おやもじ》)は、読みを親文字と突き合わせて変換する(ruby.js)。
@@ -58,10 +59,23 @@ const ready = new Promise((resolve) => {
   });
 });
 
+// 仮名で書いた語の見分けの重み(約 8 MB)は、その設定を使ふ時に初めて読み込む(読めなければ見分けなしで変換する)
+let senseLoading = null;
+function loadSense() {
+  if (SK.SENSE_MODEL) return Promise.resolve();
+  if (!senseLoading) {
+    const get = (name) => fetch(new URL("../src/engine/" + name, self.location.href)).then((r) => { if (!r.ok) throw new Error(name + " " + r.status); return r; });
+    senseLoading = Promise.all([get("sense-model.json").then((r) => r.json()), get("sense-model.bin").then((r) => r.arrayBuffer())])
+      .then(([meta, buf]) => { SK.senseLoad(meta, buf); })
+      .catch(() => { senseLoading = null; });
+  }
+  return senseLoading;
+}
+
 onmessage = (e) => {
   const m = e.data;
-  ready.then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords };
+  ready.then(() => (m.sense ? loadSense() : null)).then(() => {
+    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => convertLine(line, tokenizer, !!m.odoriji, !!m.fallback, style))

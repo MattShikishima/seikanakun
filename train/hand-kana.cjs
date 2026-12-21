@@ -15,6 +15,12 @@ for (let i = 0; i < args.length; i++) {
   if (a === "--engine") opt.engine = path.resolve(args[++i]);
   else if (a === "--model") opt.model = /^[0-9.]+$/.test(args[i + 1] || "") ? Number(args[++i]) : true;
   else if (a === "--model-js") opt.modelJs = path.resolve(args[++i]);
+  else if (a === "--sense") opt.sense = true;                           // 仮名で書いた語の見分け(sense.js)
+  else if (a === "--sense-js") opt.senseJs = path.resolve(args[++i]);   // 別の重みファイルで試す
+  else if (a === "--sense-tau") opt.senseTau = Number(args[++i]);
+  else if (a === "--sense-keep") opt.senseKeep = Number(args[++i]);
+  else if (a === "--sense-opt") opt.senseOpt = JSON.parse(args[++i]);      // sense.js の opts をそのまま渡す(試し用)
+  else if (a === "--sense-nolen") opt.senseNoLen = true;                // 長さの変わる綴りは使わない(字ごとの採点のため)
   else if (a === "--over") SK_OVER = Number(args[++i]);
   else if (a === "--unc") SK_UNC = Number(args[++i]);
   else if (a === "--back") SK_BACK = Number(args[++i]);
@@ -30,6 +36,14 @@ for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path
   if (Object.keys(co).length) SK.CONTEXT_OPTS = co;
 }
 if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
+if (opt.sense) {
+  // 重みは engine/sense-model.json・.bin。--sense-js に .js のファイル(export OUT.js)か、.json・.bin の頭の名前を渡せば別の重みで試せる
+  require(path.join(opt.engine, "sense.js"));
+  if (opt.senseJs && opt.senseJs.endsWith(".js")) require(opt.senseJs); else SK.senseLoadFiles(opt.senseJs || path.join(opt.engine, "sense-model"));
+  opt.sense = Object.assign({ noLen: !!opt.senseNoLen }, opt.senseOpt || {});
+  if (opt.senseTau !== undefined) opt.sense.tau = opt.senseTau;
+  if (opt.senseKeep !== undefined) opt.sense.keep = opt.senseKeep;
+}
 const norm = (s) => SK.fullSizeKana(s);
 
 kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tok) => {
@@ -47,7 +61,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict"
       text += m[1]; last = m.index + m[0].length;
     }
     text += raw.slice(last);
-    const pieces = SK.analyze(text, tok, true, opt.model);
+    const pieces = SK.analyze(text, tok, true, opt.model, opt.sense);
     // 位置ごとの出力。長さの変わった断片は、変換結果をまるごと最初の字の位置に置く
     const out = new Array(text.length).fill(null);
     for (const p of pieces) {

@@ -8,11 +8,12 @@ const $model = document.getElementById("model");
 const $ligature = document.getElementById("ligature");
 const $hentaigana = document.getElementById("hentaigana");
 const $kyuji = document.getElementById("kyuji");
+const $sense = document.getElementById("sense");
 const $kata = document.getElementById("kata");
 const $oldwords = document.getElementById("oldwords");
 
 async function load() {
-  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false });
+  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false });
   $enabled.checked = r.enabled;
   $odoriji.checked = r.odoriji;
   $fallback.checked = r.fallback;
@@ -20,6 +21,7 @@ async function load() {
   $ligature.checked = r.ligature;
   $hentaigana.checked = r.hentaigana;
   $kyuji.checked = r.kyuji;
+  $sense.checked = r.sense;
   $kata.checked = r.kata;
   $oldwords.checked = r.oldwords;
 }
@@ -27,7 +29,7 @@ async function load() {
 async function save() {
   await browser.storage.local.set({
     enabled: $enabled.checked, odoriji: $odoriji.checked, fallback: $fallback.checked, model: $model.checked,
-    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked, kata: $kata.checked, oldwords: $oldwords.checked
+    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked, kata: $kata.checked, oldwords: $oldwords.checked, sense: $sense.checked
   });
   // 現在のタブに再変換を依頼(content script の無いページは無視)
   const tabs = await browser.tabs.query({ active: true, currentWindow: true });
@@ -41,6 +43,7 @@ $model.addEventListener("change", save);
 $ligature.addEventListener("change", save);
 $hentaigana.addEventListener("change", save);
 $kyuji.addEventListener("change", save);
+$sense.addEventListener("change", save);
 $kata.addEventListener("change", save);
 $oldwords.addEventListener("change", save);
 document.getElementById("ver").textContent = "v" + browser.runtime.getManifest().version;

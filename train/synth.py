@@ -148,7 +148,8 @@ def kana_target(new, hist):
 
 
 def kana_lines(line, lex, rng, every=False, span=40, cap=4):
-    """行の中の漢字の語を 1 つだけ仮名書きにした行を作る → [(m, g)]。g は、その語の所だけ旧仮名(ほかは NA)。
+    """行の中の漢字の語を 1 つだけ仮名書きにした行を作る → [(m, g, h)]。g は、その語の所だけ旧仮名(ほかは NA)。
+    h は、長さの変わる語(g が LC)の歴史的仮名(がくかう・けふ。採点用)、ほかは None。
     lex = {"words": {表記\t読み: 歴史的仮名}, "prob": {表記\t読み: 仮名書きにする確率}}。every: 表にある語を全部(評価用)。"""
     m, g, info = convert_pieces(line)
     out = []
@@ -166,7 +167,7 @@ def kana_lines(line, lex, rng, every=False, span=40, cap=4):
         tgt = kana_target(new, hist)
         left = "".join(m[:k]); right = "".join(m[k + 1:])
         left = left[-span:]; right = right[:span]
-        out.append((left + new + right, NA * len(left) + tgt + NA * len(right)))
+        out.append((left + new + right, NA * len(left) + tgt + NA * len(right), hist if tgt[:1] == LC else None))
         if len(out) >= cap and not every: break
     return out
 
@@ -214,8 +215,10 @@ def main():
             if tab: line = line.translate(tab)
             if lex is not None:
                 if len(line) > 3000: continue
-                for m, g in kana_lines(line, lex, rng, every):
-                    out.write(json.dumps({"w": w, "m": m, "g": g}, ensure_ascii=False) + "\n"); n += 1
+                for m, g, h in kana_lines(line, lex, rng, every):
+                    d = {"w": w, "m": m, "g": g}
+                    if h: d["h"] = h
+                    out.write(json.dumps(d, ensure_ascii=False) + "\n"); n += 1
                 continue
             m, g = convert_line(line)
             out.write(json.dumps({"w": w, "m": m, "g": g}, ensure_ascii=False) + "\n"); n += 1

@@ -26,6 +26,12 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--no-fallback") opt.fallback = false;
   else if (a === "--model") opt.model = /^[0-9.]+$/.test(args[i + 1] || "") ? Number(args[++i]) : true; // 文脈モデルも使う(しきい値は省略可)
   else if (a === "--model-js") opt.modelJs = path.resolve(args[++i]);   // 別の重みファイルで試す
+  else if (a === "--sense") opt.sense = true;                           // 仮名で書いた語の見分け(sense.js)
+  else if (a === "--sense-js") opt.senseJs = path.resolve(args[++i]);   // 別の重みファイルで試す
+  else if (a === "--sense-tau") opt.senseTau = Number(args[++i]);
+  else if (a === "--sense-keep") opt.senseKeep = Number(args[++i]);
+  else if (a === "--sense-opt") opt.senseOpt = JSON.parse(args[++i]);      // sense.js の opts をそのまま渡す(試し用)
+  else if (a === "--sense-nolen") opt.senseNoLen = true;                // 長さの変わる綴りは使わない(字ごとの採点のため)
   else if (a === "--over") opt.over = Number(args[++i]);                // 上書きのしきい値(0 = 上書きしない)
   else if (a === "--unc") opt.unc = Number(args[++i]);                  // 「迷っている」と見る下限(0 = 使わない)
   else if (a === "--back") opt.back = Number(args[++i]);                // エンジンの変換を取り消すしきい値
@@ -41,6 +47,14 @@ if (!opt.dirs.length) { console.error("usage: eval-aozora.cjs [--engine DIR] [--
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
 if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
+if (opt.sense) {
+  // 重みは engine/sense-model.json・.bin。--sense-js に .js のファイル(export OUT.js)か、.json・.bin の頭の名前を渡せば別の重みで試せる
+  require(path.join(opt.engine, "sense.js"));
+  if (opt.senseJs && opt.senseJs.endsWith(".js")) require(opt.senseJs); else SK.senseLoadFiles(opt.senseJs || path.join(opt.engine, "sense-model"));
+  opt.sense = Object.assign({ noLen: !!opt.senseNoLen }, opt.senseOpt || {});
+  if (opt.senseTau !== undefined) opt.sense.tau = opt.senseTau;
+  if (opt.senseKeep !== undefined) opt.sense.keep = opt.senseKeep;
+}
 {
   const co = {};
   for (const k of ["over", "back", "unc", "gap"]) if (opt[k] !== undefined) co[k] = opt[k];
@@ -165,8 +179,8 @@ function evalCorpus(dir, tok) {
   };
   const hidx = align(Mn, Hn);
 
-  const st = { chars: 0, scored: 0, TP: 0, FP: 0, WRONG: 0, FN: 0, goldChanged: 0 };
-  const groups = { FP: new Map(), WRONG: new Map(), FN: new Map(), TP: new Map() };
+  const st = { chars: 0, scored: 0, TP: 0, FP: 0, WRONG: 0, FN: 0, goldChanged: 0, LTP: 0, LFP: 0, LWRONG: 0, LFN: 0, LUNK: 0 };
+  const groups = { FP: new Map(), WRONG: new Map(), FN: new Map(), TP: new Map(), LTP: new Map(), LFP: new Map(), LWRONG: new Map(), LFN: new Map(), LUNK: new Map() };
   const add = (kind, key, ctx) => {
     let g = groups[kind].get(key);
     if (!g) groups[kind].set(key, (g = { n: 0, ctx, more: [] }));
@@ -174,9 +188,55 @@ function evalCorpus(dir, tok) {
     if (g.n > 1 && g.more.length < 7) g.more.push(ctx);
   };
 
+  // 長さの変わる所(きょう→けふ・かじ→くわじ・がっこう→がくかう)。字ごとには比べられないので、
+  // 前後を整列できた字に挟まれた仮名の範囲ごとに、底本・エンジンの出力・新仮名の 3 つを比べる。
+  //   LTP 底本と同じ綴りにした / LFN 底本は長さの違う綴りだが変えなかった / LFP 底本は新仮名と同じなのに変えた /
+  //   LWRONG 底本と違う綴りにした / LUNK 底本が仮名でない(漢字で書いている)所を、長さを変えて書き換えた
+  const HIRA = /^[ぁ-ゖ]+$/;
+  const lengthSites = (line, pieces, lineStart) => {
+    const n = line.length, oc = new Array(n).fill(null), unit = new Int32Array(n).fill(-1), units = [], mark = new Uint8Array(n);
+    for (const p of pieces) {
+      const conv = norm(p.conv);
+      if (!p.span && conv.length === p.L) { const c = normConv(p, lineStart + p.start); for (let k = 0; k < p.L; k++) oc[p.start + k] = c[k]; continue; }
+      const head = p.span ? p.head || 0 : 0, tail = p.span ? p.tail || 0 : 0;
+      for (let k = 0; k < head; k++) oc[p.start + k] = conv[k];
+      for (let k = 0; k < tail; k++) oc[p.start + p.L - tail + k] = conv[conv.length - tail + k];
+      const a = p.start + head, b = p.start + p.L - tail, mid = conv.slice(head, conv.length - tail);
+      if (b <= a) continue;
+      const last = units[units.length - 1];
+      if (last && last.e === a && p.span && last.span) { last.e = b; last.out += mid; } else units.push({ s: a, e: b, out: mid, span: !!p.span });
+      for (let k = a; k < b; k++) { unit[k] = units.length - 1; mark[k] = 1; }
+    }
+    for (let k = 0; k < n; k++) if (hidx[lineStart + k] < 0 && isHira(Mn[lineStart + k])) mark[k] = 1;
+    for (let s = 0; s < n;) {
+      if (!mark[s]) { s++; continue; }
+      let e = s;
+      while (e < n && mark[e]) e++;
+      const S = lineStart + s, E = lineStart + e, s0 = s;
+      s = e;
+      const gl = S === 0 ? 0 : hidx[S - 1] + 1, gr = E >= Mn.length ? Hn.length : hidx[E];
+      if ((S > 0 && hidx[S - 1] < 0) || gr < 0 || gr < gl) continue;
+      const modern = Mn.slice(S, E), gold = Hn.slice(gl, gr);
+      let ours = "", changedLen = false;
+      for (let k = s0; k < e; k++) { if (oc[k] !== null) ours += oc[k]; else if (k === units[unit[k]].s) { ours += units[unit[k]].out; if (units[unit[k]].out.length !== units[unit[k]].e - units[unit[k]].s) changedLen = true; } }
+      if (!HIRA.test(modern)) continue;
+      if (ours.length === modern.length && gold.length === modern.length) continue;      // 字ごとの採点の範囲
+      if (gold.length > modern.length * 2 + 4) continue;
+      const ctx = Mn.slice(Math.max(lineStart, S - 8), S) + "【" + modern + "】" + Mn.slice(E, Math.min(lineStart + n, E + 8)) + " ║底本 " + Hn.slice(Math.max(0, gl - 6), gr + 6).replace(/\n/g, "⏎");
+      let kind;
+      if (!HIRA.test(gold)) { if (!changedLen) continue; kind = "LUNK"; }
+      else if (ours === gold) kind = "LTP";
+      else if (ours === modern) kind = "LFN";
+      else if (gold === modern) kind = "LFP";
+      else kind = "LWRONG";
+      st[kind]++;
+      add(kind, kind === "LFN" ? `${modern} ⇒ 底本 ${gold}` : `${modern}→${ours}` + (kind === "LTP" ? "" : ` ⇒ 底本 ${gold}`), ctx);
+    }
+  };
+
   let lineStart = 0;
   for (const line of M.split("\n")) {
-    const pieces = line ? SK.analyze(line, tok, opt.fallback, opt.model) : [];
+    const pieces = line ? SK.analyze(line, tok, opt.fallback, opt.model, opt.sense) : [];
     if (opt.lines !== null && line) {
       // r: 新仮名の行(そのまま) / m: 同(正規化) / g: 底本の対応する文字(整列できない位置は \u0001) /
       // c: エンジンの出力(長さの変わるトークンは \u0001) / t: [[開始, 品詞, 活用形, 基本形], …]
@@ -196,6 +256,7 @@ function evalCorpus(dir, tok) {
       const m = Mn.slice(lineStart, lineStart + line.length);
       if (g.length === m.length && c.length === m.length) fs.writeSync(opt.lines, JSON.stringify({ w: path.basename(dir), r: line, m, g, c, t }) + "\n");
     }
+    if (line) lengthSites(line, pieces, lineStart);
     for (let pi = 0; pi < pieces.length; pi++) {
       const p = pieces[pi];
       const s = lineStart + p.start, e = s + p.L;
@@ -215,8 +276,9 @@ function evalCorpus(dir, tok) {
         const pv = pieces[pi - 1], nx = pieces[pi + 1];
         fs.writeSync(opt.dump, JSON.stringify({ w: path.basename(dir), s: surf, c: conv, g: gold, p: tag, ct: t.conjugated_type, cf: t.conjugated_form, b: t.basic_form,
           pv: pv ? [pv.t.surface_form, pv.t.pos + "-" + pv.t.pos_detail_1, pv.t.conjugated_form] : null,
-          nx: nx ? [nx.t.surface_form, nx.t.pos + "-" + nx.t.pos_detail_1] : null, r: p.rule || "" }) + "\n");
+          nx: nx ? [nx.t.surface_form, nx.t.pos + "-" + nx.t.pos_detail_1] : null, r: p.rule || "", why: p.why, x: ctx }) + "\n");
       }
+      if (p.span) continue;                         // 長さの変わる置き換え(lengthSites で数える)
       if (!ok) {
         // 長さが変わる変換(きょう→けふ 等)や漢字差の位置。変換した場合だけ記録(採点外)
         if (conv !== surf) add("TP", `?  ${surf}→${conv} [${tag}] (底本と整列できず)`, ctx);
@@ -241,8 +303,8 @@ function evalCorpus(dir, tok) {
 
 kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }).build((err, tok) => {
   if (err) { console.error(err); process.exit(1); }
-  const total = { chars: 0, scored: 0, TP: 0, FP: 0, WRONG: 0, FN: 0, goldChanged: 0 };
-  const all = { FP: new Map(), WRONG: new Map(), FN: new Map(), TP: new Map() };
+  const total = { chars: 0, scored: 0, TP: 0, FP: 0, WRONG: 0, FN: 0, goldChanged: 0, LTP: 0, LFP: 0, LWRONG: 0, LFN: 0, LUNK: 0 };
+  const all = { FP: new Map(), WRONG: new Map(), FN: new Map(), TP: new Map(), LTP: new Map(), LFP: new Map(), LWRONG: new Map(), LFN: new Map(), LUNK: new Map() };
   for (const dir of opt.dirs) {
     if (!fs.existsSync(path.join(dir, "modern.txt")) || !fs.existsSync(path.join(dir, "hist.txt"))) continue;
     const { st, groups } = evalCorpus(dir, tok);
@@ -257,7 +319,8 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   }
   const prec = total.TP / Math.max(1, total.TP + total.FP + total.WRONG), rec = total.TP / Math.max(1, total.TP + total.FN + total.WRONG);
   console.log(`\n合計(トークン単位)  採点 ${total.scored}字  TP ${total.TP}  FP ${total.FP}  WRONG ${total.WRONG}  FN ${total.FN}  適合率 ${(prec * 100).toFixed(2)}%  再現率 ${(rec * 100).toFixed(2)}%`);
-  for (const kind of ["FP", "WRONG", "FN"]) {
+  console.log(`長さの変わる所(範囲単位、上の合計には入れない)  底本と同じ LTP ${total.LTP}  底本は新仮名のまま LFP ${total.LFP}  底本と違う LWRONG ${total.LWRONG}  変えなかった LFN ${total.LFN}  底本が漢字 LUNK ${total.LUNK}`);
+  for (const kind of opt.top ? ["FP", "WRONG", "FN", "LFP", "LWRONG", "LUNK", "LTP", "LFN"] : []) {
     const rows = [...all[kind]].sort((a, b) => b[1].n - a[1].n);
     console.log(`\n--- ${kind} 上位 ${Math.min(opt.top, rows.length)} / ${rows.length} 種 ---`);
     for (const [key, g] of rows.slice(0, opt.top)) console.log(`${String(g.n).padStart(5)}  ${key}    …${g.ctx}…`);

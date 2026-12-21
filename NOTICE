@@ -48,7 +48,49 @@ This add-on bundles and/or derives from the following works:
    - Trained by this project on public-domain texts from Aozora Bunko that
      are written in old-form kanji. Distributed under the MIT License.
 
+7. Ruby reading table (src/engine/ruby-table.js)
+   - Historical-kana readings of kanji words, built by this project
+     (train/lexicon.py, train/rubytable.py) from the Wiktionary-derived data
+     of item 3, from furigana in public-domain Aozora Bunko texts, and from
+     the Japanese on-readings (kJapanese) of the Unicode Han Database (item 5).
+   - As a derivative of Wiktionary content, this table is made available under
+     CC BY-SA 4.0, like the data of item 3.
+
+8. Katakana word table (src/engine/kata-table.js)
+   - Pre-war spellings of loanwords. Part of the list was counted by this
+     project in public-domain Aozora Bunko texts; the rest was derived from
+     the source-language spellings given in the etymologies of the English
+     Wiktionary (Japanese entries, as extracted by kaikki.org / Wiktextract).
+     CC BY-SA 4.0, like the data of item 3.
+
+9. Pre-war word table (src/engine/oldwords-table.js)
+   - Word pairs from the report 「同音の漢字による書きかえ」 (国語審議会, 1956),
+     taken from the excerpt in the Japanese Wikipedia article of the same
+     name (https://ja.wikipedia.org/wiki/同音の漢字による書きかえ), and the
+     list of jōyō kanji from the article 「常用漢字一覧」; both CC BY-SA 4.0,
+     Wikipedia contributors. Mixed kana-kanji forms were derived from
+     headwords of the English Wiktionary (item 3). Each entry was checked by
+     this project against public-domain Aozora Bunko texts in old-form kanji
+     and against the text of the Japanese Wikipedia.
+   - This table is made available under CC BY-SA 4.0.
+
+10. Kana-word classifier weights (src/engine/sense-model.bin, sense-model.json)
+   - Trained by this project on public-domain texts from Aozora Bunko and on
+     article text of the Japanese Wikipedia (https://ja.wikipedia.org;
+     Wikipedia contributors; CC BY-SA 4.0,
+     https://creativecommons.org/licenses/by-sa/4.0/). The texts were
+     analysed with UniDic (unidic-lite; BSD-style licence) and with
+     旧仮名口語UniDic (see item 4). The training texts themselves are not
+     bundled or redistributed. The weights are distributed under the MIT
+     License.
+   - sense-model.json also contains the list of readings and their
+     historical spellings that the weights refer to. That list is taken from
+     the word table of item 7 and is made available under CC BY-SA 4.0, like
+     that table.
+
 The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in
-src/engine/dict.js and data/wikt.json, which are combined with the code as an
+src/engine/dict.js, data/wikt.json, src/engine/ruby-table.js,
+src/engine/kata-table.js, src/engine/oldwords-table.js and the list of
+readings in src/engine/sense-model.json, which are combined with the code as an
 aggregate/collective work.

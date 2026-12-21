@@ -6,7 +6,8 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require(path.join(engine, f));
+SK.senseLoadFiles(path.join(engine, "sense-model"));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
 const CASES = {
@@ -164,7 +165,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   // 文脈モデル(設定): 規則と辞書が変えなかった仮名を文脈から直す。確信が高い時だけ
   run("文脈モデル", [
     ["とおくの山に雪がつもっている。", "とほくの山に雪がつもつてゐる。"], ["約束どおりに来た。", "約束どほりに来た。"],
-    ["草が生い茂っている。", "草が生ひ茂つてゐる。"], ["誤解を恐れず平易にいいかえるならば、これは技術である。", "誤解を恐れず平易にいひかへるならば、これは技術である。"],
+    ["草が生い茂っている。", "草が生ひ茂つてゐる。"], ["言葉をいいかえると分かりやすい。", "言葉をいひかへると分かりやすい。"], ["道ばたにうずくまっている。", "道ばたにうづくまつてゐる。"],
     // 変えないもの: 打消の ず・要る・襟・終助詞・挨拶
     ["急には出ず。", "急には出ず。"], ["外に出ず、家で本を読んでいた。", "外に出ず、家で本を読んでゐた。"], ["お金がいるなら言ってくれ。", "お金がいるなら言つてくれ。"],
     ["彼女はえりを正した。"], ["そんなこと知らないわ。"], ["ねえ、聞いてる？　へえ、そうなんだ。", "ねえ、聞いてる？　へえ、さうなんだ。"],
@@ -237,6 +238,27 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   ], (s) => SK.convert(s, tok, false, true, KT));
   run("片仮名: 既に歴史的仮名遣いの文・設定なし", [["さうしてラジオを聞いてゐた。"]], (s) => SK.convert(s, tok, false, true, KT));
   run("片仮名: 設定が無ければ変えない", [["インターネットでラジオを聞く。"]], (s) => SK.convert(s, tok, false, true, { model: true }));
+  // 仮名で書いた語の見分け(0.10.0、設定): 同音の語を前後の文から見分ける。長さの変わる綴りも使う
+  const SN = { model: true, sense: true };
+  run("語の見分け: 同音の語・長さの変わる綴り", [
+    ["台所からかじになって、消防車が来た。", "台所からくわじになつて、消防車が来た。"], ["共働きなので、かじは夫婦で分けている。", "共働きなので、かじは夫婦で分けてゐる。"],
+    ["きょうは朝から雨が降っている。", "けふは朝から雨が降つてゐる。"], ["あしたはがっこうへ行く。", "あしたはがくかうへ行く。"],
+    ["えいがを見にいく。", "えいぐわを見にいく。"], ["こうえんを散歩する。", "こうゑんを散歩する。"], ["ちょうちょうが飛んでいる。", "てふてふが飛んでゐる。"],
+    ["りょうりをつくる。", "れうりをつくる。"], ["きゅうにあめがふってきた。", "きふにあめがふつてきた。"]
+  ], (s) => SK.convert(s, tok, false, true, SN));
+  run("語の見分け: 変えない所", [
+    ["ドラえもんのえいが", "ドラえもんのえいぐわ"],                                                       // 片仮名に続く仮名(えもん)は見ない
+    ["そういうことはない。", "さういふことはない。"], ["でんわをかける。"], ["せいじの話をする。"],          // 助詞・副詞は切らない。迷う語(政治・正治)は変えない
+    ["けふはがくかうへ行かう。"]                                                                           // 既に歴史的仮名遣いの文
+  ], (s) => SK.convert(s, tok, false, true, SN));
+  run("語の見分け: 設定が無ければ使わない", [["台所からかじになって、きょうはがっこうを休んだ。", "台所からかじになつて、きようはがつこうを休んだ。"]],
+    (s) => SK.convert(s, tok, false, true, { model: true }));
+  for (const [input, exp] of [[["き", "ょ", "うは朝から雨が降っている。"], ["けふ", "", "は朝から雨が降つてゐる。"]],
+    [["台所からか", "じ", "になって、消防車が来た。"], ["台所からくわじ", "", "になつて、消防車が来た。"]], [["あしたはがっ", "こうへ行く。"], ["あしたはがく", "かうへ行く。"]]]) {
+    const got = SK.convertRun(input, tok, false, true, SN);
+    n++;
+    if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換+語の見分け] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
+  }
   // 長さの変わる置き換え(SK.spanReplace): ノードで割れた語は、範囲の最初の字のノードへ置き、前後の字は元のノードへ
   {
     const sr = (strings, start, n, s) => {
