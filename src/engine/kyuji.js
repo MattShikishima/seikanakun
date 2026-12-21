@@ -4,9 +4,11 @@
 //   2. 旧字体が文脈で決まる字(弁 → 辨・辯・瓣・辮、予 → 豫 か 予 のまま …)は、前後 W 字を見る小さな
 //      ニューラルネット(kyuji-model.js、train/kanjimodel.py が生成)が決める。確率がしきい値に届かなければ変えない。
 //      よく使ふ語は表が決める(表の fix: 弁当→辨當・弁護→辯護・花弁→花瓣)。地名＋弁(関西弁)は 辯。
-//      予・余 が 1 字だけで語になつてゐる時(一人称)は変えない(表の solo。数の後ろの 十余年 は別)。
+//      予・余 が 1 字だけで語になつてゐる時(一人称)は変えない(表の solo。数の後ろの 十余年 と、その余・自余 は別)。
+//      弁ずる・弁じる は、型のはつきりした時だけ決める(用を弁ずる・〜を弁ぜず → 辨、弁じ立てる・〜と弁じる → 辯)。
+//      ほかは旧字体の本文でも 辨 と 辯 に割れるので変えない。
 //   3. 戦前は別の漢字で書いた語(台風=颱風・区画=區劃・賛美=讚美)と、新字体と同じ形の別の字の語(欠伸・天台)は
-//      語ごと変えない(表の keep)。
+//      語ごと変えない(表の keep)。「語/字」と書いた語は、その字だけ変えない(台覧 → 台覽)。
 //   仮名遣いの変換とは独立で、既に歴史的仮名遣いの文にも働く。字数は変わらない。
 "use strict";
 (function () {
@@ -36,8 +38,8 @@
     for (let i = 0; i + 1 < src.one.length; i += 2) one.set(src.one[i], src.one[i + 1]);
     // keep・fix の語: 先頭の字 → [語, 置き換える字("" = 語ごと変えない)] の一覧(長い語が先)
     const words = new Map();
-    const add = (w, to) => { if (!words.has(w[0])) words.set(w[0], []); words.get(w[0]).push([w, to]); };
-    for (const w of src.keep || []) add(w, "");
+    const add = (w, to, only) => { if (!words.has(w[0])) words.set(w[0], []); words.get(w[0]).push([w, to, only || ""]); };
+    for (const w of src.keep || []) { const k = w.indexOf("/"); if (k < 0) add(w, ""); else add(w.slice(0, k), "", w.slice(k + 1)); }
     for (const w of Object.keys(src.fix || {})) add(w, src.fix[w]);
     for (const l of words.values()) l.sort((a, b) => b[0].length - a[0].length);
     const multi = src.multi || {};
@@ -113,12 +115,13 @@
         for (let i = p.start; i < p.start + p.L; i++) {
           const ws = T.words.get(text[i]);
           if (!ws || hold[i]) continue;
-          for (const [w, to] of ws) {
+          for (const [w, to, only] of ws) {
             if (!text.startsWith(w, i)) continue;
             // 語がトークンの端にある(台風一過・土地|区画)か、トークンの並びにちょうど重なる(天台|宗 の 天台)
             const end = i + w.length, inside = end <= p.start + p.L;
             if (!(inside ? (i === p.start || end === p.start + p.L) : (bound.has(i) && bound.has(end)))) continue;
-            if (!to) hold.fill(1, i, end);
+            if (!to && only) { for (let j = i; j < end; j++) if (only.includes(text[j])) hold[j] = 1; }
+            else if (!to) hold.fill(1, i, end);
             else for (let j = i; j < end; j++) if (own(T.multi, text[j]) && !forced.has(j)) forced.set(j, to);
             break;                                      // 長い語が先(合弁花 は 合弁 より先に見る)
           }
@@ -131,6 +134,17 @@
       if (p.L === 1 && text[p.start] === "弁" && p.t.pos_detail_1 === "接尾" && q.t.pos_detail_1 === "固有名詞" && q.t.pos_detail_2 === "地域" &&
           !hold[p.start] && !forced.has(p.start)) forced.set(p.start, "辯");
     }
+    // 弁ずる・弁じる・弁ぜず: 型のはつきりした時だけ決め、ほかは変えない(分類器にも渡さない)
+    for (let i = text.indexOf("弁"); i >= 0; i = text.indexOf("弁", i + 1)) {
+      const nx = text[i + 1];
+      if ((nx !== "じ" && nx !== "ず" && nx !== "ぜ") || hold[i] || forced.has(i)) continue;
+      const pv = i > 0 ? text[i - 1] : "";
+      if ((pv === "を" && text[i - 2] === "用") || (pv === "を" && nx === "ぜ" && "ずぬざ".includes(text[i + 2] || "x"))) forced.set(i, "辨");
+      else if ((nx === "じ" && /^(?:立て|たて)/.test(text.slice(i + 2, i + 4))) || (pv === "と" && text[i - 2] !== "こ" && nx !== "ぜ")) forced.set(i, "辯");
+      else hold[i] = 1;
+    }
+    // その余・其の余・自余・爾余 の 余 は 餘(一人称ではない)
+    const yoRest = (i) => text[i] === "余" && i > 0 && ("自爾其".includes(text[i - 1]) || (text[i - 1] === "の" && i > 1 && "そ其".includes(text[i - 2])));
     let changed = 0;
     for (let pi = 0; pi < pieces.length; pi++) {
       const p = pieces[pi];
@@ -143,7 +157,7 @@
           else if (T.one.has(ch)) to = T.one.get(ch);
           else if (M && own(M.cls, ch)) {
             // 1 字だけで語になつてゐる 予・余(一人称)は変えない。数の後ろ(十余年・百余人)だけは分類器が見る
-            if (p.L === 1 && T.solo.includes(ch) && !(pi > 0 && pieces[pi - 1].t.pos_detail_1 === "数")) { (queue = queue || []).push([ch, null]); continue; }
+            if (p.L === 1 && T.solo.includes(ch) && !(pi > 0 && pieces[pi - 1].t.pos_detail_1 === "数")) { (queue = queue || []).push([ch, yoRest(i) ? "餘" : null]); continue; }
             const olds = M.cls[ch], pr = classify(text, i, olds.length);
             let best = 1;
             for (let c = 2; c <= olds.length; c++) if (pr[c] > pr[best]) best = c;
