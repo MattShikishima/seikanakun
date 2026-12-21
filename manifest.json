@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "正仮名くん (Seikana-kun)",
-  "version": "0.8.0",
-  "description": "ウェブページの現代仮名遣いを歴史的仮名遣ひに変換します(漢字は現代字体のまま)。踊り字・合略仮名・変体仮名のオプション付き。変換はすべてブラウザ内で行ひます。",
+  "version": "0.9.0",
+  "description": "ウェブページの現代仮名遣いを歴史的仮名遣ひに変換します。漢字を旧字体にする設定と、踊り字・合略仮名・変体仮名のオプション付き。変換はすべてブラウザ内で行ひます。",
   "homepage_url": "https://github.com/MattShikishima/seikanakun",
   "browser_specific_settings": {
     "gecko": {
@@ -37,6 +37,9 @@
       "src/engine/convert.js",
       "src/engine/context-model.js",
       "src/engine/context.js",
+      "src/engine/kyuji-table.js",
+      "src/engine/kyuji-model.js",
+      "src/engine/kyuji.js",
       "src/background.js"
     ]
   },

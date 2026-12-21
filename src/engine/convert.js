@@ -502,9 +502,14 @@ globalThis.SK = globalThis.SK || {};
     const tokens = tokenizer.tokenize(text);
     const spans = historicalSpans(text);
     const pieces = [];
-    let si = 0;
+    let si = 0, acc = 0;
     for (let i = 0; i < tokens.length; i++) {
-      const t = tokens[i], start = (t.word_position || 1) - 1;
+      const t = tokens[i];
+      // 位置は表層形を順に足して求める。kuromoji の word_position は、サロゲート対(絵文字・𠮷)や
+      // 記号の未知語(⁉。)の後ろで 1 字ずつずれる。
+      let start = acc;
+      if (!text.startsWith(t.surface_form, start)) { const at = text.indexOf(t.surface_form, start); start = at >= 0 ? at : (t.word_position || 1) - 1; }
+      acc = start + t.surface_form.length;
       let keep = false;
       if (spans) {
         while (si < spans.length && spans[si][1] <= start) si++;
@@ -558,13 +563,13 @@ globalThis.SK = globalThis.SK || {};
     // 小書き仮名→大書き(平仮名)。既に歴史的仮名遣いの文は触らない。
     for (const p of pieces) if (!p.keep) p.conv = SK.fullSizeKana(p.conv);
     // 文脈モデル(任意): 規則と辞書が変えなかった仮名を、前後の文脈から直す(context.js)
-    if (model && SK.contextApply) SK.contextApply(text, pieces, model === true ? 0 : model);
+    if (model && SK.contextApply) SK.contextApply(text, pieces, model === true ? 0 : model, SK.CONTEXT_OPTS);
     if (text !== src) restoreOdoriji(src, text, pieces);
     return pieces;
   };
 
   // ---- 表記の好み(任意): 合略仮名・変体仮名 ---------------------------------------------
-  //   style = { ligature, hentaigana, model }(model は文脈モデルの有無で、SK.analyze に渡すだけ)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  //   style = { ligature, hentaigana, model, kyuji }(model は文脈モデルの有無で、SK.analyze に渡すだけ。kyuji は旧字体への変換で、kyuji.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
   //   変体仮名: 助詞 は → 𛂦(者, HA-9) / に → 𛂋(爾・尓, NI-5)。
@@ -599,6 +604,7 @@ globalThis.SK = globalThis.SK || {};
     if (!tokenizer) return SK.convertString(text);
     const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model);
     applyStyle(pieces, style);
+    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces);
     let out = "";
     for (const p of pieces) out += p.conv;
     return finish(out, useOdoriji, style);
@@ -626,6 +632,7 @@ globalThis.SK = globalThis.SK || {};
     };
     const pieces = SK.analyze(concat, tokenizer, useFallback, style && style.model);
     applyStyle(pieces, style);
+    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(concat, pieces);
     for (const p of pieces) {
       // 文字ごとに配るのは長さが同じ時だけ。サロゲート対(𛄣 等)は割らずに先頭ノードへ
       if (p.conv.length === p.L && !/[\uD800-\uDFFF]/.test(p.conv)) {

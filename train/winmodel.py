@@ -5,11 +5,13 @@
     0 そのまま / 1 ハ行(は ひ ふ へ ほ) / 2 ワ行(ゐ ゑ を) / 3 ぢ・づ / 4 あ段(かう・さう・やう)
 
   python3 train/winmodel.py prep  OUT.npz  LINES.jsonl... [--vocab VOCAB.json]   # 特徴量にする(--vocab 無しなら語彙も作る)
-  python3 train/winmodel.py train TRAIN.npz MODEL.pt [--dev DEV.npz] [--epochs N] [--hidden 256,128] [--soft PROBS.npy] [--extra DEV.npz]
+  python3 train/winmodel.py train TRAIN.npz MODEL.pt [--dev DEV.npz] [--epochs N] [--hidden 256,128] [--soft PROBS.npy] [--extra MORE.npz]
+                                                       [--he 8 --hbits 14 --nh 10]   # 語の特徴(ハッシュ)の次元・表の大きさ・個数
   python3 train/winmodel.py xfit  TRAIN.npz PROBS.npy [--folds 4] [--dev DEV.npz]   # 交差予測(蒸留の教師)
   python3 train/winmodel.py cv    TRAIN.npz DEV.npz [--folds 5]                     # dev を作品単位で分けた交差検証
   python3 train/winmodel.py eval  MODEL.pt[,MODEL2.pt…] DEV.npz [--errors N --lines DEV.jsonl]
-  python3 train/winmodel.py export MODEL.pt[,MODEL2.pt…] src/engine/context-model.js [--tau 0.98]  # ブラウザ用(8 ビット量子化)
+  python3 train/winmodel.py export MODEL.pt[,MODEL2.pt…] src/engine/context-model.js [--tau 0.95] [--over 0.95 --back 0.7 --unc 0.3]
+                                                                                    # ブラウザ用(8 ビット量子化)。しきい値は context.js を参照
 
   LINES.jsonl は eval-aozora.cjs --lines か train/addengine.cjs の出力(r, m, g, c, t)。
 """
@@ -46,7 +48,7 @@ def unk_id(ch):
     return UNK_OTHER
 
 
-NH, HBITS = 4, 16           # 語の特徴(ハッシュ)の数と、表の大きさ 2^HBITS
+NH, HBITS = 10, 16          # 語の特徴(ハッシュ)の数と、表の大きさ 2^HBITS。0.8.0 のモデルは先頭の 4 個だけを使う
 
 
 def fnv(s):
@@ -68,8 +70,26 @@ def word_feats(r, t, k, i, n):
     prev = r[t[k - 1][0]:st] if k > 0 else "^"
     nxt = r[en:(t[k + 2][0] if k + 2 < len(t) else n)] if k + 1 < len(t) else "$"
     mask = (1 << HBITS) - 1
+    # 5 個目から: 解析器の語の切り方に頼らない特徴。候補を含む平仮名の並び [a, b) の中の、候補のまわりの字。
+    # 漢語を仮名で書くと解析器は こう|りつ・せい|かつ のように割るので、上の 4 個は当てにならない。
+    a = i
+    while a > 0 and is_hira(r[a - 1]): a -= 1
+    b = i + 1
+    while b < n and is_hira(r[b]): b += 1
+    lo, hi = max(a, i - 2), min(b, i + 3)
+    mid = r[lo:hi] + "\t" + str(i - lo)
+    wlo = max(a, i - 5)
     return (fnv("s\t" + S + "\t" + o) & mask, fnv("b\t" + t[k][3] + "\t" + o) & mask,
-            fnv("p\t" + prev + "\t" + S + "\t" + o) & mask, fnv("n\t" + S + "\t" + o + "\t" + nxt) & mask)
+            fnv("p\t" + prev + "\t" + S + "\t" + o) & mask, fnv("n\t" + S + "\t" + o + "\t" + nxt) & mask,
+            fnv("f\t" + r[i:min(b, i + 4)]) & mask,                                   # 候補から後ろへ 4 字まで
+            fnv("k\t" + r[max(a, i - 3):i + 1]) & mask,                               # 候補から前へ 4 字まで
+            fnv("c\t" + mid) & mask,                                                  # 前後 2 字ずつ
+            fnv("w\t" + r[wlo:min(b, i + 6)] + "\t" + str(i - wlo)) & mask,           # 前後 5 字ずつ(短い仮名の語は丸ごと入る)
+            fnv("l\t" + (r[a - 1] if a > 0 else "^") + "\t" + mid) & mask,            # 並びの直前の字(漢字など)と
+            fnv("r\t" + mid + "\t" + (r[b] if b < n else "$")) & mask)                # 並びの直後の字と
+
+
+def is_hira(ch): return "ぁ" <= ch <= "ゖ" or ch == "ー"
 
 
 def labels(d, tok_of):
@@ -93,6 +113,18 @@ def labels(d, tok_of):
         elif m[i] == "う" and cf == "基本形" and t[tok_of[i]][1].startswith("動詞") and tok_of[i] + 1 < len(t) and tok_of[i + 1] != tok_of[i]:
             nx = t[tok_of[i] + 1]
             if (nx[1].startswith("助動詞") and nx[3] == "た") or (nx[1].startswith("助詞") and m[i + 1:i + 2] in ("て",) ) or (nx[1].startswith("助詞") and nx[3] == "たり"): lab[i] = 0
+    # 〜ちゃう・〜じゃう・〜ちまう・〜じまう(てしまふ の縮約)は、エンジンの方針どおりハ行(ちやふ・ちやは・ちやへ)にそろえる。
+    # 底本は ちやう と ちやふ に割れている。
+    for k, tk in enumerate(t):
+        if tk[3] in ("ちゃう", "じゃう", "ちまう", "じまう"):
+            e = (t[k + 1][0] if k + 1 < len(t) else n) - 1
+            if 0 <= e < n and lab[e] >= 0 and m[e] in "わいうえ": lab[e] = 1     # ちゃお(う) は ちやは(う)。クラスに無いので触れない
+    # 底本の割れる語で、エンジンの辞書が綴りを決めているもの(はいる → はひる、じっと → ぢつと)も、その方針にそろえる
+    for k, tk in enumerate(t):
+        st = tk[0]
+        if tk[3] == "はいる" and tk[1].startswith("動詞") and m[st:st + 2] == "はい" and lab[st + 1] >= 0: lab[st + 1] = 1
+        elif m[st:st + 3] in ("じっと", "じつと") or m[st:st + 4] in ("じいっと", "じいつと"):
+            if lab[st] >= 0: lab[st] = 3
     for key in ("あるいは", "或いは"):
         j = m.find(key)
         while j >= 0:
@@ -122,7 +154,7 @@ def prep(paths, vocab):
     cid = {c: k + 5 for k, c in enumerate(vocab["chars"])}
     pid = {p: k + 1 for k, p in enumerate(vocab["pos"])}
     fid = {f: k + 1 for k, f in enumerate(vocab["cf"])}
-    Xc, Xb, Xf, Xh, Y, ENG, LINE, IDX, LEGAL = [], [], [], [], [], [], [], [], []
+    Xc, Xb, Xf, Xh, Y, ENG, LINE, IDX, LEGAL, HIRA_ = [], [], [], [], [], [], [], [], [], []
     works = {}; WK = []
     for ln, d in enumerate(read_lines(paths)):
         r, m, c, t = d["r"], d["m"], d["c"], d["t"]
@@ -153,15 +185,16 @@ def prep(paths, vocab):
                 for cl in legal(m, i):
                     if MAPS[cl].get(m[i]) == c[i]: e = cl
             ENG.append(e); LINE.append(ln); IDX.append(i); WK.append(wi)
+            HIRA_.append(all("ぁ" <= ch <= "ゖ" or ch == "ー" for ch in r[st:en]))     # 平仮名だけのトークンか(上書きの対象)
             LEGAL.append(sum(1 << cl for cl in legal(m, i)))
     return dict(xc=np.array(Xc, dtype=np.int16), xb=np.array(Xb, dtype=np.int8), xf=np.array(Xf, dtype=np.int16), xh=np.array(Xh, dtype=np.int32), y=np.array(Y, dtype=np.int8),
                 eng=np.array(ENG, dtype=np.int8), line=np.array(LINE, dtype=np.int32), idx=np.array(IDX, dtype=np.int32),
-                work=np.array(WK, dtype=np.int32), legal=np.array(LEGAL, dtype=np.int8))
+                work=np.array(WK, dtype=np.int32), legal=np.array(LEGAL, dtype=np.int8), hira=np.array(HIRA_, dtype=np.int8))
 
 
 # ---------------------------------------------------------------------------------------------- モデル
 
-def make_net(vocab, hidden=(256, 128), ce=32, he=16, hbits=HBITS):
+def make_net(vocab, hidden=(256, 128), ce=32, he=16, hbits=HBITS, nh=4):
     import torch, torch.nn as nn
 
     class Net(nn.Module):
@@ -173,7 +206,8 @@ def make_net(vocab, hidden=(256, 128), ce=32, he=16, hbits=HBITS):
             self.oe = nn.Embedding(8, 4)
             self.he = nn.Embedding(1 << hbits, he) if he else None
             self.hmask = (1 << hbits) - 1
-            d = NW * ce + NW + 3 * 12 + 2 * 8 + 2 * 4 + NH * he
+            self.nh = nh
+            d = NW * ce + NW + 3 * 12 + 2 * 8 + 2 * 4 + nh * he
             layers = []
             for h in hidden: layers += [nn.Linear(d, h), nn.ReLU()]; d = h
             self.mlp = nn.Sequential(*layers)
@@ -185,7 +219,7 @@ def make_net(vocab, hidden=(256, 128), ce=32, he=16, hbits=HBITS):
             B = xc.shape[0]
             parts = [self.ce(xc).reshape(B, -1), xb.float(),
                      self.pe(xf[:, 0:3]).reshape(B, -1), self.fe(xf[:, 3:5]).reshape(B, -1), self.oe(xf[:, 5:7]).reshape(B, -1)]
-            if self.he is not None: parts.append(self.hdrop(self.he(xh & self.hmask)).reshape(B, -1))
+            if self.he is not None: parts.append(self.hdrop(self.he(xh[:, :self.nh] & self.hmask)).reshape(B, -1))
             x = torch.cat(parts, 1)
             h = x
             for k, layer in enumerate(self.mlp):
@@ -234,14 +268,23 @@ def report(P, D, taus=(0.5, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995), log=print):
         good = np.nonzero((ok / nn >= target) & (nn >= 20))[0]
         best.append(f"{int(target * 100)}%: {int(ok[good[-1]]) if len(good) else 0} (τ≈{pp[ks[good[-1]]]:.3f})" if len(good) else f"{int(target * 100)}%: 0")
     log("  適合率を保って直せる最大数  " + "  ".join(best))
+    # エンジンが変えた字を、モデルが別のクラス(そのまま も含む)に直す場合(上書き)
+    ch = (eng >= 1) & (eng <= 4)
+    if "hira" in D: ch = ch & (D["hira"] == 1)        # 上書きは平仮名だけのトークンに限る
+    ac = P.argmax(1); ap = P[np.arange(len(P)), ac]
+    log(f"  エンジンが変えた候補(平仮名だけの語) {int(ch.sum())} 字、うちエンジンの誤り {int((ch & (eng != y)).sum())} 字")
+    for tau in (0.9, 0.95, 0.98, 0.99, 0.995):
+        ov = ch & (ac != eng) & (ap >= tau)
+        fix = int((ov & (ac == y)).sum()); brk = int((ov & (eng == y)).sum()); oth = int(ov.sum()) - fix - brk
+        log(f"  上書き τ={tau:<5}: 直る {fix:4d}  壊す {brk:4d}  どちらも誤り {oth:3d}")
     return base, res
 
 
-def train(D, vocab, dev=None, epochs=4, hidden=(256, 128), he=16, bs=1024, lr=2e-3, seed=0, log=print, soft=None, alpha=0.5, hbits=HBITS):
+def train(D, vocab, dev=None, epochs=4, hidden=(256, 128), he=16, bs=1024, lr=2e-3, seed=0, log=print, soft=None, alpha=0.5, hbits=HBITS, nh=4):
     """soft: 各候補のクラス確率(交差予測)。あれば、底本のラベルと alpha で混ぜて学習する(蒸留)。"""
     import torch, torch.nn.functional as F
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
-    net = make_net(vocab, hidden, he=he, hbits=hbits)
+    net = make_net(vocab, hidden, he=he, hbits=hbits, nh=nh)
     N = len(D["y"]); steps = epochs * (N // bs + 1)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps, pct_start=0.1)
@@ -299,14 +342,14 @@ def main():
         D = dict(np.load(sys.argv[2])); dev = dict(np.load(devp)) if devp else None
         softp = arg("--soft"); alpha = float(arg("--alpha", "0.5"))
         soft = np.load(softp) if softp else None
-        rep = int(arg("--rep", "1"))
+        rep = int(arg("--rep", "1")); nh = int(arg("--nh", str(NH)))
         for extra in (arg("--extra") or "").split(","):        # 追加の学習データ(並行版など)。確率が無ければラベルをそのまま使う
             if not extra: continue
             E = dict(np.load(extra))
             if soft is not None: soft = np.concatenate([soft] + [np.eye(NCLS, dtype=soft.dtype)[E["y"]]] * rep)
             D = {k: np.concatenate([D[k]] + [E[k]] * rep) for k in D}
-        net = train(D, vocab, dev, epochs=epochs, hidden=hidden, he=he, seed=seed, log=lambda s: print(s, flush=True), soft=soft, alpha=alpha, hbits=hbits)
-        torch.save({"state": net.state_dict(), "vocab": vocab, "hidden": hidden, "he": he, "hbits": hbits}, sys.argv[3])
+        net = train(D, vocab, dev, epochs=epochs, hidden=hidden, he=he, seed=seed, log=lambda s: print(s, flush=True), soft=soft, alpha=alpha, hbits=hbits, nh=nh)
+        torch.save({"state": net.state_dict(), "vocab": vocab, "hidden": hidden, "he": he, "hbits": hbits, "nh": nh}, sys.argv[3])
         print("saved", sys.argv[3], "params", sum(p.numel() for p in net.parameters()))
     elif mode == "xfit":
         # 学習データを作品単位で分け、各部分を「それ以外で学習したモデル」で予測する(蒸留・ラベルの雑音対策)
@@ -347,7 +390,8 @@ def main():
         if outp: np.save(outp, P)
     elif mode == "export":
         import torch
-        tau = float(arg("--tau", "0.98")); export([torch.load(mp) for mp in sys.argv[2].split(",")], sys.argv[3], tau)
+        tau = float(arg("--tau", "0.98")); over = float(arg("--over", "0")); back = float(arg("--back", "0")); unc = float(arg("--unc", "0"))
+        export([torch.load(mp) for mp in sys.argv[2].split(",")], sys.argv[3], tau, over, back, unc)
     elif mode == "eval":
         import torch
         nerr = int(arg("--errors", "0")); lp = arg("--lines"); pp_ = arg("--preds")
@@ -356,7 +400,7 @@ def main():
         else:                                                   # MODEL.pt はカンマ区切りで複数(平均する)
             P = 0; paths = sys.argv[2].split(",")
             for mp in paths:
-                ck = torch.load(mp); net = make_net(ck["vocab"], ck["hidden"], he=ck.get("he", 0), hbits=ck.get("hbits", HBITS)); net.load_state_dict(ck["state"])
+                ck = torch.load(mp); net = make_net(ck["vocab"], ck["hidden"], he=ck.get("he", 0), hbits=ck.get("hbits", HBITS), nh=ck.get("nh", 4)); net.load_state_dict(ck["state"])
                 P = P + predict(net, D) / len(paths)
         report(P, D)
         if nerr and lp:
@@ -368,7 +412,7 @@ def main():
                     print(f"  {pp[k]:.3f} {m[max(0, i - 10):i]}【{m[i]}→{MAPS[int(pc[k])].get(m[i])} 底本 {d['g'][i]}】{m[i + 1:i + 9]}")
 
 
-def export(cks, out, tau):
+def export(cks, out, tau, over=0.0, back=0.0, unc=0.0):
     """ブラウザ用: 重みを 8 ビットに量子化し、JavaScript のファイル(SK.CONTEXT_MODEL)として書き出す。
     cks が複数なら、同じ語彙で学習した網の集まり(確率を平均して使う)。"""
     def q(a):
@@ -385,11 +429,13 @@ def export(cks, out, tau):
         while f"mlp.{k}.weight" in st:
             layers.append({"w": q(st[f"mlp.{k}.weight"].T), "b": f32(st[f"mlp.{k}.bias"])}); k += 2      # 重みは [入力][出力] の順
         layers.append({"w": q(st["out.weight"].T), "b": f32(st["out.bias"])})
-        nets.append({"hbits": ck.get("hbits", HBITS), "ce": q(st["ce.weight"]), "pe": q(st["pe.weight"]), "fe": q(st["fe.weight"]), "oe": q(st["oe.weight"]),
+        nets.append({"hbits": ck.get("hbits", HBITS), "nh": ck.get("nh", 4), "ce": q(st["ce.weight"]), "pe": q(st["pe.weight"]), "fe": q(st["fe.weight"]), "oe": q(st["oe.weight"]),
                      "he": q(st["he.weight"]) if "he.weight" in st else None, "layers": layers})
     vocab = cks[0]["vocab"]
     assert all(len(c) == 1 and ord(c) <= 0xFFFF for c in vocab["chars"])
-    model = {"W": W, "tau": tau, "chars": "".join(vocab["chars"]), "pos": vocab["pos"], "cf": vocab["cf"], "nets": nets}
+    # 平仮名だけの語で、エンジンの変換を別の字に上書きするしきい値 over と、取り消して元の字に戻すしきい値 back。
+    # unc: これ以上の確率で迷っている字が近くにある時は、その並びを変えない。どれも 0 = 使わない。context.js を参照
+    model = {"W": W, "tau": tau, "over": over, "back": back, "unc": unc, "chars": "".join(vocab["chars"]), "pos": vocab["pos"], "cf": vocab["cf"], "nets": nets}
     with open(out, "w", encoding="utf-8") as f:
         f.write("// context-model.js — 文脈モデルの重み(自動生成: python3 train/winmodel.py export)。手で編集しない。\n")
         f.write("(function () {\n  const SK = (globalThis.SK = globalThis.SK || {});\n  SK.CONTEXT_MODEL = ")

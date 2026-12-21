@@ -56,12 +56,13 @@
     <img src="icons/icon-96.png" alt="">
     <h1>正仮名くん <span class="ver" id="ver"></span></h1>
   </header>
-  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は現代字体のまま、外来語（片仮名）はそのままです。</p>
+  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。外来語（片仮名）はそのままです。漢字は現代字体のままですが、設定で旧字体にもできます。</p>
 
   <div class="controls">
     <label><input type="checkbox" id="odoriji"> 踊り字を使ふ（いゝ・なか〳〵）</label>
     <label><input type="checkbox" id="fallback" checked> 仮名書き和語も補正（まへ・せきばらひ）</label>
     <label><input type="checkbox" id="model" checked> 文脈から推定して補ふ（とほり・ゐる）</label>
+    <label><input type="checkbox" id="kyuji"> 漢字を旧字体にする（國・學・辯）</label>
     <label><input type="checkbox" id="ligature"> 合略仮名を使ふ（より→ゟ・こと 等）</label>
     <label><input type="checkbox" id="hentaigana"> 助詞を変体仮名で書く（は・に）</label>
   </div>

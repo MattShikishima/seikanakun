@@ -30,6 +30,23 @@ This add-on bundles and/or derives from the following works:
      Corpus Project; implemented by Toshinobu Ogiso; CC BY-NC-SA 4.0;
      https://clrd.ninjal.ac.jp/unidic/). The dictionary itself is not bundled
      or redistributed. The weights are distributed under the MIT License.
+   - Since 0.9.0 part of the training examples are kanji words rewritten in
+     kana. Their historical spellings were looked up in the Wiktionary-derived
+     data of item 3, in furigana of the same Aozora Bunko texts, and in the
+     Japanese on-readings of the Unicode Han Database (item 5).
+
+5. Old-form kanji table (src/engine/kyuji-table.js)
+   - New-form/old-form pairs taken from the Unicode Han Database (Unihan,
+     field kJapaneseNewVariant), plus pairs added and word lists written by
+     this project.
+   - Unihan (Unicode Character Database, Unicode Version 18.0.0):
+     (c) 2026 Unicode(R), Inc. For terms of use and license, see
+     https://www.unicode.org/terms_of_use.html
+     (Unicode License v3, https://www.unicode.org/license.txt).
+
+6. Old-form kanji classifier weights (src/engine/kyuji-model.js)
+   - Trained by this project on public-domain texts from Aozora Bunko that
+     are written in old-form kanji. Distributed under the MIT License.
 
 The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in

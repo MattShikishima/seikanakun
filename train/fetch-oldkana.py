@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """fetch-oldkana.py — 青空文庫の「新字旧仮名」の作品(著作権切れ)の本文を取得する(モデルの学習用)。
 
-  python3 train/fetch-oldkana.py [--kyuji] [出力ディレクトリ(既定 ~/.cache/seikanakun/aozora)]
+  python3 train/fetch-oldkana.py [--kyuji] [--max-mb N] [出力ディレクトリ(既定 ~/.cache/seikanakun/aozora)]
 
   ・検証用(test)の作品の著者は丸ごと除く。調整用(dev)・検証用の並行版にある作品そのものも除く。
   ・ルビ・注記・前付け・奥付を落とした UTF-8 のテキストを txt/<作品ID>.txt(--kyuji なら txt-kyuji/) に置く。
+  ・元のテキスト(ルビ《》・外字注記 ※［＃…］つき、UTF-8 に直しただけ)も raw/<作品ID>.txt(raw-kyuji/)に残す。
+    ルビは漢字の語の歴史的仮名(train/ruby.py)、外字注記は旧字体(train/kyuji.py)の手がかりになる。
   ・青空文庫のサーバに負荷をかけないよう、間隔を空けて 1 件ずつ取る。途中から再開できる。
+  ・--max-mb N: N MB を超える zip(挿絵の画像つき)は飛ばす。
 """
 import csv, io, json, os, re, sys, time, urllib.request, zipfile
 
 KYUJI = "--kyuji" in sys.argv            # 旧字旧仮名の作品を txt-kyuji/ へ(既定は 新字旧仮名 を txt/ へ)
 if KYUJI: sys.argv.remove("--kyuji")
+MAX_MB = None
+if "--max-mb" in sys.argv: _k = sys.argv.index("--max-mb"); MAX_MB = float(sys.argv[_k + 1]); del sys.argv[_k:_k + 2]
 KIND, SUB = ("旧字旧仮名", "txt-kyuji") if KYUJI else ("新字旧仮名", "txt")
 OUT = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~/.cache/seikanakun/aozora")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,8 +27,7 @@ def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r: return r.read()
 
 
-def clean(raw):
-    t = raw.decode("cp932", errors="replace").replace("\r\n", "\n")
+def clean(t):
     # 前付け: 題名・著者のあと、区切り線 2 本に挟まれた記号の説明
     parts = re.split(r"\n-{20,}\n", t)
     if len(parts) >= 3: t = "\n".join(parts[2:])
@@ -39,6 +43,8 @@ def clean(raw):
 
 def main():
     os.makedirs(os.path.join(OUT, SUB), exist_ok=True)
+    RAW = SUB.replace("txt", "raw")
+    os.makedirs(os.path.join(OUT, RAW), exist_ok=True)
     csv_path = os.path.join(OUT, "list_person_all_extended_utf8.csv")
     if not os.path.exists(csv_path):
         zipfile.ZipFile(io.BytesIO(get(INDEX))).extractall(OUT)
@@ -62,12 +68,20 @@ def main():
         for w in todo: f.write("\t".join(w) + "\n")
     done = fail = 0
     for k, (wid, author, title, url) in enumerate(todo):
-        dst = os.path.join(OUT, SUB, wid + ".txt")
-        if os.path.exists(dst): done += 1; continue
+        dst = os.path.join(OUT, SUB, wid + ".txt"); raw = os.path.join(OUT, RAW, wid + ".txt")
+        if os.path.exists(raw):
+            if not os.path.exists(dst): open(dst, "w", encoding="utf-8").write(clean(open(raw, encoding="utf-8").read()))
+            done += 1; continue
         try:
+            if MAX_MB:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=UA, method="HEAD"), timeout=60) as r:
+                    size = int(r.headers.get("Content-Length") or 0)
+                if size > MAX_MB * 1e6: fail += 1; print(f"  飛ばす {wid} {title}: {size / 1e6:.1f} MB", flush=True); continue
             z = zipfile.ZipFile(io.BytesIO(get(url)))
             name = next(n for n in z.namelist() if n.lower().endswith(".txt"))
-            open(dst, "w", encoding="utf-8").write(clean(z.read(name)))
+            t = z.read(name).decode("cp932", errors="replace").replace("\r\n", "\n")
+            open(raw, "w", encoding="utf-8").write(t)
+            if not os.path.exists(dst): open(dst, "w", encoding="utf-8").write(clean(t))
             done += 1
         except Exception as e:
             fail += 1; print(f"  失敗 {wid} {title}: {e}", flush=True)

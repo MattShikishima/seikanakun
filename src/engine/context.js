@@ -1,4 +1,5 @@
 // context.js — 文脈モデル: 規則と辞書が変えなかった仮名を、前後の文脈から歴史的仮名へ直す(任意の設定)。
+//   仮名書きの語では、規則が変えた仮名も見直す(下の「上書き」)。
 //
 // 候補の仮名(わ い う え お じ ず、お段+う)ごとに、前後 W 字と形態素の情報から 5 クラスを選ぶ小さな
 // ニューラルネット(窓つき MLP)を数個。重みは context-model.js(train/winmodel.py が生成)。
@@ -14,6 +15,7 @@
     {}];
   { const o = "おこそとのほもよろごぞどぼぽ", a = "あかさたなはまやらがざだばぱ"; for (let i = 0; i < o.length; i++) MAPS[4][o[i]] = a[i]; }
   const NCLS = 5;
+  const ALL_HIRA = /^[ぁ-ゖー]+$/;
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   let M = null; // 展開した重み
@@ -46,7 +48,7 @@
     const nets = src.nets.map((nt) => {
       const ce = emb(nt.ce), pe = emb(nt.pe), fe = emb(nt.fe), oe = emb(nt.oe), he = nt.he ? emb(nt.he) : null;
       const layers = nt.layers.map((l) => ({ w: q8(l.w), b: f32(l.b), nin: l.w.s[0], nout: l.w.s[1] }));
-      // 入力の並び: 字 NW×ce | 語境界 NW | 品詞 3×pe | 活用形 2×fe | 語内の位置 2×oe | 語のハッシュ 4×he
+      // 入力の並び: 字 NW×ce | 語境界 NW | 品詞 3×pe | 活用形 2×fe | 語内の位置 2×oe | 語のハッシュ nh×he(0.8.0 は 4、0.9.0 は 10)
       const oB = NW * ce.n, oP = oB + NW, oF = oP + 3 * pe.n, oO = oF + 2 * fe.n, oH = oO + 2 * oe.n;
       // 品詞・活用形・語内の位置は種類が少ないので、1 層目への寄与を先に作っておく(slot ごと)
       const l0 = layers[0], pre = (e, off, slots) => {
@@ -58,10 +60,10 @@
         }
         return t;
       };
-      return { ce, he, layers, oB, oH, hmask: (1 << nt.hbits) - 1, cache: new Map(), hcache: new Map(),
+      return { ce, he, nh: he ? nt.nh || 4 : 0, layers, oB, oH, hmask: (1 << nt.hbits) - 1, cache: new Map(), hcache: new Map(),
                small: [pre(pe, oP, 3), pre(fe, oF, 2), pre(oe, oO, 2)], h: layers.map((l) => new Float32Array(l.nout)) };
     });
-    M = { W, NW, tau: src.tau, charId, posId, cfId, nets, useHash: nets.some((nt) => nt.he) };
+    M = { W, NW, tau: src.tau, over: src.over || 0, back: src.back === undefined ? src.over || 0 : src.back, unc: src.unc || 0, gap: src.gap || 3, charId, posId, cfId, nets, nh: Math.max(...nets.map((nt) => nt.nh)) };
     return M;
   }
 
@@ -106,7 +108,7 @@
     const l = N.layers[0];
     v = new Float32Array(l.nout);
     addEmb(v, l.w, l.nout, N.oH + slot * N.he.n, N.he, id);
-    if (N.hcache.size < 8000) N.hcache.set(key, v);
+    if (N.hcache.size < 20000) N.hcache.set(key, v);
     return v;
   }
 
@@ -126,7 +128,7 @@
       const v = k < 3 ? sm[0][k][feats[k]] : k < 5 ? sm[1][k - 3][feats[k]] : sm[2][k - 5][feats[k]];
       for (let o = 0; o < n0; o++) h0[o] += v[o];
     }
-    if (N.he) for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < N.nh; k++) {
       const v = hashContrib(N, k, hashes[k] & N.hmask);
       for (let o = 0; o < n0; o++) h0[o] += v[o];
     }
@@ -149,17 +151,19 @@
     for (let c = 0; c < NCLS; c++) if (c === 0 || legal[c]) out[c] += Math.exp(x[c] - mx) / sum;
   }
 
-  // text を解析した pieces(SK.analyze の途中結果)のうち、エンジンが変えなかった候補の仮名を直す。
-  //   tau: しきい値(省略時はモデルの既定値)。返り値: 変えた字数。
-  SK.contextApply = function (text, pieces, tau) {
-    if (!M && !init()) return 0;
-    if (!(tau > 0)) tau = M.tau;
+  // ---- 採点: 候補の仮名ごとに、クラスの確率(網の平均)を出す ---------------------------------------
+  //   返り値 [{ k: トークンの番号, i: 位置, ch: 元の字(大書き), eng: エンジンが変えた先のクラス(0 = 変えていない), pr: 確率[5] }]
+  //   エンジンが変えた字は、平仮名だけのトークンの中のものだけを見る(上書きの対象)。
+  //   minTh: 上書き・取り消しのしきい値の小さい方(0 = どちらも使わない → エンジンが変えた字は見ない)。
+  SK.contextScore = function (text, pieces, minTh) {
+    if (minTh === undefined) minTh = 0.5;
+    if (!M && !init()) return null;
     const n = text.length, m = SK.fullSizeKana(text);
     const T = pieces.length;
     // トークンが本文を隙間なく覆っていること
     let at = 0;
-    for (const p of pieces) { if (p.start !== at) return 0; at += p.L; }
-    if (at !== n || m.length !== n) return 0;
+    for (const p of pieces) { if (p.start !== at) return null; at += p.L; }
+    if (at !== n || m.length !== n) return null;
 
     const ids = new Uint16Array(n), starts = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const c = text.charCodeAt(i); ids[i] = M.charId.get(c) || unkId(c); }
@@ -170,8 +174,8 @@
       posOf[k] = M.posId.get(tag(pieces[k])) || 0;
       cfOf[k] = M.cfId.get(pieces[k].t.conjugated_form || "*") || 0;
     }
-    const feats = new Int32Array(7), hashes = new Uint32Array(4), legal = [0, 0, 0, 0, 0], out = new Float64Array(NCLS);
-    let changed = 0;
+    const feats = new Int32Array(7), hashes = new Uint32Array(10), legal = [0, 0, 0, 0, 0], out = new Float64Array(NCLS);
+    const NN = M.nets.length, recs = [];
     for (let k = 0; k < T; k++) {
       const p = pieces[k];
       if (p.keep) continue;
@@ -180,10 +184,15 @@
       const conv = SK.fullSizeKana(p.conv);
       if (conv.length !== p.L) continue;               // 長さの変わる語には触れない
       const st = p.start, en = st + p.L;
-      let res = null;
+      const hira = ALL_HIRA.test(p.t.surface_form);
       for (let i = st; i < en; i++) {
         const ch = m[i];
-        if (conv[i - st] !== ch) continue;             // エンジンが既に変えた字
+        let eng = 0;
+        if (conv[i - st] !== ch) {
+          if (!hira || !(minTh > 0)) continue;         // エンジンが既に変えた字(漢字まじりの語は解析が確か)
+          for (let c = 1; c < NCLS; c++) if (own(MAPS[c], ch) && MAPS[c][ch] === conv[i - st] && (c !== 4 || m[i + 1] === "う")) eng = c;
+          if (!eng) continue;
+        }
         let any = false;
         for (let c = 1; c < NCLS; c++) {
           legal[c] = own(MAPS[c], ch) && (c !== 4 || m[i + 1] === "う") ? 1 : 0;
@@ -192,11 +201,11 @@
         if (!any) continue;
         // 打消の ず(出ず・言わず)は変えない。学習データは文語の 出づ(終止形)を含む戦前の文章なので、
         // 現代文の 出ず を 出づ と読み違えやすい。未知の漢字の動詞(恥|ず 等)は前が動詞にならないので通る。
-        if (ch === "ず" && p.t.pos === "助動詞" && k > 0 && pieces[k - 1].t.pos === "動詞") continue;
+        if (!eng && ch === "ず" && p.t.pos === "助動詞" && k > 0 && pieces[k - 1].t.pos === "動詞") continue;
         feats[0] = posOf[k]; feats[1] = k > 0 ? posOf[k - 1] : 0; feats[2] = k + 1 < T ? posOf[k + 1] : 0;
         feats[3] = cfOf[k]; feats[4] = k > 0 ? cfOf[k - 1] : 0;
         feats[5] = Math.min(i - st, 7); feats[6] = Math.min(en - 1 - i, 7);
-        if (M.useHash) {
+        if (M.nh) {
           const S = text.slice(st, en), o = String(i - st);
           const prev = k > 0 ? text.slice(pieces[k - 1].start, st) : "^";
           const nxt = k + 1 < T ? text.slice(en, en + pieces[k + 1].L) : "$";
@@ -206,34 +215,114 @@
           hashes[2] = fnv("p\t" + prev + "\t" + S + "\t" + o);
           hashes[3] = fnv("n\t" + S + "\t" + o + "\t" + nxt);
         }
-        // 網を順に評価し、残りが全部 1.0 でも平均がしきい値に届かないと分かったら打ち切る(結果は同じ)
+        if (M.nh > 4) {
+          // 解析器の語の切り方に頼らない特徴: 候補を含む平仮名の並び [a, b) の中の、候補のまわりの字。
+          // 漢語を仮名で書くと解析器は こう|りつ・せい|かつ のように割るので、上の 4 個は当てにならない。
+          let a = i, b = i + 1;
+          while (a > 0 && isHira(text.charCodeAt(a - 1))) a--;
+          while (b < n && isHira(text.charCodeAt(b))) b++;
+          const lo = Math.max(a, i - 2), mid = text.slice(lo, Math.min(b, i + 3)) + "\t" + (i - lo), wlo = Math.max(a, i - 5);
+          hashes[4] = fnv("f\t" + text.slice(i, Math.min(b, i + 4)));                          // 候補から後ろへ 4 字まで
+          hashes[5] = fnv("k\t" + text.slice(Math.max(a, i - 3), i + 1));                      // 候補から前へ 4 字まで
+          hashes[6] = fnv("c\t" + mid);                                                       // 前後 2 字ずつ
+          hashes[7] = fnv("w\t" + text.slice(wlo, Math.min(b, i + 6)) + "\t" + (i - wlo));    // 前後 5 字ずつ
+          hashes[8] = fnv("l\t" + (a > 0 ? text[a - 1] : "^") + "\t" + mid);                  // 並びの直前の字と
+          hashes[9] = fnv("r\t" + mid + "\t" + (b < n ? text[b] : "$"));                      // 並びの直後の字と
+        }
         out.fill(0);
-        const NN = M.nets.length;
-        let best = 1, done = 0;
-        for (; done < NN; ) {
-          forward(M.nets[done++], ids, starts, i, feats, hashes, legal, out);
-          best = 1;
-          for (let c = 2; c < NCLS; c++) if (out[c] > out[best]) best = c;
-          if (out[best] + (NN - done) < tau * NN) break;
-        }
-        if (done === NN && out[best] / NN >= tau) {
-          if (!res) res = p.conv.split("");
-          res[i - st] = MAPS[best][ch];
-          changed++;
-        }
+        forward(M.nets[0], ids, starts, i, feats, hashes, legal, out);
+        // 変えていない字で、1 つ目の網がほぼ確実に「そのまま」と言うなら、残りの網は見ない(大半の候補はここで終わる)
+        // エンジンが変えた字で、1 つ目の網がエンジンに賛成なら、残りの網がどう言っても平均はしきい値に届かない
+        let done = 1;
+        if (eng ? (1 - out[eng]) + (NN - 1) >= NN * minTh : 1 - out[0] >= QUICK) for (; done < NN; done++) forward(M.nets[done], ids, starts, i, feats, hashes, legal, out);
+        const pr = new Float64Array(NCLS);
+        for (let c = 0; c < NCLS; c++) pr[c] = out[c] / done;
+        recs.push({ k, i, ch, eng, pr });
       }
-      if (res && p.L >= 4 && p.L % 2 === 0) {
+    }
+    return recs;
+  };
+  const QUICK = 0.02;
+  const isHira = (c) => (c >= 0x3041 && c <= 0x3096) || c === 0x30fc;
+
+  // ---- 判定: 採点の結果から、どの字をどう変えるかを決める -------------------------------------------
+  //   tau  エンジンが変えなかった字を変えるしきい値
+  //   over 平仮名だけの語で、エンジンの変換をモデルが別の字に上書きするしきい値(0 = しない)
+  //   back 同じく、エンジンの変換を取り消して元の字に戻すしきい値(0 = しない)。規則とモデルが食い違う時は
+  //        「迷ったら変えない」に倒すので、over より低くてよい
+  //   unc  「迷っている」と見る下限。近く(同じ平仮名の並びで gap 字以内)に迷っている字がある間は、モデルは
+  //        その並びを変えない(こうじょう の よ だけ直した こうじやう のような半端な語を作らない)。0 = この規則を使わない
+  //   返り値 [{ rec, to }](to = 置き換える字)
+  SK.contextDecide = function (m, recs, opts) {
+    const { tau, over, back, unc, gap } = opts;
+    const N = recs.length, state = new Array(N), cls = new Int8Array(N);
+    for (let r = 0; r < N; r++) {
+      const { eng, pr } = recs[r];
+      if (eng) {
+        let top = 0;
+        for (let c = 1; c < NCLS; c++) if (pr[c] > pr[top]) top = c;
+        cls[r] = top;
+        const th = top === 0 ? back : over;
+        state[r] = top === eng ? "E" : th > 0 && pr[top] >= th ? "O" : "D";       // 一致 / 上書き / 食い違うが確信なし
+      } else {
+        let best = 1;
+        for (let c = 2; c < NCLS; c++) if (pr[c] > pr[best]) best = c;
+        cls[r] = best;
+        state[r] = pr[best] >= tau ? "C" : unc > 0 && pr[best] >= unc ? "U" : "K"; // 変える / 迷う / そのまま
+      }
+    }
+    const res = [];
+    for (let a = 0; a < N; ) {
+      // 近くの候補をひとまとまりにする(間に平仮名以外の字が入れば切る)
+      let b = a + 1;
+      while (b < N && unc > 0 && recs[b].i - recs[b - 1].i <= gap && HIRA_RUN.test(m.slice(recs[b - 1].i, recs[b].i + 1))) b++;
+      let doubt = false;
+      for (let r = a; r < b; r++) if (state[r] === "U") doubt = true;
+      for (let r = a; r < b; r++) {
+        const rec = recs[r];
+        if (state[r] === "C" && !doubt) res.push({ rec, to: MAPS[cls[r]][rec.ch] });
+        else if (state[r] === "O") res.push({ rec, to: cls[r] ? MAPS[cls[r]][rec.ch] : rec.ch });
+      }
+      a = b;
+    }
+    return res;
+  };
+  const HIRA_RUN = /^[ぁ-ゖー]+$/;
+
+  // text を解析した pieces(SK.analyze の途中結果)の仮名を、文脈モデルで直す。返り値: 変えた字数。
+  //   ・エンジンが変えなかった候補の仮名を、確率が tau 以上なら歴史的仮名へ。
+  //   ・上書き: 平仮名だけのトークンでは、エンジンが変えた仮名も見る。漢語を仮名で書くと解析器が助詞や動詞に割り
+  //     (こうりつ → こう|りつ、せいかつ → せい|かつ、いろ → 居ろ)、規則がその断片を変えてしまう(かうりつ・せゐかつ・ゐろ)。
+  //     モデルが別のクラス(そのまま も含む)を over 以上の確率で選ぶ時は、そちらに従う。
+  SK.contextApply = function (text, pieces, tau, opts) {
+    if (!M && !init()) return 0;
+    const o = Object.assign({ tau: M.tau, over: M.over, back: M.back, unc: M.unc, gap: M.gap }, opts || {});
+    if (tau > 0) o.tau = tau;
+    const recs = SK.contextScore(text, pieces, Math.min(o.over > 0 ? o.over : 1, o.back > 0 ? o.back : 1) * (o.over > 0 || o.back > 0 ? 1 : 0));
+    if (!recs || !recs.length) return 0;
+    const m = SK.fullSizeKana(text);
+    const changes = SK.contextDecide(m, recs, o);
+    if (!changes.length) return 0;
+    const touched = new Map(); // トークンの番号 → 出力の字の配列
+    for (const { rec, to } of changes) {
+      const p = pieces[rec.k];
+      if (!touched.has(rec.k)) touched.set(rec.k, { res: p.conv.split(""), before: SK.fullSizeKana(p.conv) });
+      touched.get(rec.k).res[rec.i - p.start] = to;
+    }
+    for (const [k, { res, before }] of touched) {
+      const p = pieces[k], st = p.start;
+      if (p.L >= 4 && p.L % 2 === 0) {
         // 畳語(こわごわ・そわそわ)は前半と後半をそろえる(片方だけ直した こはごわ にしない)
         const h = p.L / 2;
         for (let j = 0; j < h; j++) {
           if (m[st + j] !== m[st + j + h]) continue;
-          const a = res[j] !== conv[j], b = res[j + h] !== conv[j + h];
-          if (a && !b && conv[j + h] === m[st + j + h]) res[j + h] = res[j];
-          else if (b && !a && conv[j] === m[st + j]) res[j] = res[j + h];
+          const a = res[j] !== before[j], b = res[j + h] !== before[j + h];
+          if (a && !b && before[j + h] === m[st + j + h]) res[j + h] = res[j];
+          else if (b && !a && before[j] === m[st + j]) res[j] = res[j + h];
         }
       }
-      if (res) { p.conv = res.join(""); p.rule = p.rule ? p.rule + "+model" : "model"; p.cand = false; }
+      p.conv = res.join(""); p.rule = p.rule ? p.rule + "+model" : "model"; p.cand = false;
     }
-    return changed;
+    return changes.length;
   };
 })();

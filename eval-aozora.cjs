@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // eval-aozora.cjs — 並行版(新仮名 modern.txt / 旧仮名 hist.txt)で「誤変換」と「変換漏れ」を分けて測る。
 //
-//   node eval-aozora.cjs [--engine DIR] [--no-fallback] [--model [しきい値]] [--top N] [--json FILE] <corpusDir>...
+//   node eval-aozora.cjs [--engine DIR] [--no-fallback] [--model [しきい値]] [--model-js FILE] [--over しきい値] [--top N] [--json FILE] <corpusDir>...
 //
 //   corpusDir には modern.txt と hist.txt を置く(compare-aozora.py が作る aozora/<名前>/)。
 //   --engine DIR : kana.js/lexicon.js/dict.js/convert.js を DIR から読む(旧版との A/B 比較用)。
@@ -19,12 +19,17 @@ const path = require("path");
 const kuromoji = require("kuromoji");
 
 const args = process.argv.slice(2);
-const opt = { engine: path.join(__dirname, "src/engine"), fallback: true, model: false, top: 40, json: null, dump: null, lines: null, dirs: [] };
+const opt = { engine: path.join(__dirname, "src/engine"), fallback: true, model: false, modelJs: null, over: undefined, unc: undefined, back: undefined, top: 40, json: null, dump: null, lines: null, dirs: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--engine") opt.engine = path.resolve(args[++i]);
   else if (a === "--no-fallback") opt.fallback = false;
   else if (a === "--model") opt.model = /^[0-9.]+$/.test(args[i + 1] || "") ? Number(args[++i]) : true; // 文脈モデルも使う(しきい値は省略可)
+  else if (a === "--model-js") opt.modelJs = path.resolve(args[++i]);   // 別の重みファイルで試す
+  else if (a === "--over") opt.over = Number(args[++i]);                // 上書きのしきい値(0 = 上書きしない)
+  else if (a === "--unc") opt.unc = Number(args[++i]);                  // 「迷っている」と見る下限(0 = 使わない)
+  else if (a === "--back") opt.back = Number(args[++i]);                // エンジンの変換を取り消すしきい値
+  else if (a === "--gap") opt.gap = Number(args[++i]);
   else if (a === "--top") opt.top = +args[++i];
   else if (a === "--json") opt.json = args[++i];
   else if (a === "--dump") opt.dump = fs.openSync(args[++i], "w"); // 全トークンを JSONL で書き出す(規則設計の分析用)
@@ -34,7 +39,13 @@ for (let i = 0; i < args.length; i++) {
 if (!opt.dirs.length) { console.error("usage: eval-aozora.cjs [--engine DIR] [--no-fallback] [--model [しきい値]] [--top N] [--json FILE] <corpusDir>..."); process.exit(1); }
 
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"].concat(opt.model ? ["context-model.js", "context.js"] : [])) require(path.join(opt.engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
+if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
+{
+  const co = {};
+  for (const k of ["over", "back", "unc", "gap"]) if (opt[k] !== undefined) co[k] = opt[k];
+  if (Object.keys(co).length) SK.CONTEXT_OPTS = co;
+}
 
 const isHira = (c) => c >= "ぁ" && c <= "ゖ";
 const VOICE = {}, DEVOICE = {};

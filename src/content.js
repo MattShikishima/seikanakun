@@ -18,7 +18,7 @@
     "SUP", "SUB", "U", "S", "MARK", "FONT", "WBR", "ABBR", "CITE", "Q",
     "BDI", "BDO", "DFN", "DATA", "TIME", "VAR", "LABEL", "OUTPUT", "INS", "DEL", "NOBR"
   ]);
-  const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/;
+  const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)
 
   let observer = null;
   let enabled = true;
@@ -27,7 +27,8 @@
   let model = true; // 文脈モデル(辞書に無い語を文脈から推定)
   let ligature = false; // 合略仮名(ゟ・𛄣 等)
   let hentaigana = false; // 助詞の変体仮名(𛂦・𛂋)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false };
+  let kyuji = false; // 旧字体(國・學・辯)
+  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled;
@@ -36,6 +37,7 @@
     model = r.model;
     ligature = r.ligature;
     hentaigana = r.hentaigana;
+    kyuji = r.kyuji;
   }
 
   function inSkippable(node) {
@@ -60,6 +62,11 @@
     while (el && INLINE_TAGS.has(el.tagName)) el = el.parentElement;
     return el || document.body;
   }
+  // 中国語・韓国語と明示された部分(lang="zh-CN" 等)の漢字は旧字体にしない(国→國 は日本語の話)
+  function foreignHan(node) {
+    const el = node.parentElement && node.parentElement.closest("[lang]");
+    return !!el && /^(zh|ko|yue|vi)\b/i.test(el.getAttribute("lang") || "");
+  }
   // 常に「現代表記」を元に変換する(再処理でも二重変換にならない)
   function source(node) {
     return ORIGINAL.has(node) ? ORIGINAL.get(node) : node.nodeValue;
@@ -80,12 +87,12 @@
     while ((n = walker.nextNode())) {
       const rt = inRtRp(n);
       if (rt === "RP") continue;                       // ルビ括弧は素通し(ランを切らない)
-      if (rt === "RT") { if (JP_RE.test(source(n))) rtNodes.push(n); continue; } // 読みは個別
+      if (rt === "RT") { if (JP_RE.test(source(n)) && !foreignHan(n)) rtNodes.push(n); continue; } // 読みは個別
       const blk = nearestBlock(n);
       if (cur && blk === curBlock) {
         cur.nodes.push(n); cur.strings.push(source(n));
       } else {
-        cur = { nodes: [n], strings: [source(n)] };
+        cur = { nodes: [n], strings: [source(n)], han: foreignHan(n) };
         curBlock = blk;
         runs.push(cur);
       }
@@ -112,7 +119,9 @@
         fallback: fallback,
         model: model,
         ligature: ligature,
-        hentaigana: hentaigana
+        hentaigana: hentaigana,
+        kyuji: kyuji,
+        noKyuji: kyuji ? runs.map((r) => r.han) : undefined
       });
     } catch (e) { return; }
     if (!res) return;
