@@ -8,10 +8,12 @@ const path = require("path");
 const readline = require("readline");
 const kuromoji = require("kuromoji");
 
-const [inPath, outPath] = process.argv.slice(2);
-if (!inPath || !outPath) { console.error("usage: addengine.cjs IN.jsonl OUT.jsonl"); process.exit(1); }
+const argv = process.argv.slice(2), ei = argv.indexOf("--engine");
+const engine = ei >= 0 ? path.resolve(argv.splice(ei, 2)[1]) : path.join(__dirname, "../src/engine");
+const [inPath, outPath] = argv;
+if (!inPath || !outPath) { console.error("usage: addengine.cjs IN.jsonl OUT.jsonl [--engine DIR]"); process.exit(1); }
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(__dirname, "../src/engine", f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(engine, f));
 const NA = "\u0001";
 const norm = (s) => SK.fullSizeKana(s);
 

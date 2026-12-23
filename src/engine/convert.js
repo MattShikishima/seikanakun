@@ -613,7 +613,7 @@ globalThis.SK = globalThis.SK || {};
 
   // ---- 漢字（かな）の読み仮名 ----------------------------------------------------------
   //   楕円（だえん）・磔刑（たっけい）のような括弧の中の読みは、ルビと同じく親文字で決まる(ruby.js の表)。
-  //   括弧の前の漢字の並びを、長い方から順に引く(脳腫瘍（しゅよう）→ 腫瘍)。表で決まらない時は、これまでどほりの変換に任せる。
+  //   括弧の前の漢字の並びを、長い方から順に引く(脳腫瘍（しゅよう）→ 腫瘍)。表で決まらない時は、これまでどおりの変換に任せる。
   const READING = /([一-鿿㐀-䶿々]+)[（(]([ぁ-ゖ]{2,})(?=[）)、，,・　 ])/g;
   function applyReadings(text, pieces) {
     if (!SK.rubyHist || !/[（(]/.test(text)) return;
@@ -623,7 +623,10 @@ globalThis.SK = globalThis.SK || {};
       const at = m.index + m[1].length + 1, n = m[2].length;
       let h = null;
       for (let i = Math.max(0, m[1].length - 6); i < m[1].length && h === null; i++) h = SK.rubyHist(m[1].slice(i), m[2]);
-      if (h === null) continue;
+      if (h === null) {                                        // 表に無い読みは、見分けのモデル(sense.js)にも当て推量をさせない
+        for (const p of pieces) if (p.start < at + n && p.start + p.L > at) p.t.skFix = true;
+        continue;
+      }
       let cur = "";
       const ps = pieces.filter((p) => p.start < at + n && p.start + p.L > at);
       for (const p of ps) cur += p.conv;

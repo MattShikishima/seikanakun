@@ -53,6 +53,8 @@ This add-on bundles and/or derives from the following works:
      (train/lexicon.py, train/rubytable.py) from the Wiktionary-derived data
      of item 3, from furigana in public-domain Aozora Bunko texts, and from
      the Japanese on-readings (kJapanese) of the Unicode Han Database (item 5).
+   - Since 0.11.0 corrections and additions made by this project
+     (data/words-fix.tsv) are applied on top.
    - As a derivative of Wiktionary content, this table is made available under
      CC BY-SA 4.0, like the data of item 3.
 
@@ -75,10 +77,16 @@ This add-on bundles and/or derives from the following works:
    - This table is made available under CC BY-SA 4.0.
 
 10. Kana-word classifier weights (src/engine/sense-model.bin, sense-model.json)
-   - Trained by this project on public-domain texts from Aozora Bunko and on
+   - Trained by this project on public-domain texts from Aozora Bunko, on
      article text of the Japanese Wikipedia (https://ja.wikipedia.org;
      Wikipedia contributors; CC BY-SA 4.0,
-     https://creativecommons.org/licenses/by-sa/4.0/). The texts were
+     https://creativecommons.org/licenses/by-sa/4.0/) and, since 0.11.0, on
+     web text from the Japanese part (jpn_Jpan) of FineWeb-2
+     (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2; Hugging Face;
+     ODC Attribution License (ODC-By) v1.0,
+     https://opendatacommons.org/licenses/by/1-0/; built from Common Crawl
+     data, whose terms of use also apply: https://commoncrawl.org/terms-of-use).
+     The texts were
      analysed with UniDic (unidic-lite; BSD-style licence) and with
      旧仮名口語UniDic (see item 4). The training texts themselves are not
      bundled or redistributed. The weights are distributed under the MIT

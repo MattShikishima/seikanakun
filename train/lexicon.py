@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """lexicon.py — ruby.py の集計から「漢字の語(表記＋現代仮名の読み) → 歴史的仮名の読み」の表を決める。
 
-  python3 train/lexicon.py RUBY.json OUT.json [--wikt data/wikt.json] [--validate]
+  python3 train/lexicon.py RUBY.json OUT.json [--wikt data/wikt.json] [--fix data/words-fix.tsv] [--validate]
 
   1. 語ごとの証拠: Wiktionary に歴史的仮名が明記された語(data/wikt.json の根拠 1)と、ルビの読み(件数)。
   2. 字音の表: 漢字だけの語の読みを、Unicode(Unihan の kJapanese)の音読みで 1 字ずつに切り分け、
@@ -11,6 +11,7 @@
   3. 語の読みを決める: Wiktionary の語 → 字音で組み立てられる語(自信 = じ＋しん → じしん。ルビの無い語も決まる)
      → それ以外(訓読みの語・送り仮名のある語)は、その語のルビが十分にそろっている時だけ。
   決められない語は表に入れない(学習では「分からない」として使わない)。
+  --fix: 手直しの表(語の追加・綴りの訂正・外す語)を、最後に重ねる。
   --validate: Wiktionary の語の 1/5 を隠して作り、隠した語で一致率を測る。
   --cap N / --amb M / --scale X: 仮名書きにする例の数の調整(語ごとに N·√(出現数/N) 例。同じ読みで綴りの割れる語は M 例まで。
       X = 学習用の本文の量 ÷ ルビを数えた本文の量)。
@@ -122,6 +123,8 @@ def main():
     if "--cap" in args: k = args.index("--cap"); cap = float(args[k + 1]); del args[k:k + 2]
     if "--scale" in args: k = args.index("--scale"); scale = float(args[k + 1]); del args[k:k + 2]
     if "--wikt" in args: k = args.index("--wikt"); wikt = args[k + 1]; del args[k:k + 2]
+    fix = None
+    if "--fix" in args: k = args.index("--fix"); fix = args[k + 1]; del args[k:k + 2]
     ruby = json.load(open(args[0], encoding="utf-8"))
     on = unihan_on()
     big = synth.big
@@ -220,6 +223,13 @@ def main():
         for e in sorted(errs, reverse=True)[:40]: print("  ", *e)
     for key in list(out):
         if key.split("\t")[0] in SKIP_WORDS: del out[key]
+    if fix:
+        for line in open(fix, encoding="utf-8"):
+            if line.startswith("#") or not line.strip(): continue
+            kind, w, r, h = line.rstrip("\n").split("\t")
+            if kind == "音": jdec[(w, r)] = h
+            elif h == "-": out.pop(w + "\t" + r, None)
+            else: out[w + "\t" + r] = h
     # 仮名書きにする確率(train/synth.py --kana): 出現数 f の語から cap·√(f/cap) 例ほど取る(よく出る語に偏らせない)。
     # 同じ読みで綴りの割れる語(じしん = 地震 ぢしん / 自信 じしん)は文脈で見分けるしかないので、多めに(語ごとに amb 例まで)。
     by = collections.defaultdict(collections.Counter)

@@ -317,6 +317,15 @@ def train(D, vocab, dev=None, epochs=4, hidden=(256, 128), he=16, bs=1024, lr=2e
     return net
 
 
+def clean(D, limit):
+    """綴りの揺れる作品を除く: 規則エンジンが変えた字のうち、底本の綴りがそれと違うものが limit を超える作品(10 か所以上ある作品だけ見る)。"""
+    y, e, w = D["y"], D["eng"], D["work"]
+    r = (e >= 1) & (e <= 4); n = np.bincount(w[r], minlength=w.max() + 1); b = np.bincount(w[r & (y != e)], minlength=w.max() + 1)
+    bad = (b / np.maximum(n, 1) > limit) & (n >= 10); keep = ~bad[w]
+    print(f"綴りの揺れる作品 {int(bad.sum())} / {int((np.bincount(w) > 0).sum())} を除く: 候補 {int(keep.sum())} / {len(keep)}", flush=True)
+    return {k: v[keep] for k, v in D.items()}
+
+
 def arg(name, default=None):
     if name in sys.argv:
         k = sys.argv.index(name); v = sys.argv[k + 1]; del sys.argv[k:k + 2]; return v
@@ -339,7 +348,9 @@ def main():
         devp = arg("--dev"); epochs = int(arg("--epochs", "4")); he = int(arg("--he", "16")); seed = int(arg("--seed", "0")); hbits = int(arg("--hbits", str(HBITS))); hidden = tuple(int(x) for x in arg("--hidden", "256,128").split(","))
         vp = arg("--vocab") or os.path.splitext(sys.argv[2])[0] + ".vocab.json"
         vocab = json.load(open(vp, encoding="utf-8"))
+        cl = float(arg("--clean", "0"))
         D = dict(np.load(sys.argv[2])); dev = dict(np.load(devp)) if devp else None
+        if cl: D = clean(D, cl)
         softp = arg("--soft"); alpha = float(arg("--alpha", "0.5"))
         soft = np.load(softp) if softp else None
         rep = int(arg("--rep", "1")); nh = int(arg("--nh", str(NH)))

@@ -7,7 +7,7 @@
 //     ・綴りが変はる語 → その綴りにする(長さが変はつてもよい: かじ → くわじ、きょう → けふ)
 //     ・綴りが変はらない語(じしん＝自信)→ 規則や文脈モデルが付けた変換を取り消す
 //   解析器の見立てによる歯止め: 辞書にある副詞・助詞・助動詞・感動詞・接続詞・連体詞・接頭詞・代名詞を
-//   切る所や、ちやうどその語の所、片仮名・英数字に続く仮名(ドラえもん)は採点もしない。規則の変換を取り消すのは、
+//   切る所や、ちやうどその語の所、長音符の付く所は採点もしない。規則の変換を取り消すのは、
 //   仮名だけのトークンに付いた変換だけ。
 //   特徴量の作り方は train/sensemodel.py の Bag と同じにすること(32 ビットのハッシュ)。
 "use strict";
@@ -169,6 +169,7 @@
           const p = score(Lp, Rp, r.id, 2 + r.sp.length);
           let kb = 2;
           for (let k = 3; k < p.length; k++) if (p[k] > p[kb]) kb = k;
+          if (r.sp[kb - 2] === "-") continue;                   // 語の表に無い綴り(書き出しの時に落としたもの)
           if (!r.same[kb - 2]) { if (p[kb] >= tau) found.push({ i, n, sp: r.sp[kb - 2], p: p[kb] }); }
           else if (p[kb] >= keep) found.push({ i, n, sp: "", p: p[kb] });
         }
@@ -198,10 +199,14 @@
   // 手を出さない読み。調整用の作品で、語の表の語でない所を変へてしまつた読み:
   //   ずえ(図会 づゑ。月ずえ・行くすえ の 末 は ずゑ)・げしょう(化粧 の連濁。〜でげしょう)・
   //   おり(折 をり。下り・降り・織り は おり)・じい(爺 ぢい。還すまじい)
-  const OFF = new Set(["ずえ", "げしょう", "おり", "じい"]);
+  //   そのほかは、仮名で書いてあればふつうは別の語(いい・もう・どう・ちょうど)か、珍しい語の方を選んでしまふ読み(うなじ → 海路 うなぢ)
+  const OFF = new Set(("ずえ げしょう おり じい " +
+    "いい いいわけ いいん いじ いっちょう いま うか うなじ うほう えもん おいおい おいおいおいおい おいたち おう おこ がっ かっか かっこ かやく がわ くれない こう こうか こうゆう こっか " +
+    "さえん しかつ しばい しよ しんじょ ずし そう ちい ちょうど つむじ ていい てんかん とい どう どうか とうさん ない ないか はいい はいはい ふじさん ぶい へいわ ほい ほうほう ほしい " +
+    "まい むこう むじ めい もう もうし もうそう もうどう もっかい ゆう ようすい ようやく よい らっきょう るいそう ろう").split(" "));
   const FUNC = new Set(["副詞", "感動詞", "助動詞", "助詞", "接続詞", "連体詞", "フィラー", "接頭詞"]);
   const func = (p) => p.t.word_type === "KNOWN" && (FUNC.has(p.t.pos) || p.t.pos_detail_1 === "代名詞");
-  const KATA = /[ァ-ヺーA-Za-z0-9Ａ-Ｚａ-ｚ０-９]/, HAN = /[^ぁ-ゖー]/;      // 片仮名・英数字に続く仮名(ドラえもん・Galleryように)は語の続きや助詞のことが多い
+  const HAN = /[^ぁ-ゖー]/;
 
   // 形式名詞(よう・せい・ほう)や補助動詞(いる)が、文法どほりに前の語を受けてゐるか。さういふ所の変換は規則が確か
   function licensed(p, prev) {
@@ -223,11 +228,17 @@
       const a = own[i], b = own[i + n - 1];
       if (!a || !b) return false;
       if (OFF.has(rd)) return false;
-      if ((i > 0 && KATA.test(text[i - 1])) || (i + n < text.length && KATA.test(text[i + n]))) return false;
+      if (text[i + n] === "ー" || (rd === "れんが" && text[i - 1] === "の") || (rd === "ふじ" && /^(さん|の山)/.test(text.slice(i + n)))) return false;       // がっきー(あだ名)・女湯ののれんが・富士山
       if (a.start !== i && func(a)) return false;                                              // 語の途中から始まる
       if (a !== b && a.start === i && a.t.word_type === "KNOWN" && a.t.pos === "接頭詞") return false;   // 接頭語から次の語へ続く(お|うち)
       if (b.start + b.L !== i + n && func(b)) return false;                                    // 語の途中で終はる
-      if (a === b && a.start === i && a.L === n && func(a)) return false;                      // ちやうどその語
+      if (a === b && a.start === i && a.L === n && func(a) && a.t.pos !== "副詞") return false;   // ちやうどその語(副詞は、とうとう・さんざん のやうに別の語のこともある)
+      if (a === b && a.L !== n && a.t.word_type === "KNOWN" && !(a.start === i - 1 && a.L === n + 1 && /^[おご]/.test(a.t.surface_form))) return false;   // 辞書にある 1 語の一部(い|じめ)。お・ご を除いた残りはよい
+      const q = own[i + n], nx = q ? q.t.surface_form : "";
+      if (a !== b && b.start + b.L === i + n && ((b.t.pos === "接頭詞" && /^[一-鿿]/.test(nx)) || (b.t.surface_form === "わ" && b.t.pos === "助詞"))) return false;   // し|お|見合い・語ってく|わ
+      if (/いう$/.test(rd) && /^[てた]/.test(nx)) return false;                                // いう|て・いう|たら(関西の言葉)
+      if (rd === "よう" && licensed(a, i > 0 ? own[i - 1] : null)) return false;               // 連体形に続く よう は 様
+      if (rd === "しよう" && /^(にも|と(?!の)|か|っ|では|じゃ|[。！!？?]|$)/.test(text.slice(i + n, i + n + 3))) return false;   // しよう(意志)。仕様の・仕様が は採点する
       for (let j = i; j < i + n; j++) { const p = own[j]; if (p.keep || p.span || p.t.skFix || p.conv.length !== p.L) return false; }   // 既に長さの変はつた所・保護された所
       return true;
     };
@@ -244,7 +255,7 @@
         // 前の語を受けた形式名詞・補助動詞(〜のないよう の やう、〜のせい の せゐ、〜ている の ゐる)でないもの
         if (HAN.test(p.t.surface_form) || (p.conv !== p.t.surface_form && licensed(p, j > 0 ? own[p.start - 1] : null))) plain = false;
       }
-      if (!sp && !plain) continue;
+      if (!sp && (!plain || a.t.basic_form === "いる" || (a !== b && a.t.pos === "感動詞"))) continue;      // 奥さんも|ゐる・はい|さう は取り消さない
       const to = sp || SK.fullSizeKana(rd);
       if (to === cur) continue;
       if (SK.spanReplace(pieces, i, n, to, sp ? "sense" : "sense-keep")) { changed++; a.why = rd + "→" + to + " " + prob.toFixed(3) + (a.start !== i || b.start + b.L !== i + n ? " 切" : "") + (a !== b ? " 複" : ""); }

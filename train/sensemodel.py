@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """sensemodel.py — 仮名で書かれた語を前後の文字から見分けるモデル(実験)。sensedata.py の例で学習する。
 
-  python3 train/sensemodel.py prep OUT.npz TSV… [--vocab V.json]     例を配列にする(--vocab が無ければ作る: OUT.vocab.json)
+  python3 train/sensemodel.py prep OUT.npz TSV[.gz]… [--vocab V.json] [--balance]     例を配列にする(--vocab が無ければ作る: OUT.vocab.json)
+      OUT が .npz で終わらなければ、フォルダ OUT に配列ごとの .npy を書く(train は少しずつ読むので、例がメモリより多くても学習できる)
+      --balance: 綴りの割れる読みで、少ない綴りの例を √(最多/その数) 倍(4 倍まで)に増やす
   python3 train/sensemodel.py train TRAIN.npz MODEL.pt [--arch bag|cnn] [--wordcls 1] [--dev DEV.npz] [--epochs N] [--bits B] [--dim D] [--wbits B] [--wc N] …
   python3 train/sensemodel.py eval MODEL.pt[,MODEL.pt…] DEV.npz [--show N]
-  python3 train/sensemodel.py export MODEL.pt OUT [--tau T] [--keep T]        ブラウザ用の重み(src/engine/sense-model → .json と .bin。8 ビットに量子化)
+  python3 train/sensemodel.py export MODEL.pt OUT [--tau T] [--keep T] [--words WORDS.json]        ブラウザ用の重み(src/engine/sense-model → .json と .bin。8 ビットに量子化)
   python3 train/sensemodel.py apply MODEL.pt[,…] LINES.txt OUT.jsonl [--tau T] [--keep T]
       1 行ずつの文について、変える所 [開始, 長さ, 歴史的仮名, 確率] と、守る所(綴りが変わらない語) を書き出す
 
   読み r ごとの選択肢: 0 = 語ではない、1 = 歴史的仮名の分からない別の語、2… = 歴史的仮名(学習例に 5 回以上出たもの)。
   モデルは「前後の文字 → ベクトル」を作り、読みの選択肢それぞれのベクトルとの内積を比べる。
 """
-import json, os, sys, re, collections, time
+import gzip, json, os, sys, re, collections, time
 import numpy as np
 
 CTX = 32
@@ -19,15 +21,44 @@ HIRA = re.compile("[ぁ-ゖ]+")
 
 
 # ------------------------------------------------------------------ 例を配列に
+def balance(rd, y, V):
+    """綴りの割れる読みで、少ない綴りの例を増やした並び(例の番号の列)を返す。"""
+    ns = np.array([len(V["spell"].get(r, [])) for r in V["readings"]])
+    m = (y >= 2) & (ns[rd] >= 2); key = rd.astype(np.int64) * 64 + np.clip(y, 0, 63)
+    u, inv, c = np.unique(key[m], return_inverse=True, return_counts=True)
+    top = np.zeros(len(ns)); np.maximum.at(top, u // 64, c)
+    f = np.clip(np.sqrt(top[u // 64] / c), 1, 4); f[c < 5] = 1
+    g = np.random.default_rng(7); x = f[inv]
+    rep = np.ones(len(rd), np.int8); rep[m] = np.floor(x + g.random(len(x)))
+    return np.repeat(np.arange(len(rd), dtype=np.int32), rep)
+
+
+def save_dir(out, D, ix):
+    os.makedirs(out, exist_ok=True)
+    for k, a in D.items():
+        if ix is None: np.save(f"{out}/{k}.npy", a); continue
+        o = np.lib.format.open_memmap(f"{out}/{k}.npy", "w+", a.dtype, (len(ix),) + a.shape[1:])
+        for i in range(0, len(ix), 2_000_000): o[i:i + 2_000_000] = a[ix[i:i + 2_000_000]]
+        o.flush(); del o
+
+
+def load_data(path):
+    """prep の出力を読む。フォルダなら必要な所だけ読む(書き換えはメモリの上だけ)。"""
+    if os.path.isdir(path): return {f[:-4]: np.load(os.path.join(path, f), mmap_mode="c") for f in sorted(os.listdir(path)) if f.endswith(".npy")}
+    return dict(np.load(path))
+
+
 def prep(args):
     vocab_path = None; keep_words = "--words" in args
     if keep_words: args.remove("--words")
+    even = "--balance" in args
+    if even: args.remove("--balance")
     if "--vocab" in args: i = args.index("--vocab"); vocab_path = args[i + 1]; del args[i:i + 2]
     out, files = args[0], args[1:]
 
     def rows():
         for f in files:
-            for line in open(f, encoding="utf-8"):
+            for line in (gzip.open(f, "rt", encoding="utf-8") if f.endswith(".gz") else open(f, encoding="utf-8")):
                 p = line.rstrip("\n").split("\t")
                 if len(p) == 7: yield p
     if vocab_path: V = json.load(open(vocab_path, encoding="utf-8"))
@@ -68,7 +99,10 @@ def prep(args):
         elif kd == "K": y[k] = -1; yw[k] = -1
         if keep_words: words.append([w, h])
         k += 1
-    np.savez(out, L=L, R=R, rd=rd, y=y, yw=yw, kind=kind, mode=mode)
+    D = {"L": L, "R": R, "rd": rd, "y": y, "yw": yw, "kind": kind, "mode": mode}
+    ix = balance(rd, y, V) if even else None
+    if out.endswith(".npz"): np.savez(out, **(D if ix is None else {k: a[ix] for k, a in D.items()}))
+    else: save_dir(out, D, ix)
     if keep_words: json.dump(words, open(out.replace(".npz", "") + ".words.json", "w", encoding="utf-8"), ensure_ascii=False)
     print(out, n, "例  読み", len(rid), " 種類:", dict(zip("NOPK", np.bincount(kind, minlength=4).tolist())))
 
@@ -79,6 +113,10 @@ def prep(args):
 #   存知 ぞんじ: 仮名書きの ごぞんじ は 存じ(ぞんじ)   ゆうべ: 底本が ゆうべ と書いていても ゆふべ(夕べ・昨夜)
 #   いう: 言ふ は規則が扱う(いうた・いうて の ウ音便は変えない)
 FIX = [("はじ", "端", None), ("こしらえ", "拵え", "こしらへ"), ("ぞんじ", "存知", None), ("ゆうべ", "古:ゆうべ", "ゆふべ"), ("いう", "古:いふ", None)]
+
+
+# 書き出す時に付け替える綴り。連声は発音どおりに書く(天皇 てんのう)
+SPELL_FIX = {("てんのう", "てんわう"): "てんのう"}
 
 
 def relabel(D, V):
@@ -286,7 +324,7 @@ def train(args):
         if k in args:
             i = args.index(k); v = args[i + 1]; del args[i:i + 2]
             opt[k] = v if k in ("--arch", "--dev") else (float(v) if k in ("--lr", "--negw", "--wdrop") else int(v))
-    D = dict(np.load(args[0])); V = json.load(open(args[0].replace(".npz", "") + ".vocab.json", encoding="utf-8"))
+    D = load_data(args[0]); V = json.load(open(args[0].replace(".npz", "") + ".vocab.json", encoding="utf-8"))
     torch.manual_seed(opt["--seed"]); np.random.seed(opt["--seed"])
     cfg = {"arch": opt["--arch"], "bits": opt["--bits"], "dim": opt["--dim"], "hid": opt["--hid"], "out": opt["--out"], "ch": opt["--ch"], "wordcls": bool(opt["--wordcls"]), "wbits": opt["--wbits"], "wc": opt["--wc"], "wdrop": opt["--wdrop"], "wfar": bool(opt["--wfar"])}
     if not opt["--nofix"]: print("直した例", relabel(D, V), flush=True)
@@ -301,7 +339,7 @@ def train(args):
     if sparse: ads.append(torch.optim.SparseAdam(sparse, lr=opt["--lr"]))
     steps = opt["--epochs"] * (len(idx) // opt["--bs"])
     scheds = [torch.optim.lr_scheduler.OneCycleLR(a, max_lr=opt["--lr"], total_steps=steps, pct_start=0.05, cycle_momentum=False) for a in ads]
-    dev = dict(np.load(opt["--dev"])) if opt["--dev"] else None
+    dev = load_data(opt["--dev"]) if opt["--dev"] else None
     if dev is not None and not opt["--nofix"]: relabel(dev, V)
     w = torch.tensor([opt["--negw"], 1.0, 1.0])
     t0 = time.time(); step = 0
@@ -342,6 +380,11 @@ def export(args):
     tau, keep = 0.9, 0.9
     if "--tau" in args: i = args.index("--tau"); tau = float(args[i + 1]); del args[i:i + 2]
     if "--keep" in args: i = args.index("--keep"); keep = float(args[i + 1]); del args[i:i + 2]
+    known = None
+    if "--words" in args:
+        i = args.index("--words"); known = collections.defaultdict(set)
+        for k, h in json.load(open(args[i + 1], encoding="utf-8"))["words"].items(): known[k.split("\t")[1]].add(h)
+        del args[i:i + 2]
     ck = torch.load(args[0], weights_only=False); V, cfg, st = ck["V"], ck["cfg"], ck["state"]
     assert cfg["arch"] == "bag" and not cfg["wordcls"]
 
@@ -350,16 +393,25 @@ def export(args):
         return {"q": q, "s": list(a.shape), "d": base64.b64encode(np.clip(np.round(a / q), -127, 127).astype(np.int8).tobytes()).decode()}
 
     def f32(t): return {"f": base64.b64encode(t.detach().numpy().astype("<f4").tobytes()).decode()}
-    B = 1 << cfg["bits"]
+    B = 1 << cfg["bits"]; dropped = 0
+
+    def shown(r, h):
+        """実行時に使う綴り。旧仮名の本文からだけ覚えた綴りのうち、語の表(--words)に無いものは - にして使わない(いちをう・たゑ)。"""
+        nonlocal dropped
+        h = SPELL_FIX.get((r, h), h)
+        if known is None or h == synth.big(r) or h in known[r]: return h
+        dropped += 1
+        return "-"
     obj = {"ctx": CTX, "bits": cfg["bits"], "dim": cfg["dim"], "tau": tau, "keep": keep,
            "chars": "".join(V["chars"]),
            # 読み \t 綴り…(綴りの無い読みは出さない。番号は V["readings"] の順のまま必要なので、行の頭に番号を書く)
-           "readings": "\n".join(f"{i}\t{r}\t" + "\t".join(V["spell"][r]) for i, r in enumerate(V["readings"]) if V["spell"].get(r)),
+           "readings": "\n".join(f"{i}\t{r}\t" + "\t".join(shown(r, h) for h in V["spell"][r]) for i, r in enumerate(V["readings"]) if V["spell"].get(r)),
            "emb": q8(st["enc.emb.weight"][:B]), "remb": q8(st["enc.remb.weight"]),
            "l1w": q8(st["enc.mlp.0.weight"].T), "l1b": f32(st["enc.mlp.0.bias"]), "l2w": q8(st["enc.mlp.3.weight"].T), "l2b": f32(st["enc.mlp.3.bias"]),
            "cls": q8(st["cls.weight"]), "bias": f32(st["bias.weight"].squeeze(1)),
            # 読みごとの選択肢の先頭の番号(読みの番号順に 2 + 綴りの数 ずつ並ぶ)
            "ncls": [2 + len(V["spell"].get(r, [])) for r in V["readings"]]}
+    if known is not None: print("語の表に無いので使わない綴り", dropped)
     if cfg["wbits"]:
         obj["wbits"] = cfg["wbits"]; obj["wc"] = int(st["wide.weight"].shape[1]); obj["wide"] = q8(st["wide.weight"][:1 << cfg["wbits"]])
         if cfg.get("wfar"): obj["wfar"] = 1
