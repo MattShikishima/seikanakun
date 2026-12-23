@@ -351,7 +351,9 @@ def main():
         cl = float(arg("--clean", "0"))
         D = dict(np.load(sys.argv[2])); dev = dict(np.load(devp)) if devp else None
         if cl: D = clean(D, cl)
-        softp = arg("--soft"); alpha = float(arg("--alpha", "0.5"))
+        softp = arg("--soft")
+        if cl and softp: sys.exit("--clean と --soft は一緒に使えない(--soft の確率は、除く前の候補と 1 対 1 に並んでいる)")
+        alpha = float(arg("--alpha", "0.5"))
         soft = np.load(softp) if softp else None
         rep = int(arg("--rep", "1")); nh = int(arg("--nh", str(NH)))
         for extra in (arg("--extra") or "").split(","):        # 追加の学習データ(並行版など)。確率が無ければラベルをそのまま使う

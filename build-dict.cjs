@@ -627,6 +627,10 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     if (vals.size === 1 && !vals.has(S)) { const val = [...vals][0]; WORD[S] = val; note("WORD", S, val, why); }
   }
   for (const [S, h] of Object.entries(MANUAL_WORD)) { if (h === null) { delete WORD[S]; KEEP[S] = 1; } else { WORD[S] = h; note("WORD", S, h, "manual"); if (/^向/.test(S)) KEEP[S] = 1; } }
+  // 手動の表で決めた仮名の語・変えない動詞は、文脈モデルにも触らせない(動詞は基本形で引く)。
+  // 綴りを決めた語(4 字以上)は 2 = 規則がその綴りにした時だけ(品詞が合わずに規則が当たらなければ、モデルに任せる)
+  for (const [k, h] of Object.entries(MANUAL_KANA)) { const [S, p] = k.split("|"); if (h === null ? p === "*" : S.length >= 4 && !KEEP[S]) KEEP[S] = h === null ? 1 : 2; }
+  for (const [S, h] of Object.entries(MANUAL_VSTEM)) if (h === null && /[うくぐすつぬぶむる]$/.test(S)) KEEP[S] = 1;
 
   // ==================================================================================
   // 5) IPADIC に無い漢字書きの語の送り仮名(OKURI)
@@ -704,7 +708,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     "// VSTEM: 漢字書きの動詞・形容詞 基本形→歴史的語幹 / STEM: 仮名書きの動詞・形容詞 基本形|活用→歴史的語幹\n" +
     "// WORD: 漢字まじりの名詞・副詞等 表記→歴史的表記 / KANA: 仮名書きの名詞・副詞等 表記|品詞→歴史的表記\n" +
     "// OKURI: IPADIC に無い漢字書きの語 漢字列→[[送り仮名の語幹, 歴史的な語幹, 活用], …]\n" +
-    "// KEEP: そのままで正しいと決めた漢字まじりの語(文脈モデルにも変えさせない)\n" +
+    "// KEEP: 手動の表で決めた語(文脈モデルにも変えさせない。動詞は基本形)\n" +
     "globalThis.SK = globalThis.SK || {};\n" +
     "globalThis.SK.VSTEM = " + JSON.stringify(sortObj(VSTEM)) + ";\n" +
     "globalThis.SK.STEM = " + JSON.stringify(sortObj(STEM)) + ";\n" +

@@ -180,7 +180,7 @@
       const p = pieces[k];
       if (p.keep) continue;
       // 辞書が「変えない」と決めた語(向う・或いは・報い 等)と、規則が別の語と見て変えなかった語(こう こう・せいの高い 等)
-      if (p.t.skHold || (SK.KEEP && own(SK.KEEP, p.t.surface_form))) continue;
+      if (p.t.skHold || (SK.KEEP && ((own(SK.KEEP, p.t.surface_form) && (SK.KEEP[p.t.surface_form] === 1 || p.rule)) || (p.t.pos === "動詞" && own(SK.KEEP, p.t.basic_form || ""))))) continue;
       const conv = SK.fullSizeKana(p.conv);
       if (conv.length !== p.L) continue;               // 長さの変わる語には触れない
       const st = p.start, en = st + p.L;

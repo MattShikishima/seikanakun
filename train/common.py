@@ -37,7 +37,7 @@ KANA = """
 どじょう どぢやう どぜう 0 / いちょう いちやう いてふ 0 / つくえ つくえ つくゑ 2 / えぼし えぼし ゑぼし 2 / しっくい しつくい しつくひ 2
 いそうろう ゐさうらふ ゐさふらふ 2 / けはい けはい けはひ 2 / ゆいしょ ゆいしよ ゆゐしよ 2 / ゆいごん ゆいごん ゆゐごん 2
 """
-NOT = {"ちゅうこ"}                                       # ちゅうこと(と言ふこと)
+NOT = re.compile(r"ちゅうこ$|じゅう(まい|だい|びょう|まん|さい|にん|ほん|かい|ねん|ばん|てん|えん|ど|こ|じ|ふん|ぷん|ぴき|わ|せん|いち|に|さん|し|ご|ろく|なな|しち|はち|く|きゅう)$")   # ちゅうこと(と言ふこと)、十枚・十代・十秒(じふ)
 RARE = 0.6                                              # 仮名で書いた語は、よく使う語だけ(WORDS の prob。よく出る語ほど小さい。銃把・似組類 の類は入れない)
 STEMS = "遮る さえぎる さえぎ さへぎ"                    # 語 終止形 語幹 綴り
 
@@ -62,7 +62,7 @@ def main():
         if c != h and prob.get(k, 1) <= RARE: usual.add(r)
     kana = ["\t".join(t) for t in triples(KANA)]; fixed = {k.split("\t")[0] for k in kana}
     for r, ps in sorted(pair.items()):
-        if len(r) < 3 or r in fixed or r not in usual or r in NOT: continue
+        if len(r) < 3 or r in fixed or r not in usual or NOT.match(r): continue
         for h in sorted({h for h, _ in ps}):
             cs = {c for h2, c in ps if h2 == h}
             if len(cs) == 1 and (c := next(iter(cs))) != h: kana.append(f"{r}\t{h}\t{c}\t{1 if len(ps) == 1 else 3 if any(c == h2 for h2, _ in ps) else 0}")
