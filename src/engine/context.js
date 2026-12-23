@@ -185,8 +185,14 @@
       if (conv.length !== p.L) continue;               // 長さの変わる語には触れない
       const st = p.start, en = st + p.L;
       const hira = ALL_HIRA.test(p.t.surface_form);
-      // 接頭語の お・ご(をしやうぐわつ にしない)。辞書にある平仮名の固有名詞(みずほ・さおり)
-      if (hira && ((p.t.pos === "接頭詞" && !(k + 1 < T && /^わ[りる]/.test(pieces[k + 1].t.surface_form))) ||
+      // 接頭語の お・ご(をしやうぐわつ にしない。お|とこ・ほ|の|お は 男・炎 が割れた形)。辞書にある平仮名の固有名詞(みずほ・さおり)
+      const after = k + 1 < T ? pieces[k + 1].t.surface_form : "";
+      const split = p.t.surface_form === "お" && (/^(わ[りる]|とこ)/.test(after) || (k > 1 && pieces[k - 1].t.surface_form === "の" && pieces[k - 2].t.surface_form === "ほ"));
+      // 名前の後半だけ・お を除いた残りだけを変えない(ふじ|わら → ふじはら、お|が|わ → おがは)
+      const prev = k > 0 ? pieces[k - 1].t : null, prev2 = k > 1 ? pieces[k - 2].t : null;
+      if (p.t.surface_form === "わら" && prev && prev.pos_detail_1 === "固有名詞" && ALL_HIRA.test(prev.surface_form)) continue;
+      if (p.t.surface_form === "わ" && prev && prev.surface_form === "が" && prev2 && prev2.surface_form === "お") continue;
+      if (hira && ((p.t.pos === "接頭詞" && !split) ||
         (p.t.pos_detail_1 === "固有名詞" && p.t.word_type === "KNOWN" && !own(NOT_NAME, p.t.surface_form)))) continue;
       // 〜ない|よう・知らぬ|よう は 様 に決まっている(意志の よう は続かない)
       if (p.t.surface_form === "よう" && k > 0 && /^(ない|ぬ)$/.test(pieces[k - 1].t.surface_form)) continue;
