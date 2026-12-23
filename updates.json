@@ -1,0 +1,18 @@
+{
+  "addons": {
+    "seikanakun@mattshikishima.github.io": {
+      "updates": [
+        {
+          "version": "0.11.0",
+          "update_link": "https://github.com/MattShikishima/seikanakun/releases/download/v0.11.0/seikanakun-0.11.0.xpi",
+          "update_hash": "sha256:928602c1d9c30c22b4915df2fa5cfbb12f297b39d4354d10d6b53f20d2267525",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
