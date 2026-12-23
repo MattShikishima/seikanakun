@@ -1,6 +1,6 @@
 {
   "name": "seikanakun",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "現代仮名遣いを歴史的仮名遣ひに変換する Firefox 拡張機能とウェブ版",
   "scripts": {
     "test": "node test-engine.cjs",
