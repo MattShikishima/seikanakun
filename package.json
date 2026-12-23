@@ -4,7 +4,7 @@
   "description": "現代仮名遣いを歴史的仮名遣ひに変換する Firefox 拡張機能とウェブ版",
   "scripts": {
     "test": "node test-engine.cjs",
-    "lint": "web-ext lint",
+    "lint": "web-ext lint --self-hosted",
     "build": "web-ext build",
     "sign": "web-ext sign --channel=unlisted"
   },

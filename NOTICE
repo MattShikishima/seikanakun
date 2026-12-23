@@ -103,5 +103,6 @@ The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in
 src/engine/dict.js, data/wikt.json, src/engine/ruby-table.js,
 src/engine/common-table.js, src/engine/kata-table.js,
-src/engine/oldwords-table.js and the list of readings in src/engine/sense-model.json, which are combined with the code as an
+src/engine/oldwords-table.js and the list of readings in
+src/engine/sense-model.json, which are combined with the code as an
 aggregate/collective work.

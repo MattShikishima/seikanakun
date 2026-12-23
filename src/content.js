@@ -21,7 +21,7 @@
   const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)
 
   let observer = null;
-  let enabled = true;
+  let enabled = true; // この頁で変換するか(設定が入っていて、「このサイトでは変換しない」に入っていない)
   let odoriji = false;
   let fallback = true; // Tier 4 仮名ラン・フォールバック(検証済みホワイトリスト)
   let model = true; // 文脈モデル(辞書に無い語を文脈から推定)
@@ -32,10 +32,10 @@
   let oldwords = false; // 戦前の表記の語に戻す(颱風・綜合・改竄)
   let sense = false; // 仮名で書いた語を見分ける(かじ → くわじ・けふ)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false };
+  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, offSites: [] };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
-    enabled = r.enabled;
+    enabled = r.enabled && !(location.hostname && r.offSites.includes(location.hostname));
     odoriji = r.odoriji;
     fallback = r.fallback;
     model = r.model;
@@ -224,6 +224,8 @@
 
   browser.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "apply") apply();
+    // popup の「このサイトでは変換しない」用。タブの URL を読む権限(tabs)を求めずに済むよう、頁の側から名前を返す
+    if (msg && msg.type === "site") return Promise.resolve(location.hostname);
   });
 
   if (document.body) run();
