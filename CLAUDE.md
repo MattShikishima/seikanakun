@@ -1,0 +1,88 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+正仮名くん (seikanakun) is a Firefox MV3 extension, plus a web version on GitHub Pages, that converts modern Japanese kana spelling to 歴史的仮名遣い. Everything runs locally in the browser. There is no bundler: the files in `src/` are loaded as they are.
+
+README.md, CHANGELOG.md, NOTICE, code comments, commit messages and the UI are in Japanese; keep them that way. README.md is also the design document: it records why each rule, table and threshold is the way it is, so read the matching section before changing one.
+
+## Commands
+
+```
+npm install                     # once; tests and tools read the kuromoji dictionary from node_modules
+npm test                        # regression tests (node test-engine.cjs), about 2 s
+npm run lint                    # web-ext lint; the one DANGEROUS_EVAL warning (kuromoji.js) is expected
+npm run build                   # unsigned .xpi in web-ext-artifacts/
+npm run sign                    # sends the package to Mozilla for signing; release step only
+python3 -m http.server          # web version at http://localhost:8000/ (needs http, not file://)
+```
+
+There is no filter for a single test. To try one sentence with the extension's default settings:
+
+```
+echo '今日はラジオを聞いている。' | node convert-file.cjs --fallback --model --kata --names
+```
+
+Further flags match the other settings: `--sense --kyuji --oldwords --odoriji --common`. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
+
+To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on.
+
+### Measuring accuracy
+
+```
+node eval-aozora.cjs --model --names aozora/pairs/dev/*      # 95 works, about 50 s; prints TP/FP/WRONG/FN, precision, recall
+node train/hand-kana.cjs --model --sense             # hand-made modern sentences with kana homophones
+node train/hand-kyuji.cjs                            # hand-made sentences for 旧字体
+```
+
+- `aozora/pairs/dev` is for tuning. `aozora/pairs/test` is for the final check only: never tune rules, tables or thresholds on it. The training data also leaves out every author in it.
+- To save time, split the dev works over four processes (about 25 s); the counts on the 合計 lines add up exactly.
+- The dev works hardly contain common words written in kana. Before a release, also run `train/eval-kana.cjs` (words of the dev works rewritten in kana) and compare with the last version; in 0.11.0 it was the only test that showed おとこ → をとこ had been lost.
+- Passing the regression tests is not enough for a change to rules or tables. Compare the dev counts before and after, too.
+
+## Architecture
+
+**Extension:** `content.js` collects text nodes, joins neighbouring nodes of one block into a "run" (a word may be split by ruby or inline tags) and sends the runs to `background.js`. That page holds kuromoji and the engine and returns one string per original node. `content.js` always converts from the remembered original text, so reprocessing never converts twice.
+
+**Web version:** `index.html` + `web/app.js` + `web/worker.js` load the same `src/engine/` and `dict/` files. GitHub Pages serves the root of `main`, so **pushing to `main` publishes the web version**.
+
+**Engine (`src/engine/`):** plain scripts that attach to a global `SK` object, so load order matters. `SK.convert` (one string), `SK.convertRun` (several nodes) and `SK.convertRuby` (furigana, looked up by its base kanji) are the entry points. The first two go through these steps, in this order:
+
+1. `SK.analyze` in `convert.js`: expand 踊り字 → kuromoji tokens → rules for each token with the tables in `dict.js` and `lexicon.js` → okurigana table (`SK.OKURI`) → `SK.FALLBACK` words → small kana to full size → context model (`context.js`) → homophone model (`sense.js`) → old-book spellings (`SK.commonApply` in `ruby.js`) → names (`names.js`) → restore 踊り字.
+2. Then the optional styles: 合略仮名/変体仮名, `kyuji.js`, `oldwords.js`, `kata.js`.
+
+All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, … }`, one per token):
+
+- `keep` marks sentences that already use historical spelling (`HIST_MARK`); steps that change kana must leave them alone. Kanji-only changes (旧字体, 戦前の表記の語 written without kana) still apply there.
+- Replacements that change the length or cross token borders must go through `SK.spanReplace`. Otherwise `convertRun` cannot hand the text back to the right DOM nodes.
+- Positions come from adding up surface lengths, not from kuromoji's `word_position`, which is wrong after surrogate pairs.
+
+### Generated files (never edit by hand)
+
+| File in `src/engine/` | Made by |
+|---|---|
+| `dict.js` | `node build-dict.cjs` (about 3 s) from `data/wikt.json`, IPADIC and the `MANUAL_*` tables at the top of the script |
+| `context-model.js` | `train/winmodel.py export` |
+| `sense-model.json`, `sense-model.bin` | `train/sensemodel.py export`; about 8 MB, loaded only when the setting is on |
+| `kyuji-table.js`, `kyuji-model.js` | `train/kyuji.py js`, `train/kanjimodel.py export` |
+| `ruby-table.js`, `kata-table.js`, `oldwords-table.js` | `train/rubytable.py`, `train/katakana.py`, `train/oldwords.py` |
+| `common-table.js` | `train/common.py` |
+| `names-table.js` | `node train/names.cjs src/engine/names-table.js` (from IPADIC and `ruby-table.js`; rerun after changing the latter) |
+
+The training pipelines need large downloads that are not in the repository; README.md lists the full command sequence for each. The feature code exists twice, in Python and in JavaScript (`winmodel.py` ↔ `context.js`, `sensemodel.py` ↔ `sense.js`), and both sides must stay identical.
+
+`src/vendor/kuromoji.js` is the npm build with one patch: dictionary URLs are joined as `dic_path + file`, because `path.join` breaks `moz-extension://`. Reapply it when updating.
+
+## Conversion policy
+
+- **迷ったら変えない:** when a conversion is uncertain, leave the text unchanged. A wrong change is worse than a missed one.
+- Never replace kanji with kana: 居る stays 居る, not ゐる.
+- To add or block a word, use the `MANUAL_*` tables in `build-dict.cjs` (`null` = never change) and rebuild. `lexicon.js` is only for simple overrides of a whole token. Add a case to `test-engine.cjs`, including look-alikes that must stay unchanged.
+
+## Changes that touch several files
+
+- **New engine file:** add it to the script lists in `manifest.json`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
+- **New setting:** `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (defaults, load, save), `src/background.js` (style object), `web/app.js` (`OPTS`), `web/worker.js` (style object), `index.html`, `convert-file.cjs`. The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
+- **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` already are).
+- **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.
+- **Release:** raise the version in both `manifest.json` and `package.json`, then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release.
