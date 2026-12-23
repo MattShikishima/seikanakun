@@ -24,6 +24,9 @@ HIRA = re.compile("[ぁ-ゖ]")
 KATA = re.compile("[ァ-ヺ]")
 SMALL = str.maketrans("ァィゥェォッャュョヮ", "アイウエオツヤユヨワ")
 OLD_CH = re.compile("[ヂヅヰヱ]")
+# 手で決めた語。入れない: スイフト(今は車の名前。スヰフト は作家の名)。入れる: 和語の ネジ(捩子 ねぢ)
+MANUAL_SKIP = {"スイフト"}
+MANUAL_ADD = {"ネジ": "ネヂ"}
 
 
 def big(s): return s.translate(SMALL)
@@ -151,6 +154,8 @@ def build(args):
     ok_rules = {u for u, (a, b) in stat.items() if a + b >= 5 and a >= 0.9 * (a + b)}
     for u, (a, b) in sorted(stat.items()): print(f"規則 {u}: 実例のある語のうち、類推どおりの綴りの方が多い {a} / 現代と同じ綴りの方が多い {b}  {'採用' if u in ok_rules else '不採用'}")
     for w in [w for w, k in kind.items() if k.startswith("類推:") and not set(k[3:].split("+")) <= ok_rules]: del table[w]; del kind[w]
+    for w in MANUAL_SKIP: table.pop(w, None); kind.pop(w, None)
+    for w, o in MANUAL_ADD.items(): table[w] = o; kind[w] = "手作業"
     n_der = sum(1 for k in kind.values() if k.startswith("類推"))
     for w, k in sorted(kind.items()):
         if k.startswith("類推"): log(f"類推\t{w}\t{table[w]}\t{k}")

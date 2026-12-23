@@ -228,7 +228,7 @@
       if (a !== b && a.start === i && a.t.word_type === "KNOWN" && a.t.pos === "接頭詞") return false;   // 接頭語から次の語へ続く(お|うち)
       if (b.start + b.L !== i + n && func(b)) return false;                                    // 語の途中で終はる
       if (a === b && a.start === i && a.L === n && func(a)) return false;                      // ちやうどその語
-      for (let j = i; j < i + n; j++) { const p = own[j]; if (p.keep || p.span || p.conv.length !== p.L) return false; }   // 既に長さの変はつた所・保護された所
+      for (let j = i; j < i + n; j++) { const p = own[j]; if (p.keep || p.span || p.t.skFix || p.conv.length !== p.L) return false; }   // 既に長さの変はつた所・保護された所
       return true;
     };
     const ds = SK.senseScore(text, o.tau, o.keep, allow);

@@ -185,6 +185,13 @@
       if (conv.length !== p.L) continue;               // 長さの変わる語には触れない
       const st = p.start, en = st + p.L;
       const hira = ALL_HIRA.test(p.t.surface_form);
+      // 接頭語の お・ご(をしやうぐわつ にしない)。辞書にある平仮名の固有名詞(みずほ・さおり)
+      if (hira && ((p.t.pos === "接頭詞" && !(k + 1 < T && /^わ[りる]/.test(pieces[k + 1].t.surface_form))) ||
+        (p.t.pos_detail_1 === "固有名詞" && p.t.word_type === "KNOWN" && !own(NOT_NAME, p.t.surface_form)))) continue;
+      // 〜ない|よう・知らぬ|よう は 様 に決まっている(意志の よう は続かない)
+      if (p.t.surface_form === "よう" && k > 0 && /^(ない|ぬ)$/.test(pieces[k - 1].t.surface_form)) continue;
+      // 勢い|づい|て の い は ひ にならない
+      const onbin = k + 1 < T && /^五段・[カガ]行イ音便/.test(p.t.conjugated_type || "") && p.t.conjugated_form === "連用タ接続" && /^[てただで]/.test(pieces[k + 1].t.surface_form);
       for (let i = st; i < en; i++) {
         const ch = m[i];
         let eng = 0;
@@ -199,6 +206,8 @@
           if (legal[c]) any = true;
         }
         if (!any) continue;
+        if (onbin && i === en - 1) continue;
+        if (ch === "じ" && /[ぁぃぇぉ]/.test(text[i + 1] || "")) continue;                                      // なんじぇい
         // 打消の ず(出ず・言わず)は変えない。学習データは文語の 出づ(終止形)を含む戦前の文章なので、
         // 現代文の 出ず を 出づ と読み違えやすい。未知の漢字の動詞(恥|ず 等)は前が動詞にならないので通る。
         if (!eng && ch === "ず" && p.t.pos === "助動詞" && k > 0 && pieces[k - 1].t.pos === "動詞") continue;
@@ -245,6 +254,8 @@
     return recs;
   };
   const QUICK = 0.02, SURE = 0.98;
+  // 辞書では人名・地名でも、平仮名で書いてあればふつうの語のことが多いもの(見たまえ・二人のあいだ)
+  const NOT_NAME = { "たまえ": 1, "あいだ": 1, "しおり": 1, "あわ": 1, "さかい": 1, "かしわ": 1, "ゆう": 1, "まい": 1, "こずえ": 1 };
   const isHira = (c) => (c >= 0x3041 && c <= 0x3096) || c === 0x30fc;
 
   // ---- 判定: 採点の結果から、どの字をどう変えるかを決める -------------------------------------------
@@ -291,6 +302,13 @@
   };
   const HIRA_RUN = /^[ぁ-ゖー]+$/;
 
+  // 前半と後半が清濁の違いだけで同じか(こわごわ・しみじみ)
+  function doubled(s) {
+    const h = s.length / 2, seion = (c) => c.normalize("NFD")[0];
+    for (let j = 0; j < h; j++) if (seion(s[j]) !== seion(s[j + h])) return false;
+    return true;
+  }
+
   // text を解析した pieces(SK.analyze の途中結果)の仮名を、文脈モデルで直す。返り値: 変えた字数。
   //   ・エンジンが変えなかった候補の仮名を、確率が tau 以上なら歴史的仮名へ。
   //   ・上書き: 平仮名だけのトークンでは、エンジンが変えた仮名も見る。漢語を仮名で書くと解析器が助詞や動詞に割り
@@ -313,8 +331,8 @@
     }
     for (const [k, { res, before }] of touched) {
       const p = pieces[k], st = p.start;
-      if (p.L >= 4 && p.L % 2 === 0) {
-        // 畳語(こわごわ・そわそわ)は前半と後半をそろえる(片方だけ直した こはごわ にしない)
+      if (p.L >= 4 && p.L % 2 === 0 && doubled(m.substr(st, p.L))) {
+        // 畳語(こわごわ・そわそわ)は前半と後半をそろえる(片方だけ直した こはごわ にしない)。勢い|づい は畳語ではない
         const h = p.L / 2;
         for (let j = 0; j < h; j++) {
           if (m[st + j] !== m[st + j + h]) continue;
