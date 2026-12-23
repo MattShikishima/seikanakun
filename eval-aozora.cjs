@@ -32,6 +32,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--sense-keep") opt.senseKeep = Number(args[++i]);
   else if (a === "--sense-opt") opt.senseOpt = JSON.parse(args[++i]);      // sense.js の opts をそのまま渡す(試し用)
   else if (a === "--sense-nolen") opt.senseNoLen = true;                // 長さの変わる綴りは使わない(字ごとの採点のため)
+  else if (a === "--common") opt.common = true;                         // 昔の本に多い綴りを優先する設定(common-table.js)
   else if (a === "--over") opt.over = Number(args[++i]);                // 上書きのしきい値(0 = 上書きしない)
   else if (a === "--unc") opt.unc = Number(args[++i]);                  // 「迷っている」と見る下限(0 = 使わない)
   else if (a === "--back") opt.back = Number(args[++i]);                // エンジンの変換を取り消すしきい値
@@ -46,6 +47,7 @@ if (!opt.dirs.length) { console.error("usage: eval-aozora.cjs [--engine DIR] [--
 
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
+for (const f of ["ruby-table.js", "ruby.js", "common-table.js"]) if (fs.existsSync(path.join(opt.engine, f))) require(path.join(opt.engine, f));   // 括弧の中の読みと、昔の本に多い綴り
 if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
 if (opt.sense) {
   // 重みは engine/sense-model.json・.bin。--sense-js に .js のファイル(export OUT.js)か、.json・.bin の頭の名前を渡せば別の重みで試せる
@@ -236,7 +238,7 @@ function evalCorpus(dir, tok) {
 
   let lineStart = 0;
   for (const line of M.split("\n")) {
-    const pieces = line ? SK.analyze(line, tok, opt.fallback, opt.model, opt.sense) : [];
+    const pieces = line ? SK.analyze(line, tok, opt.fallback, opt.model, opt.sense, opt.common) : [];
     if (opt.lines !== null && line) {
       // r: 新仮名の行(そのまま) / m: 同(正規化) / g: 底本の対応する文字(整列できない位置は \u0001) /
       // c: エンジンの出力(長さの変わるトークンは \u0001) / t: [[開始, 品詞, 活用形, 基本形], …]

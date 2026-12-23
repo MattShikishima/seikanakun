@@ -6,7 +6,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require(path.join(engine, f));
 SK.senseLoadFiles(path.join(engine, "sense-model"));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
@@ -313,6 +313,30 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
       ["今日はかじだ。|3|2|くわじ", "今日はくわじだ。"], ["今日はかじだ。|3|2|かぢ", "今日はかぢだ。"], ["台所にいた。|2|3|X", "台所X。"],
       ["さうしてかじを見てゐた。|4|2|くわじ", "×さうしてかじを見てゐた。"]
     ], (s) => { const [t, a, n, r] = s.split("|"); return sr([t], +a, +n, r); });
+  }
+  run("語句の規則: 鍋・道具・施設", [
+    ["としまえんに行く。", "としまゑんに行く。"], ["めんぼうで耳を掃除する。"], ["機械のおおいを取る。", "機械のおほひを取る。"], ["そうじ道具を買う。", "さうぢ道具を買ふ。"], ["ほうろう鍋で煮る。", "はふらう鍋で煮る。"],
+    ["人がおおい。", "人がおほい。"], ["年をとしまえで数える。", "年をとしまへで数へる。"]
+  ], (s) => SK.convert(s, tok, false, true, { model: true }));
+  // 昔の本に多い綴り(0.11.0、設定)。設定が無ければ、文脈モデルが昔の本から覚えた綴りも辞書の綴りへ戻す
+  const CM = { model: true, common: true };
+  run("昔の本に多い綴り: 設定あり", [
+    ["ずいぶん遠い。", "ずゐぶん遠い。"], ["しんるいが来る。", "しんるゐが来る。"], ["とちゅうで帰る。", "とちうで帰る。"], ["つくえの上に置く。", "つくゑの上に置く。"], ["光をさえぎった。", "光をさへぎつた。"],
+    ["しっくいの壁", "しつくひの壁"], ["春のけはいがする。", "春のけはひがする。"], ["いそうろうする。", "ゐさふらふする。"], ["途中（とちゅう）で随分（ずいぶん）休んだ。", "途中（とちう）で随分（ずゐぶん）休んだ。"],
+    // 同じ字の並びの別の語・同じ読みの語が分かれるものは、設定があっても変えない
+    ["紐がゆるい。"], ["気がつくえんぴつ"], ["だれだっけはい次。", "だれだつけはい次。"], ["どじょうを食べた。", "どじようを食べた。"], ["漢字の随分と途中"]
+  ], (s) => SK.convert(s, tok, false, true, CM));
+  run("昔の本に多い綴り: 設定あり+語の見分け", [["鍋でどじょうを食べた。", "鍋でどぜうを食べた。"]], (s) => SK.convert(s, tok, false, true, { model: true, sense: true, common: true }));
+  run("昔の本に多い綴り: 設定なし", [
+    ["ずいぶん遠い。"], ["しんるいが来る。"], ["とちゅうで帰る。", "とちゆうで帰る。"], ["つくえの上に置く。"], ["春のけはいがする。"], ["いそうろうする。", "ゐさうらふする。"], ["いっぽう、町では雨が降った。", "いつぱう、町では雨が降つた。"]
+  ], (s) => SK.convert(s, tok, false, true, { model: true }));
+  {
+    const rb = (st) => (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, st); };
+    const L = [["水族館《すいぞくかん》", "すゐぞくくわん", "すいぞくくわん"], ["中《ちゅう》", "ちう", "ちゆう"], ["一日中《いちにちじゅう》", "いちにちぢう", "いちにちぢゆう"], ["銀杏《いちょう》", "いてふ", "いちやう"],
+      ["泥鰌《どじょう》", "どぜう", "どぢやう"], ["遮《さえぎ》", "さへぎ", "さえぎ"], ["帽子《ぼうし》", "ばうし", "ぼうし"], ["遺言《ゆいごん》", "ゆゐごん", "ゆいごん"], ["推薦《すいせん》", "すゐせん", "すいせん"],
+      ["学校《がっこう》", "がくかう", "がくかう"], ["西瓜《すいか》", "すいくわ", "すいくわ"], ["吹奏《すいそう》", "すいそう", "すいそう"]];
+    run("昔の本に多い綴り: ルビ(設定あり)", L.map(([s, on]) => [s, on]), rb({ common: true }));
+    run("昔の本に多い綴り: ルビ(設定なし)", L.map(([s, , off]) => [s, off]), rb({}));
   }
   // 戦前の表記の語(0.10.0、設定): 書きかえ・交ぜ書き
   const OW = { model: true, oldwords: true }, OWK = { model: true, oldwords: true, kyuji: true };

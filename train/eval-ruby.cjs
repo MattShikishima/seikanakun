@@ -13,12 +13,14 @@ for (let i = 0; i < args.length; i++) {
   else file = args[i];
 }
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "ruby-table.js", "ruby.js"]) { const p = path.join(engine, f); if (fs.existsSync(p)) require(p); }
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "ruby-table.js", "ruby.js", "common-table.js"]) { const p = path.join(engine, f); if (fs.existsSync(p)) require(p); }
 kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tokenizer) => {
   if (err) throw err;
   const big = (s) => SK.fullSizeKana(s);
   const rows = fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => l.split("\t"));
-  const modes = { "読みだけ": (b, r) => SK.convert(r, tokenizer, false, true, {}), "親文字つき": (b, r) => SK.convertRuby ? SK.convertRuby(b, r, tokenizer, false, true, {}) : r };
+  // 設定「昔の本に多い綴りを優先する」
+  const old = SK.COMMON ? { "親文字つき・昔の本に多い綴り": (b, r) => SK.convertRuby(b, r, tokenizer, false, true, { common: true }) } : {};
+  const modes = { "読みだけ": (b, r) => SK.convert(r, tokenizer, false, true, {}), "親文字つき": (b, r) => SK.convertRuby ? SK.convertRuby(b, r, tokenizer, false, true, {}) : r, ...old };
   if (process.env.RUBY_TABLE_ONLY) modes["表だけ(決まらなければ変えない)"] = (b, r) => { const h = SK.rubyHist(b, r); return h === null ? r : h; };
   for (const [name, fn] of Object.entries(modes)) {
     const c = { 正: 0, 残: 0, 誤: 0, 保: 0 }, bad = new Map();

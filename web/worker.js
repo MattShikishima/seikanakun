@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, fallback, model, sense, kata, kyuji, oldwords, ligature, hentaigana }
+//   受信: { id, text, odoriji, fallback, model, sense, kata, kyuji, oldwords, common, ligature, hentaigana }
 //   送信: { ready: true } / { ready: false, error } / { id, out }
 "use strict";
 importScripts(
@@ -15,6 +15,7 @@ importScripts(
   "../src/engine/kyuji.js",
   "../src/engine/ruby-table.js",
   "../src/engine/ruby.js",
+  "../src/engine/common-table.js",
   "../src/engine/kata-table.js",
   "../src/engine/kata.js",
   "../src/engine/oldwords-table.js",
@@ -39,7 +40,7 @@ function convertLine(line, tokenizer, od, fb, style) {
   const outs = SK.convertRun(parts, tokenizer, od, fb, style);
   let out = outs[0];
   rubies.forEach((r, i) => {
-    out += (r.bar ? "｜" : "") + outs[2 * i + 1] + "《" + SK.convertRuby(r.base, r.rt, tokenizer, od, fb, { kyuji: style.kyuji, kata: style.kata }) + "》" + outs[2 * i + 2];
+    out += (r.bar ? "｜" : "") + outs[2 * i + 1] + "《" + SK.convertRuby(r.base, r.rt, tokenizer, od, fb, { kyuji: style.kyuji, kata: style.kata, common: style.common }) + "》" + outs[2 * i + 2];
   });
   return out;
 }
@@ -75,7 +76,7 @@ function loadSense() {
 onmessage = (e) => {
   const m = e.data;
   ready.then(() => (m.sense ? loadSense() : null)).then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense };
+    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => convertLine(line, tokenizer, !!m.odoriji, !!m.fallback, style))

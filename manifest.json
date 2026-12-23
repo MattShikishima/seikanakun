@@ -42,6 +42,7 @@
       "src/engine/kyuji.js",
       "src/engine/ruby-table.js",
       "src/engine/ruby.js",
+      "src/engine/common-table.js",
       "src/engine/kata-table.js",
       "src/engine/kata.js",
       "src/engine/oldwords-table.js",

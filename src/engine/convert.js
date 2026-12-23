@@ -615,14 +615,14 @@ globalThis.SK = globalThis.SK || {};
   //   楕円（だえん）・磔刑（たっけい）のような括弧の中の読みは、ルビと同じく親文字で決まる(ruby.js の表)。
   //   括弧の前の漢字の並びを、長い方から順に引く(脳腫瘍（しゅよう）→ 腫瘍)。表で決まらない時は、これまでどおりの変換に任せる。
   const READING = /([一-鿿㐀-䶿々]+)[（(]([ぁ-ゖ]{2,})(?=[）)、，,・　 ])/g;
-  function applyReadings(text, pieces) {
+  function applyReadings(text, pieces, common) {
     if (!SK.rubyHist || !/[（(]/.test(text)) return;
     READING.lastIndex = 0;
     let m;
     while ((m = READING.exec(text))) {
       const at = m.index + m[1].length + 1, n = m[2].length;
       let h = null;
-      for (let i = Math.max(0, m[1].length - 6); i < m[1].length && h === null; i++) h = SK.rubyHist(m[1].slice(i), m[2]);
+      for (let i = Math.max(0, m[1].length - 6); i < m[1].length && h === null; i++) h = SK.rubyHist(m[1].slice(i), m[2], common);
       if (h === null) {                                        // 表に無い読みは、見分けのモデル(sense.js)にも当て推量をさせない
         for (const p of pieces) if (p.start < at + n && p.start + p.L > at) p.t.skFix = true;
         continue;
@@ -639,7 +639,8 @@ globalThis.SK = globalThis.SK || {};
   //   返り値 [{ t(kuromoji トークン), start, L, conv, rule }]。convert / convertRun / 評価ツールが共用。
   //   model: 文脈モデルを使うか(true = 既定のしきい値、数値 = しきい値)。
   //   sense: 仮名で書いた語の見分け(sense.js)を使うか(true = 既定、{ tau, keep, noLen } = 指定)。
-  SK.analyze = function (text, tokenizer, useFallback, model, sense) {
+  //   common: 昔の本に多い綴り(ずゐぶん・どぜう)を優先するか(ruby.js・common-table.js)
+  SK.analyze = function (text, tokenizer, useFallback, model, sense, common) {
     // 入力にある踊り字(いたゞく・こゝ)は解析器が読めない(て|い|た|ゞ|く → 誤って てゐたゞく)。
     // 展開した文(同じ長さ)で解析・変換し、最後に、変わらなかった字だけ踊り字へ戻す。
     const src = text;
@@ -708,17 +709,18 @@ globalThis.SK = globalThis.SK || {};
     // 小書き仮名→大書き(平仮名)。既に歴史的仮名遣いの文は触らない。
     for (const p of pieces) if (!p.keep) p.conv = SK.fullSizeKana(p.conv);
     applyPhrases(text, pieces);
-    applyReadings(text, pieces);
+    applyReadings(text, pieces, common);
     // 文脈モデル(任意): 規則と辞書が変えなかった仮名を、前後の文脈から直す(context.js)
     if (model && SK.contextApply) SK.contextApply(text, pieces, model === true ? 0 : model, SK.CONTEXT_OPTS);
     // 仮名で書いた語の見分け(任意): 同音の語のある読み・長さの変はる綴り(sense.js)
     if (sense && SK.senseApply) SK.senseApply(text, pieces, sense === true ? null : sense);
+    if (SK.commonApply) SK.commonApply(text, pieces, !!common);
     if (text !== src) restoreOdoriji(src, text, pieces);
     return pieces;
   };
 
   // ---- 表記の好み(任意): 合略仮名・変体仮名 ---------------------------------------------
-  //   style = { ligature, hentaigana, model, kyuji, kata, oldwords }(model は文脈モデルの有無で、SK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  //   style = { ligature, hentaigana, model, sense, common, kyuji, kata, oldwords }(model・sense・common はSK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
   //   変体仮名: 助詞 は → 𛂦(者, HA-9) / に → 𛂋(爾・尓, NI-5)。
@@ -786,7 +788,7 @@ globalThis.SK = globalThis.SK || {};
 
   // 解析から表記の好み・旧字体・片仮名までの共通の手順(convert / convertRun)
   function process(text, tokenizer, useFallback, style) {
-    const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model, style && style.sense);
+    const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model, style && style.sense, style && style.common);
     applyStyle(pieces, style);
     if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces);
     if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji);

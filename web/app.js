@@ -2,7 +2,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
-const OPTS = ["odoriji", "fallback", "model", "sense", "kata", "kyuji", "oldwords", "ligature", "hentaigana"];
+const OPTS = ["odoriji", "fallback", "model", "sense", "kata", "kyuji", "oldwords", "common", "ligature", "hentaigana"];
 
 const worker = new Worker("web/worker.js");
 // 版数は拡張機能と同じ manifest.json から取る

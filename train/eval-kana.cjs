@@ -22,6 +22,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--sense-keep") opt.senseKeep = Number(args[++i]);
   else if (a === "--sense-opt") opt.senseOpt = JSON.parse(args[++i]);      // sense.js の opts をそのまま渡す(試し用)
   else if (a === "--sense-nolen") opt.senseNoLen = true;                // 長さの変わる綴りは使わない(字ごとの採点のため)
+  else if (a === "--common") opt.common = true;                         // 昔の本に多い綴りを優先する設定(common-table.js)
   else if (a === "--over") opt.co.over = Number(args[++i]);
   else if (a === "--unc") opt.co.unc = Number(args[++i]);
   else if (a === "--back") opt.co.back = Number(args[++i]);
@@ -32,6 +33,7 @@ for (let i = 0; i < args.length; i++) {
 }
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
+for (const f of ["ruby-table.js", "ruby.js", "common-table.js"]) if (fs.existsSync(path.join(opt.engine, f))) require(path.join(opt.engine, f));   // 括弧の中の読みと、昔の本に多い綴り
 if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
 if (opt.sense) {
   // 重みは engine/sense-model.json・.bin。--sense-js に .js のファイル(export OUT.js)か、.json・.bin の頭の名前を渡せば別の重みで試せる
@@ -55,7 +57,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict"
     const d = JSON.parse(line);
     if (opt.max && n >= opt.max) break;
     n++;
-    const pieces = SK.analyze(d.r, tok, true, opt.model, opt.sense);
+    const pieces = SK.analyze(d.r, tok, true, opt.model, opt.sense, opt.common);
     // 位置ごとの出力。長さの変わる置き換え(SK.spanReplace)は、置き換えた綴りをその最初の字の位置に置く
     const out = new Array(d.r.length).fill("?");
     for (const p of pieces) {

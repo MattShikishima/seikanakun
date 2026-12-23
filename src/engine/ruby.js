@@ -55,8 +55,78 @@
     return h;
   }
 
+  // 設定「昔の本に多い綴りを優先する」(common-table.js): 随分 ずゐぶん・泥鰌 どぜう・途中 とちう。既定の綴りは今の国語辞典の歴史的仮名遣い
+  let C = null;
+  function common() {
+    const src = SK.COMMON;
+    if (C || !src) return C;
+    const two = (s) => { const m = new Map(); for (const l of s.split("\n")) { const k = l.lastIndexOf("\t"); if (k > 0) m.set(l.slice(0, k), l.slice(k + 1)); } return m; };
+    C = { jion: two(src.jion), words: two(src.words), kana: new Map(), word: [], stem: new Map(), max: 0 };
+    for (const l of src.kana.split("\n")) {
+      const [r, from, to, sure] = l.split("\t");
+      if (sure === "2") { C.word.push([r, from, to]); continue; }
+      if (!C.kana.has(r)) C.kana.set(r, []);
+      C.kana.get(r).push({ from, to, sure: sure === "1", other: sure === "3" });
+      if (r.length > C.max) C.max = r.length;
+    }
+    for (const l of src.stem.split("\n")) { const [v, from, to] = l.split("\t"); C.stem.set(v, [from, to]); }
+    return C;
+  }
+  // 仮名で書いた語に設定を効かせる(SK.analyze の最後の段)。トークンの切れ目から切れ目までの仮名が表の読みに一致する時だけ。
+  //   on  設定が入っている: 既定の綴り → 昔の本に多い綴り。既定の綴りが新仮名と同じ(まだ何も決まっていない)なら、読みだけで語が決まるものに限る
+  //   off 入っていない: 逆に、文脈モデルが昔の本から覚えた綴り(つくゑ・しんるゐ)を既定の綴りへ戻す
+  //   表の印が 2 の語(つくえ・いそうろう)は、その字の並びなら必ずその語と見て、途中の変換がどうであれ綴りを決める
+  SK.commonApply = function (text, pieces, on) {
+    if (!common()) return;
+    const hira = (p) => !p.keep && HIRA_ONLY.test(p.t.surface_form);
+    const pick = (r, cur) => {
+      const es = C.kana.get(r) || [];
+      if (!on) { const e = es.find((x) => x.to === cur); return e && !e.other && cur !== big(r) && !es.some((x) => x.from === cur) ? e.from : null; }
+      const e = es.find((x) => x.from === cur && (x.sure || cur !== big(r)));
+      return e ? e.to : null;
+    };
+    const starts = new Set(pieces.map((p) => p.start)).add(text.length);
+    for (const [r, from, to] of C.word) {
+      for (let at = text.indexOf(r); at >= 0; at = text.indexOf(r, at + 1)) {
+        const end = at + r.length;
+        if (!(starts.has(at) ? text[at - 1] !== "っ" : text[at - 1] === "の" && /[がを]/.test(text[end] || ""))) continue;   // 春|のけ|はい|が は 春のけはひが。だっ|け|はい は別
+        if (r.length < 4 && !starts.has(end)) continue;                                                                    // つく|えんぴつ
+        SK.spanReplace(pieces, at, r.length, on ? to : from, "common");
+      }
+    }
+    const noun = (p) => /^(名詞|副詞|接頭詞|フィラー)$/.test(p.t.pos);
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
+      if (!hira(p)) continue;
+      const st = C.stem.get(p.t.basic_form);
+      if (st && p.t.pos === "動詞" && p.conv.startsWith(st[on ? 0 : 1])) { SK.spanReplace(pieces, p.start, st[0].length, st[on ? 1 : 0], "common"); continue; }
+      let len = 0, cur = "", hit = null;
+      for (let j = i; j < pieces.length && hira(pieces[j]) && len < C.max; j++) {
+        const q = pieces[j];
+        // 解析器の知らない語が後ろの助詞まで含む時(とち|ゅうで)は、その途中で切ってもよい
+        const loose = j > i ? /^(助詞|助動詞)$/.test(p.t.pos) || /^(助詞|助動詞|形容詞)$/.test(q.t.pos) : !noun(p);      // ゆるい(形容詞)・に|くるい は 〜類 ではない
+        if (j > i && q.conv.length === q.L) {
+          for (let k = 1; k < q.L; k++) {
+            if (len + k < 4) continue;
+            const es = C.kana.get(text.substr(p.start, len + k));
+            if (!es || loose || q.t.word_type !== "UNKNOWN" || !"でにのをはがもへと".includes(q.t.surface_form[k])) continue;
+            const to = pick(text.substr(p.start, len + k), cur + q.conv.slice(0, k));
+            if (to) hit = { n: len + k, to, j };
+          }
+        }
+        len += q.L; cur += q.conv;
+        if (loose || (j > i && len < 4)) continue;
+        const to = pick(text.substr(p.start, len), cur);
+        if (to) hit = { n: len, to, j };
+      }
+      if (hit && hit.to === pieces.slice(i, hit.j + 1).map((q) => q.conv).join("").slice(0, hit.to.length) && hit.to.length === hit.n) { i = hit.j; continue; }
+      if (hit && SK.spanReplace(pieces, p.start, hit.n, hit.to, "common")) i = hit.j;
+    }
+  };
+
   // 漢字だけの語の読みを 1 字ずつに切り分けて組み立てる。loose: 語の途中の 1 字(三階 の 階《がい》)として、連濁・促音の形も許す
-  function compose(base, reading, loose) {
+  function compose(base, reading, loose, old) {
+    const hist = (k) => (old && C.jion.get(k)) || T.jion.get(k);
     const chars = Array.from(base);
     if (chars.length > 6) return null;
     for (let i = 1; i < chars.length; i++) if (chars[i] === "々") chars[i] = chars[i - 1];
@@ -89,9 +159,9 @@
       let base0 = alts[0][k][1], v = alts[0][k][2], soku = alts[0][k][3];
       for (const a of alts) if (a[k][1] !== base0 || a[k][2] !== v || a[k][3] !== soku) { base0 = null; break; }
       const isSoku = base0 !== null && soku && base0 !== p;                  // 促音の形は、もとの音から作る
-      let x = isSoku ? null : (T.jion.get(ch + "\t" + p) || (fixed(p) ? big(p) : null));
+      let x = isSoku ? null : (hist(ch + "\t" + p) || (fixed(p) ? big(p) : null));
       if (!x && base0 !== null && base0 !== p) {
-        const bh = T.jion.get(ch + "\t" + base0) || (fixed(base0) ? big(base0) : null);
+        const bh = hist(ch + "\t" + base0) || (fixed(base0) ? big(base0) : null);
         if (bh) x = derive(bh, v, soku);
       }
       if (!x) return null;
@@ -100,15 +170,17 @@
     return out;
   }
 
-  // 親文字 base・読み reading(平仮名)の歴史的仮名。決められなければ null。
-  SK.rubyHist = function (base, reading) {
+  // 親文字 base・読み reading(平仮名)の歴史的仮名。決められなければ null。old: 昔の本に多い綴りを優先する(設定)
+  SK.rubyHist = function (base, reading, old) {
     if (!T && !init()) return null;
     if (!base || !HIRA_ONLY.test(reading)) return null;
+    old = !!old && !!common();
+    if (old && C.words.has(base + "\t" + reading)) return C.words.get(base + "\t" + reading);
     const w = T.words.get(base + "\t" + reading);
     if (w !== undefined) return w;
     if (!KANJI_ONLY.test(base)) return null;
-    let h = compose(base, reading, false);
-    if (h === null && Array.from(base).length === 1) h = compose(base, reading, true);
+    let h = compose(base, reading, false, old);
+    if (h === null && Array.from(base).length === 1) h = compose(base, reading, true, old);
     // 表に無い当て字(男児《おとこ》・表面《うわべ》): その読みの語がどれも同じ綴りなら、それを使う
     if (h === null && T.read.has(reading)) h = T.read.get(reading);
     return h;
@@ -116,7 +188,7 @@
 
   // ルビの読み 1 つの変換。親文字で決まればそれを、決まらなければ読みだけを変換する(SK.convert)。
   SK.convertRuby = function (base, reading, tokenizer, useOdoriji, useFallback, style) {
-    const h = base ? SK.rubyHist(base, reading) : null;
+    const h = base ? SK.rubyHist(base, reading, style && style.common) : null;
     if (h !== null) return useOdoriji ? SK.odoriji(h) : h;
     // 漢字 1 字に付いた 2 字までの読み(愕《おど》く・困《こう》じる)は語の断片なので、読みだけでは変えない(おど → をど の誤りが多い)
     if (base && reading.length <= 2 && HIRA_ONLY.test(reading) && KANJI_ONLY.test(base) && Array.from(base).length === 1) return big(reading);
