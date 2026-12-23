@@ -6,7 +6,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require(path.join(engine, f));
 SK.senseLoadFiles(path.join(engine, "sense-model"));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
@@ -338,6 +338,19 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   ], (s) => SK.convert(s, tok, false, true, { model: true }));
   run("手動の表で決めた語は文脈モデルも変えない", [["こんぼうで殴る。"], ["かずきが来た。"], ["望みは費えた。"], ["こじんまりとした店。", "こぢんまりとした店。"]],
     (s) => SK.convert(s, tok, false, true, { model: true }));
+  // 名前(0.11.0、設定、既定でオン)。どの漢字で書いても綴りの同じ名前だけ
+  const NM = { model: true, names: true };
+  run("名前も変換する: 変える名前", [
+    ["いのうえさんが来た。", "ゐのうへさんが来た。"], ["おおたさん、いしいさん、みずのさん。", "おほたさん、いしゐさん、みづのさん。"], ["ふじわらさん", "ふぢはらさん"], ["おがわ歯科", "をがは歯科"], ["奈良のおがわ歯科", "奈良のをがは歯科"], ["福島県いわき市", "福島県いはき市"],
+    ["学園前いのうえ矯正歯科", "学園前ゐのうへ矯正歯科"], ["みずほ銀行", "みづほ銀行"], ["なにわ男子", "なには男子"], ["しずかさん", "しづかさん"], ["かおりさん", "かをりさん"], ["よしおくんは", "よしをくんは"], ["輸送艦「おおすみ」", "輸送艦「おほすみ」"],
+    ["おおさかへ行く。", "おほさかへ行く。"], ["山田さんとおおたさんは", "山田さんとおほたさんは"]
+  ], (s) => SK.convert(s, tok, false, true, NM));
+  run("名前も変換する: 変えない(漢字によって変わる名前・名前ではない所)", [
+    ["りょうくん", "りようくん"], ["ゆうじさん"], ["じろうさん"], ["ようこさん"], ["さとうさん"], ["さいとうさん"], ["宮崎あおいさん"], ["さおりさん"], ["すみえさん"],
+    ["またお店に来てね。"], ["使い方のうまい人", "使ひ方のうまい人"], ["おひさまとおつきさま"], ["たくさんのお客さま"], ["おかしやさん"], ["皮だと思った。", "皮だと思つた。"]
+  ], (s) => SK.convert(s, tok, false, true, NM));
+  run("名前も変換する: 設定が無い時", [["いのうえさんが来た。"], ["おがわ歯科"], ["ふじわらさん"], ["みずほ銀行"], ["福島県いわき市"]], (s) => SK.convert(s, tok, false, true, { model: true }));
+  run("名前も変換する: 既に旧仮名の文・読みの付いた名前", [["いのうえさんはゐなかつた。"], ["井上（いのうえ）さん", "井上（ゐのうへ）さん"]], (s) => SK.convert(s, tok, false, true, NM));
   // 昔の本に多い綴り(0.11.0、設定)。設定が無ければ、文脈モデルが昔の本から覚えた綴りも辞書の綴りへ戻す
   const CM = { model: true, common: true };
   run("昔の本に多い綴り: 設定あり", [

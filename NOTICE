@@ -58,6 +58,10 @@ This add-on bundles and/or derives from the following works:
      (data/words-fix.tsv) are applied on top.
    - common-table.js (train/common.py) lists the words of that table whose
      spelling in the furigana of the same Aozora Bunko texts usually differs.
+   - names-table.js (train/names.cjs) lists personal and place names whose
+     historical spelling is the same for every way of writing them in kanji.
+     The names and their readings come from the IPADIC dictionary (item 2),
+     the spellings from the table above.
    - As derivatives of Wiktionary content, these tables are made available
      under CC BY-SA 4.0, like the data of item 3.
 
@@ -102,7 +106,7 @@ This add-on bundles and/or derives from the following works:
 The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in
 src/engine/dict.js, data/wikt.json, src/engine/ruby-table.js,
-src/engine/common-table.js, src/engine/kata-table.js,
-src/engine/oldwords-table.js and the list of readings in
-src/engine/sense-model.json, which are combined with the code as an
+src/engine/common-table.js, src/engine/names-table.js,
+src/engine/kata-table.js, src/engine/oldwords-table.js and the list of
+readings in src/engine/sense-model.json, which are combined with the code as an
 aggregate/collective work.

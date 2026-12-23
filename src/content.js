@@ -31,8 +31,9 @@
   let kata = true; // 片仮名も変換する(インターネツト・ラヂオ)
   let oldwords = false; // 戦前の表記の語に戻す(颱風・綜合・改竄)
   let sense = false; // 仮名で書いた語を見分ける(かじ → くわじ・けふ)
+  let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, offSites: [] };
+  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true, offSites: [] };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled && !(location.hostname && r.offSites.includes(location.hostname));
@@ -46,6 +47,7 @@
     oldwords = r.oldwords;
     sense = r.sense;
     common = r.common;
+    names = r.names;
   }
 
   function inSkippable(node) {
@@ -163,6 +165,7 @@
         oldwords: oldwords,
         sense: sense,
         common: common,
+        names: names,
         noKyuji: kyuji || kata || oldwords ? runs.map((r) => r.han) : undefined
       });
     } catch (e) { return; }

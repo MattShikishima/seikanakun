@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, fallback, model, sense, kata, kyuji, oldwords, common, ligature, hentaigana }
+//   受信: { id, text, odoriji, fallback, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana }
 //   送信: { ready: true } / { ready: false, error } / { id, out }
 "use strict";
 importScripts(
@@ -16,6 +16,8 @@ importScripts(
   "../src/engine/ruby-table.js",
   "../src/engine/ruby.js",
   "../src/engine/common-table.js",
+  "../src/engine/names-table.js",
+  "../src/engine/names.js",
   "../src/engine/kata-table.js",
   "../src/engine/kata.js",
   "../src/engine/oldwords-table.js",
@@ -76,7 +78,7 @@ function loadSense() {
 onmessage = (e) => {
   const m = e.data;
   ready.then(() => (m.sense ? loadSense() : null)).then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common };
+    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => convertLine(line, tokenizer, !!m.odoriji, !!m.fallback, style))

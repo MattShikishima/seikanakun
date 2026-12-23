@@ -1,6 +1,6 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,kata-table,kata,oldwords-table,oldwords,sense → 本ファイル。
+// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,kata-table,kata,oldwords-table,oldwords,sense → 本ファイル。
 // 仮名で書いた語の見分けの重み(engine/sense-model.json・.bin、約 8 MB)は、その設定を使ふ時に初めて読み込む。
 // 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
 "use strict";
@@ -38,6 +38,7 @@ const ready = new Promise((resolve) => {
 //   kata: 片仮名も変換するか(kata.js。小書きを大書きに、ラジオ → ラヂオ)
 //   oldwords: 戦前の表記の語に戻すか(oldwords.js。区画 → 区劃、改ざん → 改竄)
 //   sense: 仮名で書いた語を見分けるか(sense.js。かじ → くわじ / かじ。本文のみ)
+//   names: 仮名で書いた名前も変えるか(names.js。ゐのうへ・かをり。本文だけ。ルビは親文字で決まる)
 //   common: 昔の本に多い綴りを優先するか(ruby.js・common-table.js。ずゐぶん・どぜう。本文とルビの読み)
 //   noKyuji: ランごとの「旧字体にしない・片仮名を変えない」印(中国語などと明示された部分)
 // 仮名で書いた語の見分けの重み。設定が入つてゐる時だけ、最初の変換の前に読み込む(読めなければ見分けなしで変換する)。
@@ -57,7 +58,7 @@ browser.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === "convert" && Array.isArray(msg.runs)) {
     const od = !!msg.odoriji;
     const fb = !!msg.fallback; // Tier 4 仮名ラン・フォールバック
-    const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common };
+    const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
     const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
     const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
     const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];

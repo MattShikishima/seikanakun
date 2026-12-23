@@ -12,9 +12,10 @@ const $sense = document.getElementById("sense");
 const $kata = document.getElementById("kata");
 const $oldwords = document.getElementById("oldwords");
 const $common = document.getElementById("common");
+const $names = document.getElementById("names");
 
 async function load() {
-  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false });
+  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true });
   $enabled.checked = r.enabled;
   $odoriji.checked = r.odoriji;
   $fallback.checked = r.fallback;
@@ -26,12 +27,13 @@ async function load() {
   $kata.checked = r.kata;
   $oldwords.checked = r.oldwords;
   $common.checked = r.common;
+  $names.checked = r.names;
 }
 
 async function save() {
   await browser.storage.local.set({
     enabled: $enabled.checked, odoriji: $odoriji.checked, fallback: $fallback.checked, model: $model.checked,
-    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked, kata: $kata.checked, oldwords: $oldwords.checked, sense: $sense.checked, common: $common.checked
+    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked, kata: $kata.checked, oldwords: $oldwords.checked, sense: $sense.checked, common: $common.checked, names: $names.checked
   });
   await toTab({ type: "apply" });
 }
@@ -70,6 +72,7 @@ $sense.addEventListener("change", save);
 $kata.addEventListener("change", save);
 $oldwords.addEventListener("change", save);
 $common.addEventListener("change", save);
+$names.addEventListener("change", save);
 document.getElementById("ver").textContent = "v" + browser.runtime.getManifest().version;
 load();
 loadSite();

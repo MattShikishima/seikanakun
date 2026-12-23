@@ -171,7 +171,7 @@
   }
 
   // 親文字 base・読み reading(平仮名)の歴史的仮名。決められなければ null。old: 昔の本に多い綴りを優先する(設定)
-  SK.rubyHist = function (base, reading, old) {
+  SK.rubyHist = function (base, reading, old, strict) {
     if (!T && !init()) return null;
     if (!base || !HIRA_ONLY.test(reading)) return null;
     old = !!old && !!common();
@@ -182,7 +182,8 @@
     let h = compose(base, reading, false, old);
     if (h === null && Array.from(base).length === 1) h = compose(base, reading, true, old);
     // 表に無い当て字(男児《おとこ》・表面《うわべ》): その読みの語がどれも同じ綴りなら、それを使う
-    if (h === null && T.read.has(reading)) h = T.read.get(reading);
+    //   (strict: 使わない。澄江《すみえ》が 墨絵 の すみゑ になるので、名前の表 train/names.cjs は親文字だけで決める)
+    if (h === null && !strict && T.read.has(reading)) h = T.read.get(reading);
     return h;
   };
 
