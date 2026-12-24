@@ -36,6 +36,14 @@ LunaTranslator がゲームから文を取り出し、このフォルダーの�
   決まっていないため。上のとおりファイルを写せばよい。
 * ゲームは LunaTranslator と同じ Wine、同じ `WINEPREFIX` で動かす。Lutris などが別の場所で動かしているゲームは、
   LunaTranslator から見えない。
+* LunaTranslator は、ツールバーの **×（終了）** で閉じる。設定が保存されるのは終了する時なので、`kill` や `wine taskkill` で止めると、
+  その回に変えた設定が消える。
+* 通知領域（トレイ）の無い環境（dwm など）では、**−（トレイに最小化）** を押すと窓が隠れたまま戻せなくなる。その時は、次の命令で
+  設定を保存して終了させられる。LunaTranslator が更新の時に自分で使う合図と同じもの。
+
+  ```
+  (cd LunaTranslatorのフォルダー && wine rundll32 'files\DLL64\NativeUtils.dll,dispatchcloseevent')
+  ```
 
 ### 設定
 
