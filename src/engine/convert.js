@@ -447,7 +447,7 @@ globalThis.SK = globalThis.SK || {};
       if (/^五段/.test(t.conjugated_type || "") && t.conjugated_form === "未然ウ接続" && OA_TAIL[s[s.length - 1]]) return s.slice(0, -1) + OA_TAIL[s[s.length - 1]];
     }
     // ない・たい のウ音便: 切のうございます→切なう / 願いとうございます→願ひたう
-    if (t.conjugated_form === "連用ゴザイ接続") { if (s === "のう") return "なう"; if (s === "とう") { if (/^(ご|存|御|は|て|な|も|思|ぞ)/.test(sf(tokens[i + 1])) && sf(tokens[i - 1]) && tokens[i - 1].pos === "動詞") return "たう"; hold(t); return s; } }
+    if (t.conjugated_form === "連用ゴザイ接続") { if (s === "のう" && sf(tokens[i - 1]) !== "ゐ") return "なう"; /* ゐのうへ(井上)は ゐ|のう|へ に割れる */ if (s === "とう") { if (/^(ご|存|御|は|て|な|も|思|ぞ)/.test(sf(tokens[i + 1])) && sf(tokens[i - 1]) && tokens[i - 1].pos === "動詞") return "たう"; hold(t); return s; } }
     if (s === "じゃん" && /^(記号)?$/.test(tokens[i + 1] ? tokens[i + 1].pos : "")) return sure(t, "ぢやん");    // いいじゃん。
     // いずこ・いずく(何処)が い|ず|こ と割れた形
     if (s === "ず" && sf(tokens[i - 1]) === "い" && /^[こく]/.test(sf(tokens[i + 1]))) { const pp = tokens[i - 2]; if (!pp || pp.pos !== "助詞" || !/^(て|で)$/.test(pp.surface_form)) return "づ"; }
