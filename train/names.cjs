@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // names.cjs — 仮名で書いた名前の綴りの表(src/engine/names-table.js)を作る。
 //   node train/names.cjs src/engine/names-table.js [--show 名前 …]
+//   node train/names.cjs --ipadic OUT.json          語の見分けのモデル用の、名前の読みと語の一覧
 //
 // IPADIC の漢字の人名・地名の一つ一つに、ルビと同じ引き方(ruby.js: 語の表 → 字音の組み立て)で歴史的な綴りを付け、読みごとに集める。
 // どの漢字で書いても同じ綴りになる読み(いのうえ → ゐのうへ・かおり → かをり)だけを表に入れる。漢字によって綴りの変わる名前
@@ -61,6 +62,23 @@ kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict"
     if (!T.has(r)) T.set(r, { 姓: new Map(), 名: new Map(), 地: new Map() });
     const m = T.get(r)[c], h = spell(s, r) || "?";
     m.set(h, (m.get(h) || 0) + 1);
+  }
+  // --ipadic OUT.json: 語の見分けのモデル(sensemodel.py export --ipadic)が、名前と紛れる読み・名前にしか無い綴りを知るための一覧
+  const ip = process.argv.indexOf("--ipadic");
+  if (ip > 0) {
+    const N = {}, C = new Set(), read = new Set();
+    for (const k of Object.keys(d.target_map)) for (const id of d.target_map[k]) {
+      const f = d.getFeatures(id).split(",");
+      if (f.length < 9 || !f[8] || f[1] === "記号") continue;
+      if (f[2] !== "固有名詞") { C.add(f[0]); read.add(hira(f[8])); continue; }
+      const c = f[3] === "地域" ? "地" : f[3] === "人名" && f[4] === "姓" ? "姓" : f[3] === "人名" && f[4] === "名" ? "名" : "他", r = hira(f[8]);
+      ((N[r] = N[r] || {})[c] = N[r][c] || []).push(f[0]);
+    }
+    const set = {};
+    require(path.join(E, "names-table.js"));
+    for (const l of SK.NAMES.split("\n")) { const p = l.split("\t"); (set[p[0]] = set[p[0]] || []).push(p[1]); }
+    fs.writeFileSync(process.argv[ip + 1], JSON.stringify({ names: N, common: [...C], read: [...read], fixed: set }));
+    return;
   }
   const decide = (m) => {
     let n = 0, top = null;

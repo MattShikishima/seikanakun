@@ -7,6 +7,7 @@
   python3 train/sensemodel.py train TRAIN.npz MODEL.pt [--arch bag|cnn] [--wordcls 1] [--dev DEV.npz] [--epochs N] [--bits B] [--dim D] [--wbits B] [--wc N] …
   python3 train/sensemodel.py eval MODEL.pt[,MODEL.pt…] DEV.npz [--show N]
   python3 train/sensemodel.py export MODEL.pt OUT [--tau T] [--keep T] [--words WORDS.json]        ブラウザ用の重み(src/engine/sense-model → .json と .bin。8 ビットに量子化)
+  python3 train/sensemodel.py names OUT WORDS.json IPADIC.json VOCAB.json    書き出した重みの .json に、名前と紛れる読みの一覧と、名前にしか無い綴りの印(-)を入れる(IPADIC.json は train/names.cjs --ipadic)
   python3 train/sensemodel.py apply MODEL.pt[,…] LINES.txt OUT.jsonl [--tau T] [--keep T]
       1 行ずつの文について、変える所 [開始, 長さ, 歴史的仮名, 確率] と、守る所(綴りが変わらない語) を書き出す
 
@@ -18,6 +19,10 @@ import numpy as np
 
 CTX = 32
 HIRA = re.compile("[ぁ-ゖ]+")
+SMALL = str.maketrans("ぁぃぅぇぉゃゅょゎっ", "あいうえおやゆよわつ")
+
+
+def big(s): return s.translate(SMALL)
 
 
 # ------------------------------------------------------------------ 例を配列に
@@ -119,6 +124,38 @@ FIX = [("はじ", "端", None), ("こしらえ", "拵え", "こしらへ"), ("�
 SPELL_FIX = {("てんのう", "てんわう"): "てんのう"}
 
 
+# ふつうの語もあるが、仮名で書いてあれば人の名のことが多い読み。変はる綴りは使はない(ようこ = 妖狐 えうこ、かれん = 花蓮 くわれん)
+GIVEN = set("かれん れいか こうへい こういち こうた こうたろう こうじろう こうきち しょうた しょうたろう しょうご そうた ゆうた ゆうや ゆうみ ゆうぞう ようこ よういち ようへい かな ゆか さえ たえ るい りょうた りょうへい りょういち きょうへい しゅうご えいろう".split())
+
+# 名前だけの綴りでも、仮名で書いてあればほぼその語と決まるもの: 三重県の みえ・じゃんけんの あいこ・三井・佐伯・春日井
+SURE = {("みえ", "みへ"), ("あいこ", "あひこ"), ("みつい", "みつゐ"), ("さえき", "さへき"), ("かすがい", "かすがゐ")}
+
+
+def name_guard(V, words, ip):
+    """名前と紛れる読みの一覧と、名前にしか無い綴り。漢字によって綴りの変はる名前は変へないので(README「名前」)、
+    前者は敬称の前・姓の後ろで手を出さず(sense.js の nameish)、後者は使はない綴り(-)にする。
+      words: {"語\\t読み": 綴り}(語の表) / ip: train/names.cjs --ipadic の出力
+    名前にしか無い綴り = その綴りになる語が固有名詞だけのもの、IPADIC の人の名で同じ読みのふつうの語が無いもの、GIVEN の読み。
+    返り値: (読みの一覧, {(読み, 綴り)}, 固有名詞にしか無い読み = 「名前も変換する」を切つてあれば変へない)"""
+    W = collections.defaultdict(set); common = set(ip["common"])
+    for k, h in words.items(): w, r = k.split("\t"); W[r, h].add(w)
+    for r, ws in V["words"].items():
+        for w, h in ws:
+            if w: W[r, h].add(w)
+    proper = {w for v in ip["names"].values() for l in v.values() for w in l}; plain = set(ip["read"]); names = []; off = set()
+    for r, sp in V["spell"].items():
+        n = ip["names"].get(r, {}); same = big(r)
+        if not ("名" in n or "姓" in n) or len(ip["fixed"].get(r, [])) == 1 or all(h == same for h in sp): continue
+        names.append(r)
+        if "名" not in n and len(n["姓"]) < 2: continue
+        for h in sp:
+            ws = W[r, h]
+            if h == same or (r, h) in SURE or h in ip["fixed"].get(r, []): continue
+            if r in GIVEN or ("名" in n and r not in plain) or (ws and all(w in proper and w not in common for w in ws)): off.add((r, h))
+    proper = sorted({r for r in V["spell"] if r in ip["names"] and r not in plain} | {r for r, _ in SURE if r != "あいこ"})
+    return sorted(names), off, proper
+
+
 def relabel(D, V):
     """FIX を配列に当てる(語の番号 yw で語を見分ける。例の少ない語は語の番号が無いので直らない)。"""
     rid = {r: i for i, r in enumerate(V["readings"])}; n = 0
@@ -137,7 +174,6 @@ def relabel(D, V):
 # ------------------------------------------------------------------ モデル
 def tables(V):
     """読みごとの選択肢 → 全体の番号。cand[r, k](無ければ -1)、変わるか change[r, k]、守るか same[r, k]。"""
-    import synth
     R = len(V["readings"]); K = 2 + max((len(v) for v in V["spell"].values()), default=0)
     cand = -np.ones((R, K), np.int64); change = np.zeros((R, K), bool); same = np.zeros((R, K), bool)
     n = 0
@@ -146,7 +182,7 @@ def tables(V):
         for k in range(2 + len(sp)):
             cand[i, k] = n; n += 1
             if k >= 2:
-                if sp[k - 2] == synth.big(r): same[i, k] = True
+                if sp[k - 2] == big(r): same[i, k] = True
                 else: change[i, k] = True
     return cand, change, same, n
 
@@ -384,7 +420,7 @@ def export(args):
     if "--words" in args:
         i = args.index("--words"); known = collections.defaultdict(set)
         for k, h in json.load(open(args[i + 1], encoding="utf-8"))["words"].items(): known[k.split("\t")[1]].add(h)
-        del args[i:i + 2]
+        words = json.load(open(args[i + 1], encoding="utf-8"))["words"]; del args[i:i + 2]
     ck = torch.load(args[0], weights_only=False); V, cfg, st = ck["V"], ck["cfg"], ck["state"]
     assert cfg["arch"] == "bag" and not cfg["wordcls"]
 
@@ -399,7 +435,7 @@ def export(args):
         """実行時に使う綴り。旧仮名の本文からだけ覚えた綴りのうち、語の表(--words)に無いものは - にして使わない(いちをう・たゑ)。"""
         nonlocal dropped
         h = SPELL_FIX.get((r, h), h)
-        if known is None or h == synth.big(r) or h in known[r]: return h
+        if known is None or h == big(r) or h in known[r]: return h
         dropped += 1
         return "-"
     obj = {"ctx": CTX, "bits": cfg["bits"], "dim": cfg["dim"], "tau": tau, "keep": keep,
@@ -436,6 +472,14 @@ def export(args):
         f.write("// 仮名で書いた語を見分けるモデルの重み(sense.js が使う)。学習: 青空文庫の本文とウィキペディア日本語版の本文(NOTICE 参照)\n")
         f.write('"use strict";\n(globalThis.SK = globalThis.SK || {}).SENSE_MODEL = ' + json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(args[1], os.path.getsize(args[1]), "バイト  読み", obj["readings"].count("\n") + 1)
+
+
+def names(args):
+    out, words, ip, vocab = args; J = lambda p: json.load(open(p, encoding="utf-8")); m = J(out + ".json"); nm, off, proper = name_guard(J(vocab), J(words)["words"], J(ip)); L, k = [], 0
+    for l in m["readings"].split("\n"):
+        f = l.split("\t"); g = f[:2] + ["-" if (f[1], h) in off else h for h in f[2:]]; k += g != f; L.append("\t".join(g))
+    m["readings"] = "\n".join(L); m["names"] = " ".join(nm); m["proper"] = " ".join(proper); json.dump(m, open(out + ".json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("名前と紛れる読み", len(nm), "名前だけの読み", len(proper), "使はない綴りのある読み", k)
 
 
 def apply(args):
@@ -496,4 +540,5 @@ if __name__ == "__main__":
     elif cmd == "eval": evaluate(sys.argv[2:])
     elif cmd == "apply": apply(sys.argv[2:])
     elif cmd == "export": export(sys.argv[2:])
+    elif cmd == "names": names(sys.argv[2:])
     else: sys.exit(__doc__)

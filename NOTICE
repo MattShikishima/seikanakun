@@ -98,10 +98,16 @@ This add-on bundles and/or derives from the following works:
      旧仮名口語UniDic (see item 4). The training texts themselves are not
      bundled or redistributed. The weights are distributed under the MIT
      License.
+   - Since 0.12.0 the weights are fine-tuned on 7,825 places in the FineWeb-2
+     text whose answers were given by an AI model (Claude, Anthropic), and on
+     the answers of a retrained ModernBERT-Ja-30M (SB Intuitions; MIT License;
+     https://huggingface.co/sbintuitions/modernbert-ja-30m). Neither the
+     answers nor that model are bundled.
    - sense-model.json also contains the list of readings and their
      historical spellings that the weights refer to. That list is taken from
      the word table of item 7 and is made available under CC BY-SA 4.0, like
-     that table.
+     that table. Its list of readings that are also personal names comes from
+     the IPADIC dictionary (item 2).
 
 The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in

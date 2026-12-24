@@ -29,10 +29,10 @@
   let kyuji = false; // 旧字体(國・學・辯)
   let kata = true; // 片仮名も変換する(インターネツト・ラヂオ)
   let oldwords = false; // 戦前の表記の語に戻す(颱風・綜合・改竄)
-  let sense = false; // 仮名で書いた語を見分ける(かじ → くわじ・けふ)
+  let sense = true;  // 仮名で書いた語を見分ける(こうえん → こうゑん / かうえん)
   let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
-  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true, offSites: [] };
+  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, offSites: [] };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled && !(location.hostname && r.offSites.includes(location.hostname));

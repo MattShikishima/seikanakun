@@ -37,6 +37,7 @@ ALIAS = "鬪闘 寳宝 劒剣 劔剣 鐡鉄 纎繊 噐器 舖舗 冐冒 劵券 �
 # 戦前に無い 活發 になる)。代わりの字が表に無い語(満州=滿洲・雑踏=雜沓・包帯=繃帶)は、ほかの字を普通に旧字体にする
 # (滿州・雜踏・包帶)。本文で表どおりの形の方が多い語(企画=企畫 12 : 企劃 2、崩壊=崩壞 76 : 崩潰 4)も入れない。
 KEEP_WORDS = """
+岳飛  人名(中国の人の名は 岳飛 のまま)
 台風  颱風 23 : 臺風 1
 天台  天台 44 : 天臺 5
 車両  車輛 7 : 車兩 1
@@ -99,11 +100,11 @@ KEEP_WORDS = """
 # 弁ずる・弁じる は、型のはっきりした時だけ kyuji.js が決める(用を弁ずる → 辨 6 : 0、〜を弁ぜず → 辨 13 : 1、
 # 弁じ立てる → 辯 6 : 0、〜と弁じる → 辯 4 : 0)。ほかは 辨 27 : 辯 5(〜を弁じ・弁ず)のように割れるので変えない。
 
-# 表から外す字。旧字体を使う作品の中でも新字体の形の方が多い(岳: 旧字の本文で 山岳 96 : 山嶽 30。岳 は 嶽 の古字で、
-# 戦前から並んで使われていた)。
-DROP = "岳"
-# 同じ理由で自動的に外す: 旧字体の形も本文にあり(20 回以上)、新字体の形がその 3 倍以上使われている字
-# (並 2573 : 竝 522、餅 497 : 餠 47、痴 329 : 癡 51、艶 452 : 艷 93)。
+# 本文での多い少ないに依らず、辞書と常用漢字表の示す旧字体にする字(0.12.0)。0.11.0 までは、旧字の本文で新字体の形の方が
+# 多い字(並 2573 : 竝 522、餅 497 : 餠 47、痴 329 : 癡 51、艶 452 : 艷 93、岳 321 : 嶽 290 など)を表から外していた。
+# 時代の刷り方に合わせる方は、設定「昔の本に多い綴りを優先する」の時に使う表 era(下の build)が受け持つ。
+# 回(囘)・冒(冐)・券(劵)・桝(枡)・厩(廐) は、今の字の方が正字か、旧字体の定まらない字なので、入れない。
+CORRECT = "隷隸 兎兔 砿礦 迩邇 瑶瑤 讃讚".split()
 
 # 旧字体が文脈で決まる字のうち、語で決まるもの(語 → その字の旧字体)。字義による(辨 = わきまへる・処理する、
 # 辯 = 述べる、瓣 = 花びら・弁膜・バルブ、辮 = 編む)。旧字旧仮名の本文での数を添える(無いものは本文に例が少ない語)。
@@ -143,11 +144,13 @@ def export_js(tab_path, out):
     """表を src/engine/kyuji-table.js へ。"""
     tab = json.load(open(tab_path, encoding="utf-8"))
     one = "".join(n + o for n, o in sorted(tab["one"].items()))
-    obj = {"one": one, "multi": {n: "".join(v) for n, v in tab["multi"].items()}, "keep": keep_words(), "fix": fix_words(), "solo": SOLO}
+    obj = {"one": one, "multi": {n: "".join(v) for n, v in tab["multi"].items()}, "keep": keep_words(), "fix": fix_words(), "solo": SOLO,
+           "era": "".join(n + x for n, x in sorted(tab["era"].items()))}
     with open(out, "w", encoding="utf-8") as f:
         f.write("// kyuji-table.js — 旧字体の表(train/kyuji.py が生成。手で編集しない)\n")
         f.write("//   one: 新字体・旧字体を交互に並べた文字列 / multi: 旧字体が複数ある字 / keep: 新字体のまま残す語\n")
         f.write("//   fix: 語で旧字体の決まるもの(語 → multi の字の旧字体) / solo: 1 字だけの語の時は変えない字\n")
+        f.write("//   era: 設定「昔の本に多い綴りを優先する」の時に、one の代はりに使ふ字体(新字体・その字体を交互に)\n")
         f.write('"use strict";\n(globalThis.SK = globalThis.SK || {}).KYUJI = ' + json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(out, os.path.getsize(out), "bytes,", len(tab["one"]), "字")
 
@@ -193,7 +196,7 @@ def build(kyuji_dir):
         n, o = pr[0], pr[1]
         if n == o or n in new2old or n in extra or compat(o) or not bmp(o): continue
         # 旧字の本文で、旧字体の方が十分に多いこと
-        if K[o] >= 20 and K[o] >= 3 * K[n]: extra[n] = o; okB.append(f"{n}→{o}({K[o]}:{K[n]})")
+        if pr in CORRECT or (K[o] >= 20 and K[o] >= 3 * K[n]): extra[n] = o; okB.append(f"{n}→{o}({K[o]}:{K[n]})")
         else: noB.append(f"{n}→{o}({K[o]}:{K[n]})")
     rep["追加(本文で確認)"] = " ".join(okB)
     rep["見送り(本文では旧字体が優勢でない)"] = " ".join(noB)
@@ -202,8 +205,6 @@ def build(kyuji_dir):
         if len(olds) == 1: one[n] = olds[0]
         else: multi[n] = sorted(olds)
     one.update(extra)
-    for ch in list(DROP) + [n for n, o in one.items() if n not in DROP and K[o] >= 20 and K[n] >= 3 * K[o]]:
-        if ch in one: rep.setdefault("外した字(旧字の本文でも新字体の形が多い)", ""); rep["外した字(旧字の本文でも新字体の形が多い)"] += f"{ch}→{one[ch]}({K[ch]}:{K[one[ch]]}) "; one.pop(ch)
     if "弁" in multi and "辮" not in multi["弁"]: multi["弁"].append("辮")       # 弁髪
     alias = {}
     known_old = set(one.values()) | {o for v in multi.values() for o in v} | set(o2n)
@@ -212,12 +213,27 @@ def build(kyuji_dir):
         if o not in known_old and o != n: alias[o] = n
     for o, n in o2n.items():                                   # 互換漢字の旧字体も、新字体にそろえる時は使う
         if o not in set(one.values()) and not any(o in v for v in multi.values()): alias[o] = n
+    # era: 昔の本に多い字体。旧字旧仮名の本文(JIS X 0208 の範囲)で、表と違ふ形が 20 回以上・3 倍以上使われている字(闘 → 鬪、翻 → 飜、並 のまま)
+    def jis(c):
+        try: return len(c.encode("iso2022_jp")) > 0
+        except UnicodeEncodeError: return False
+    forms = collections.defaultdict(set)
+    for n, o in one.items(): forms[n] |= {n, o}
+    for x, n in alias.items():
+        if n not in multi: forms[n] |= {n, x}
+    era = {"闘": "鬪"}                                      # 表の 鬭 は JIS X 0208 に無いが、鬪(1,112 回)は当時の活字にも普通の形
+    for n, f in forms.items():
+        now = one.get(n, n)
+        if n in era or (not jis(now) and now != n): continue                    # 旧字体が JIS X 0208 に無い字は、本文では比べられない
+        x = max(sorted(c for c in f if jis(c)), key=lambda c: K[c])
+        if x != now and K[x] >= 20 and K[x] >= 3 * K[now] and not (x == n and now != n and not jis(now)): era[n] = x
+    rep["昔の本に多い字体"] = " ".join(f"{n}→{x}({K[x]}:{one.get(n, n)} {K[one.get(n, n)]})" for n, x in era.items())
     # 本文での使われ方(新字体のまま残る割合)
     usage = {}
     for n, o in one.items(): usage[n] = [K[o], K[n]]
     for n, olds in multi.items(): usage[n] = [[K[o] for o in olds], K[n]]
     rep["1 対 1"] = len(one); rep["1 対 多"] = {n: "".join(v) for n, v in multi.items()}
-    return {"one": one, "multi": multi, "alias": alias, "usage": usage, "report": rep}
+    return {"one": one, "multi": multi, "alias": alias, "era": era, "usage": usage, "report": rep}
 
 
 def old2new_map(tab):

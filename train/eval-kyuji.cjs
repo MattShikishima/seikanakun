@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // eval-kyuji.cjs — 旧字体への変換を、旧字旧仮名の本文から作った行(train/kyuji.py data の出力)で測る。
-//   node train/eval-kyuji.cjs LINES.jsonl... [--model-js FILE] [--tau X] [--top N] [--table] [--kanji 弁予余]
+//   node train/eval-kyuji.cjs LINES.jsonl... [--model-js FILE] [--tau X] [--top N] [--table] [--era] [--kanji 弁予余]
 //   行 {"w","m","o"}: m = 新字体・新仮名にした文、o = 底本の漢字。m を変換して、漢字ごとに o と比べる。
 //   分類器を評価する時は、その著者を学習に使っていないモデルを --model-js で渡す。
 //   ラベルの掃除は学習(train/kanjimodel.py)と同じ: ある字の旧字体を 2 度以上使っていない作品では、その字を数えない。
@@ -17,6 +17,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--top") opt.top = +args[++i];
   else if (a === "--kanji") opt.kanji = args[++i];
   else if (a === "--no-model") opt.noModel = true;
+  else if (a === "--era") opt.era = true;              // 昔の本に多い字体(設定「昔の本に多い綴りを優先する」)で測る
   else if (a === "--table") opt.table = true;          // 表の字の食い違いも一覧に出す
   else opt.files.push(a);
 }
@@ -26,6 +27,7 @@ if (!opt.noModel) require(opt.modelJs || path.join(opt.engine, "kyuji-model.js")
 require(path.join(opt.engine, "kyuji.js"));
 const olds = new Map(); // 新字体 → 旧字体の集合
 for (let i = 0; i + 1 < SK.KYUJI.one.length; i += 2) olds.set(SK.KYUJI.one[i], new Set([SK.KYUJI.one[i + 1]]));
+if (opt.era) for (let i = 0; i + 1 < SK.KYUJI.era.length; i += 2) olds.get(SK.KYUJI.era[i]).add(SK.KYUJI.era[i + 1]);
 for (const [n, v] of Object.entries(SK.KYUJI.multi)) olds.set(n, new Set(v));
 const special = new Set(opt.kanji ? [...opt.kanji] : [...Object.keys(SK.KYUJI.multi), ...Object.keys((SK.KYUJI_MODEL || {}).cls || {})]);
 
@@ -48,7 +50,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict"
     const m = d.m, pieces = SK.analyze(m, tok, true, false);
     const pos = new Array(m.length).fill(null);
     for (const p of pieces) p.conv = m.slice(p.start, p.start + p.L);    // 仮名は変えず、漢字だけを見る
-    SK.kyujiApply(m, pieces, opt.tau || 0);
+    SK.kyujiApply(m, pieces, opt.tau || 0, opt.era);
     const out = pieces.map((p) => p.conv).join("");
     if (out.length !== m.length) continue;
     for (let i = 0; i < m.length; i++) {

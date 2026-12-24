@@ -21,10 +21,10 @@ python3 -m http.server          # web version at http://localhost:8000/ (needs h
 There is no filter for a single test. To try one sentence with the extension's default settings:
 
 ```
-echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names
+echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names --sense
 ```
 
-Further flags match the other settings: `--sense --kyuji --oldwords --odoriji --common`. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
+Further flags match the other settings: `--kyuji --oldwords --odoriji --common`. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
 
 To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on. In Chrome: `npm run build:chrome`, then `chrome://extensions` → developer mode → load `web-ext-artifacts/chrome/` unpacked.
 
@@ -68,7 +68,7 @@ All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, �
 |---|---|
 | `dict.js` | `node build-dict.cjs` (about 3 s) from `data/wikt.json`, IPADIC and the `MANUAL_*` tables at the top of the script |
 | `context-model.js` | `train/winmodel.py export` |
-| `sense-model.json`, `sense-model.bin` | `train/sensemodel.py export`; about 8 MB, loaded only when the setting is on |
+| `sense-model.json`, `sense-model.bin` | `train/sensemodel.py export`, then `train/sensetune.py` and `sensemodel.py names` (README「仮名で書いた語の見分け」); about 8 MB, loaded only when the setting is on (the default) |
 | `kyuji-table.js`, `kyuji-model.js` | `train/kyuji.py js`, `train/kanjimodel.py export` |
 | `ruby-table.js`, `kata-table.js`, `oldwords-table.js` | `train/rubytable.py`, `train/katakana.py`, `train/oldwords.py` |
 | `common-table.js` | `train/common.py` |
@@ -84,7 +84,8 @@ The training pipelines need large downloads that are not in the repository; READ
 
 - **迷ったら変えない:** when a conversion is uncertain, leave the text unchanged. A wrong change is worse than a missed one.
 - Never replace kanji with kana: 居る stays 居る, not ゐる.
-- To add or block a word, use the `MANUAL_*` tables in `build-dict.cjs` (`null` = never change) and rebuild. `lexicon.js` is only for simple overrides of a whole token. Add a case to `test-engine.cjs`, including look-alikes that must stay unchanged.
+- Default spellings and 旧字体 follow the dictionaries, also where old books mostly print another form. Forms chosen by counting old books belong to the setting 「昔の本に多い綴りを優先する」 (`common-table.js`; `era` in `kyuji-table.js`), which is part of the preset 戦前の本.
+- To add or block a word, use the `MANUAL_*` tables in `build-dict.cjs` (`null` = never change) and rebuild. `lexicon.js` holds simple overrides of a whole token and `SK.PHRASE`: words decided by the neighbouring characters, whatever the tokenizer does (`SK.PHRASE_NAMES`: the same for place names, only with the names setting; later entries win; `0` = leave unchanged). Add a case to `test-engine.cjs`, including look-alikes that must stay unchanged; plain word lists go into `data/test-words.json`.
 
 ## Changes that touch several files
 

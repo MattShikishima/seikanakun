@@ -39,13 +39,19 @@
 
   // text を解析した pieces の語を戦前の表記にする。kyuji: 戻した語を旧字体にするか。返り値: 変えた語の数。
   // SK.kyujiApply の後に呼ぶ(語の全体を書き直すので、旧字体にした字も上書きする)。
-  SK.oldwordsApply = function (text, pieces, kyuji) {
+  SK.oldwordsApply = function (text, pieces, kyuji, era) {
     if (!T && !init()) return 0;
     const bound = new Set([text.length]);
     for (const p of pieces) bound.add(p.start);
     let changed = 0;
     // 動詞 座る は 坐る(旧字旧仮名の作品で 坐つ 1,049 : 座つ 35)。御座る・名詞の 座 は変えない
     for (const p of pieces) if (p.t.pos === "動詞" && /^(座る|座り込む|座り直す|居座る|座れる)$/.test(p.t.basic_form) && !p.span && p.conv.includes("座")) { p.conv = p.conv.replace("座", "坐"); p.rule = "oldword"; changed++; }
+    // まわる・まわす の 回 は 廻(同じ作品で 廻る 313 : 回る 5、見廻す 36 : 1、身の廻り の 廻り 754 : 18)。数へる 回・回転 は変へない
+    for (const p of pieces) {
+      const s = p.t.surface_form;
+      if (p.span || !/回[らりるれろっつさしすせそわは]/.test(s) || !/マ[ワハ]/.test(p.t.reading || "") || isName(p) || !p.conv.includes("回")) continue;
+      p.conv = p.conv.replace(/回(?=[らりるれろつつさしすせそはゝゞ])/g, "廻"); p.rule = "oldword"; changed++;
+    }
     let done = 0;                                        // ここまでは置き換へ済み(短|編集 を 短篇集 にした後で、編集 を 編輯 にしない)
     for (let pi = 0; pi < pieces.length; pi++) {
       const p = pieces[pi];
@@ -65,7 +71,7 @@
             if (isName(p) || (i === p.start && pi > 0 && isName(pieces[pi - 1]))) continue;
           }
           if (from === to) { done = end; i = end - 1; break; }                                             // 変えない語(広範囲 の 広範)
-          const out = kyuji && SK.kyujiOne ? SK.kyujiOne(to) : to;
+          const out = kyuji && SK.kyujiOne ? SK.kyujiOne(to, era) : to;
           // 漢字だけの語は、既に歴史的仮名遣いの文でも戻す(旧字体と同じ)
           if (SK.spanReplace(pieces, i, from.length, out, "oldword", !maze)) { changed++; done = end; i = end - 1; }
           break;

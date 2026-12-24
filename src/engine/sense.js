@@ -61,7 +61,7 @@
       readings.set(r, { id: +f[0], sp });
       if (r.length > maxLen) maxLen = r.length;
     }
-    M = { ctx: src.ctx, B: 1 << src.bits, dim: src.dim, tau: src.tau, keep: src.keep, charId, readings, maxLen, base,
+    M = { ctx: src.ctx, B: 1 << src.bits, dim: src.dim, tau: src.tau, keep: src.keep, charId, readings, maxLen, base, names: src.names ? new Set(src.names.split(" ")) : null, proper: src.proper ? new Set(src.proper.split(" ")) : null,
           emb: q8(src.emb), remb: q8(src.remb), rdim: src.remb.s[1],
           l1w: q8(src.l1w), l1b: f32(src.l1b), nin: src.l1w.s[0], hid: src.l1w.s[1],
           l2w: q8(src.l2w), l2b: f32(src.l2b), out: src.l2w.s[1],
@@ -171,6 +171,7 @@
           if (!Rp) rs.set(i + n, Rp = side(ids, i + n, true));
           if (SK.SENSE_STAT) SK.SENSE_STAT.cand++;
           let p = score(Lp, Rp, r.id, 2 + r.sp.length), sps = r.sp, t1 = tau, t2 = keep;
+          if (SK.SENSE_HOOK) SK.SENSE_HOOK(text, i, n, p, r.sp);        // 学習の道具(train/sensespots.cjs)用
           const rd = text.substr(i, n), br = big && r.sp.length >= 2 && p[0] <= P0 ? big.readings.get(rd) : null;
           if (br) {
             const l = text.slice(Math.max(0, i - 32), i), x = text.substr(i + n, 32), q = bigMode === "scan" ? big.known(l, rd, x) : big.ask(l, rd, x);
@@ -211,9 +212,25 @@
   //   おり(折 をり。下り・降り・織り は おり)・じい(爺 ぢい。還すまじい)
   //   そのほかは、仮名で書いてあればふつうは別の語(いい・もう・どう・ちょうど)か、珍しい語の方を選んでしまふ読み(うなじ → 海路 うなぢ)
   const OFF = new Set(("ずえ げしょう おり じい " +
-    "いい いいわけ いいん いじ いっちょう いま うか うなじ うほう えもん おいおい おいおいおいおい おいたち おう おこ がっ かっか かっこ かやく がわ くれない こう こうか こうゆう こっか " +
-    "さえん しかつ しばい しよ しんじょ ずし そう ちい ちょうど つむじ ていい てんかん とい どう どうか とうさん ない ないか はいい はいはい ふじさん ぶい へいわ ほい ほうほう ほしい " +
-    "まい むこう むじ めい もう もうし もうそう もうどう もっかい ゆう ようすい ようやく よい らっきょう るいそう ろう").split(" "));
+    "あいそ いい いいわけ いいん いじ いち いちよう いっちょう いま うえ うか うなじ うほう えもん おいおい おいおいおいおい おいたち おう おうち おおい おこ がそ がっ かっか かっこ かやく がわ かんかん かんしょ くれない こう こうか こうゆう こっか " +
+    "さえん しかつ しばい しよ しんじょ ずし そう ちい ちょうど つむじ ていい てんかん とい どう どうか どうよ とうざ とうさん ない ないか ないこう はいい はいはい ふじさん ぶい へいわ ほい ほうほう ほうりん ぼくが ほしい " +
+    "まい むこう むじ めい ものいい もう もうし もうしん もうそう もうどう もっかい ゆう ゆうかん ゆうぎ ようすい ようやく よい らっきょう るいそう ろう").split(" "));
+  // 人名と紛れる所。漢字によって綴りの変はる名前(かれん = 可憐・花蓮、こうへい = 公平・康平)は、仮名からは決まらないので変へない:
+  //   敬称の前と、姓のすぐ後ろ。読みの一覧はモデルの表(names。IPADIC の名・姓で、綴りの一つに決まらないもの)
+  //   かりん(花梨)・あおい(葵) は人の名の方がずつと多いので、植物と分かる所だけ
+  const HONOR = /^(?:さん|ちゃん|くん|君|さま|様|氏|先生|先輩|選手|嬢|たん(?![ぁ-ゖ])|っち(?![ぁ-ゖ]))/;
+  const TITLE = new Set("おく おば おさ おうま せんどう しまい きょうし こうし いえ むかい じょう".split(" "));       // 奥様・講師の先生・お嬢ちゃん
+  const PLANT = { くわりん: [/^$/, /^(?:の(?:実|木|花|はちみつ|蜂蜜|シロップ|砂糖)|酒|のど|エキス|シロップ|ジャム|ゼリー)/],
+                  あふひ: [/(?:たち|ふゆ|ふた|とろろ)$/, /^(?:祭|まつり|の(?:紋|花|葉)|科)/] };
+  const plant = (text, i, n, sp) => { const c = PLANT[sp]; return !c || c[0].test(text.slice(Math.max(0, i - 3), i) || "x") || c[1].test(text.slice(i + n)); };
+  function nameish(text, i, n, rd, prev) {
+    if (!M.names) return false;
+    const h = /^(.{2,})(?:さん|くん|ちゃん|さま)$/.exec(rd);
+    if (h && M.names.has(h[1]) && !TITLE.has(h[1])) return true;                               // りょうさん(量産)
+    if (!M.names.has(rd)) return false;
+    if (!TITLE.has(rd) && HONOR.test(text.slice(i + n, i + n + 4))) return true;
+    return !!prev && prev.start + prev.L === i && prev.t.pos_detail_2 === "人名" && /^[一-鿿々ヶ]{2,}$/.test(prev.t.surface_form);
+  }
   const FUNC = new Set(["副詞", "感動詞", "助動詞", "助詞", "接続詞", "連体詞", "フィラー", "接頭詞"]);
   const func = (p) => p.t.word_type === "KNOWN" && (FUNC.has(p.t.pos) || p.t.pos_detail_1 === "代名詞");
   const HAN = /[^ぁ-ゖー]/;
@@ -226,7 +243,7 @@
     return q.pos === "助詞" && (q.surface_form === "て" || q.surface_form === "で");
   }
 
-  // text を解析した pieces に重ねる。opts: { tau, keep, noLen(長さの変はる綴りは使はない) }。返り値: 変へた所の数。
+  // text を解析した pieces に重ねる。opts: { tau, keep, names(偽なら、名前にしか無い読みは見ない), noLen(長さの変はる綴りは使はない) }。返り値: 変へた所の数。
   SK.senseApply = function (text, pieces, opts) {
     if (!M && !init()) return 0;
     const o = Object.assign({ tau: M.tau, keep: M.keep }, opts || {});
@@ -237,8 +254,26 @@
     const allow = (i, n, rd) => {
       const a = own[i], b = own[i + n - 1];
       if (!a || !b) return false;
-      if (OFF.has(rd)) return false;
+      if (OFF.has(rd) || (!o.names && M.proper && M.proper.has(rd)) || nameish(text, i, n, rd, i > 0 ? own[i - 1] : null)) return false;
       if (text[i + n] === "ー" || (rd === "れんが" && text[i - 1] === "の") || (rd === "ふじ" && /^(さん|の山)/.test(text.slice(i + n)))) return false;       // がっきー(あだ名)・女湯ののれんが・富士山
+      if (rd === "おっと" && !/[ぁ-ゖァ-ヺ一-鿿々]$/.test(text.slice(0, i)) && !/^[がはもをにとのや、]/.test(text.slice(i + n))) return false;      // おっと(感動詞)。夫 は助詞が続く
+      if ((a.start !== i && HAN.test(a.t.surface_form.slice(0, i - a.start))) || (b.start + b.L !== i + n && HAN.test(b.t.surface_form.slice(i + n - b.start)))) return false;   // 漢字の語の送り仮名・接頭語から始まる・終はる(沈|まず・低|いそう・な|お寺)
+      if (a !== b && /^助/.test(a.t.pos) && b.start + b.L !== i + n && b.L >= 4 && b.t.word_type === "KNOWN" && b.t.pos === "名詞") return false;      // だけ|な|おにぎり
+      const pre = text.slice(Math.max(0, i - 6), i), post = text.slice(i + n, i + n + 6);
+      if (rd === "いえ" && (/いえ$/.test(pre) || /^[、…]?いえ/.test(post) || (/^[、…・]/.test(post) && !/[ぁ-ゖ一-鿿々]$/.test(pre)))) return false;       // いえいえ・いえ、
+      if (rd === "きょう" && /^(?:[こかじやご]|へい|すけ|いち)(?:さ[んま]|ちゃん|くん|[様君]|先生|先輩)/.test(post)) return false;       // きょうこさん
+      if (rd === "あいて" && /[がもは]$/.test(pre) && !/^[はがをにのとだでな]/.test(post)) return false;       // 隙間があいて(空く)。相手 は助詞が続く
+      if (rd === "いいだし" && !/^[たてっまぺ]/.test(post)) return false;                       // いい|だしが出る
+      if ((rd === "こわ" && /[とど]$/.test(pre) && /^か/.test(post)) || (rd === "かわ" && /^か[らりるれろっ]/.test(post))) return false;       // とこ|わかってる・か|わからない
+      if (rd === "おとめ" && /^(?:くだ|下さ|いた|頂|しま|する|して|なさ|に?なり)/.test(post)) return false;       // お止め・お留めください
+      if (rd === "ちょうちょう" && !/^(?:[がはのをにもとやへ、。」！]|だ|さん|結|むす)/.test(post)) return false;       // ちょうちょう凄い(超)
+      if (rd === "ちょう" && /^(?:[一-鿿]{1,2}(?:し?[いく]|ましい|ましく)|かわい|すご|やば|うれし|たのし|おいし)/.test(post)) return false;       // ちょう羨ましい(超)
+      if (/[〜～]$/.test(pre) || (rd === "かじ" && /^か/.test(post))) return false;             // 冷た〜い|あん・かじか沢
+      if (rd === "しどう" && /[いうくぐすつぬぶむるただん]$/.test(pre)) return false;           // 熱っぽいし|どうして
+      if (rd === "どうり" && !/^(?:[でがをはのだ、。]|に(?:かな|合|あ[わい]|叶|適|反))/.test(post)) return false;       // 思いどうりに(どおり)
+      if (rd === "ようする" && /を$/.test(pre)) return false;                                   // 擁する・要する
+      if (rd === "いる" && /(?:勇気|根気|度胸|覚悟|手間|時間|お金|費用|許可|説明|注意|準備|コツ|技術|工夫|努力)[がもは]$/.test(pre)) return false;       // 要る
+      if (rd === "はいり" && /^ませ|^ません/.test(text.slice(i + n)) && /[^ぁ-ゖ、。\s]$/.test(text.slice(0, i))) return false;       // 心配は|いりません
       if (a.start !== i && func(a)) return false;                                              // 語の途中から始まる
       if (a !== b && a.start === i && a.t.word_type === "KNOWN" && a.t.pos === "接頭詞") return false;   // 接頭語から次の語へ続く(お|うち)
       if (b.start + b.L !== i + n && func(b)) return false;                                    // 語の途中で終はる
@@ -256,7 +291,7 @@
     let changed = 0;
     for (const { i, n, sp, p: prob } of ds) {
       const rd = text.substr(i, n);
-      if (sp && sp.length !== n && o.noLen) continue;
+      if (sp && ((sp.length !== n && o.noLen) || !plant(text, i, n, sp))) continue;
       const a = own[i], b = own[i + n - 1];
       let cur = "", plain = true;
       for (let j = i; j < i + n; j++) {

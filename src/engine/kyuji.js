@@ -36,6 +36,9 @@
     if (!src) return null;
     const one = new Map();
     for (let i = 0; i + 1 < src.one.length; i += 2) one.set(src.one[i], src.one[i + 1]);
+    // 昔の本に多い字体(闘 → 鬪、並 はそのまま)。設定「昔の本に多い綴りを優先する」の時に one より先に見る
+    const era = new Map();
+    for (let i = 0; i + 1 < (src.era || "").length; i += 2) era.set(src.era[i], src.era[i + 1]);
     // keep・fix の語: 先頭の字 → [語, 置き換える字("" = 語ごと変えない)] の一覧(長い語が先)
     const words = new Map();
     const add = (w, to, only) => { if (!words.has(w[0])) words.set(w[0], []); words.get(w[0]).push([w, to, only || ""]); };
@@ -57,7 +60,7 @@
     }
     // モデルの無い時、旧字体が複数ある字は変えない
     for (const ch of Object.keys(multi)) one.delete(ch);
-    T = { one, words, multi, solo: src.solo || "", model };
+    T = { one, era, words, multi, solo: src.solo || "", model };
     return T;
   }
 
@@ -100,15 +103,15 @@
   }
 
   // 表の 1 対 1 の字だけを旧字体にする(oldwords.js が、戻した語を旧字体にするのに使う)
-  SK.kyujiOne = function (s) {
+  SK.kyujiOne = function (s, era) {
     if (!T && !init()) return s;
     let out = "";
-    for (const ch of s) out += T.one.has(ch) ? T.one.get(ch) : ch;
+    for (const ch of s) out += era && T.era.has(ch) ? T.era.get(ch) : T.one.has(ch) ? T.one.get(ch) : ch;
     return out;
   };
 
-  // text を解析した pieces(SK.analyze の結果)の漢字を旧字体にする。返り値: 変えた字数。
-  SK.kyujiApply = function (text, pieces, tau) {
+  // text を解析した pieces(SK.analyze の結果)の漢字を旧字体にする。era = 昔の本に多い字体を使ふ。返り値: 変えた字数。
+  SK.kyujiApply = function (text, pieces, tau, era) {
     if (!T && !init()) return 0;
     const M = T.model;
     const fixedTau = tau > 0;                          // しきい値を指定された時は、どの字にもそれを使う(評価用)
@@ -177,6 +180,7 @@
         let to = null;
         if (!hold[i]) {
           if (forced.has(i)) to = forced.get(i);
+          else if (era && T.era.has(ch)) to = T.era.get(ch);
           else if (T.one.has(ch)) to = T.one.get(ch);
           else if (M && own(M.cls, ch)) {
             // 1 字だけで語になつてゐる 予・余(一人称)は変えない。数の後ろ(十余年・百余人)だけは分類器が見る

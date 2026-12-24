@@ -4,7 +4,7 @@
 
 const $ = (id) => document.getElementById(id);
 const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS];
-const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true };
+const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 const radios = [...document.querySelectorAll("input[name=preset]")];
 
 async function load() {

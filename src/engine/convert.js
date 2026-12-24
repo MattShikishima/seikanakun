@@ -799,7 +799,7 @@ globalThis.SK = globalThis.SK || {};
     // 文脈モデル(任意): 規則と辞書が変えなかった仮名を、前後の文脈から直す(context.js)
     if (model && SK.contextApply) SK.contextApply(text, pieces, model === true ? 0 : model, SK.CONTEXT_OPTS);
     // 仮名で書いた語の見分け(任意): 同音の語のある読み・長さの変はる綴り(sense.js)
-    if (sense && SK.senseApply) SK.senseApply(text, pieces, sense === true ? null : sense);
+    if (sense && SK.senseApply) SK.senseApply(text, pieces, Object.assign({ names: !!names }, sense === true ? null : sense));
     if (SK.commonApply) SK.commonApply(text, pieces, !!common);
     if (names && SK.namesApply) SK.namesApply(text, pieces);
     if (text !== src) restoreOdoriji(src, text, pieces);
@@ -884,8 +884,8 @@ globalThis.SK = globalThis.SK || {};
   function process(text, tokenizer, useFallback, style) {
     const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model, style && style.sense, style && style.common, style && style.names);
     applyStyle(pieces, style);
-    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces);
-    if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji);
+    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces, 0, !!style.common);
+    if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji, !!style.common);
     if (style && style.kata && SK.kataApply) SK.kataApply(text, pieces);
     return pieces;
   }

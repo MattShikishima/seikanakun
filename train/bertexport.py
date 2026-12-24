@@ -1,5 +1,5 @@
 """bertexport.py — 語の見分け用の大きなモデル(ModernBERT)を、拡張機能に取り込めるファイル(.skm)にする
-  export OUT.pt MODEL.skm 名前 [しきい値]     学習した網(~/.cache/seikanakun/exp12/scripts/bert12.py の出力)を書き出す
+  export OUT.pt MODEL.skm 名前 [しきい値]     学習した網(bigmodel.py train の出力)を書き出す(環境変数 MODELS は bigmodel.py と同じ)
   fixture OUT.skm OUT.json                    回帰テスト用の、でたらめな重みの小さなモデルと、PyTorch で計算した答え
 
 ファイルの形(数はすべてリトルエンディアン):
@@ -37,12 +37,12 @@ def conf(c, l, w, r):
     return dict(dim=c.hidden_size, inter=c.intermediate_size, layers=c.num_hidden_layers, heads=c.num_attention_heads, every=next((i for i in range(1, c.num_hidden_layers) if c.layer_types[i] == "full_attention"), c.num_hidden_layers), theta=[float(rp[k]["rope_theta"]) for k in ("full_attention", "sliding_attention")], eps=c.norm_eps, left=l, word=w, right=r)
 
 def export(pt, out, name, tau="0.85"):
-    X = os.path.expanduser("~/.cache/seikanakun/exp11/"); sys.path.insert(0, X + "scripts"); import bert11
-    net, V = bert11.load(pt); sd = {k: v.detach().float().cpu().numpy() for k, v in net.state_dict().items() if v.is_floating_point()}
-    rs, _ = bert11.tab(V); ix = net.ix.numpy(); rows = [int(ix[i, k]) for i, r in enumerate(rs) for k in range(2 + len(V["spell"][r]))]; sd["cls"] = sd["C.weight"][rows]; sd["bias"] = sd["b.weight"][:, 0][rows]
-    t = json.load(open(X + "models/30m/tokenizer.json")); to = {k: i for i, k in enumerate(json.load(open(X + "models/keep.json")))}; voc = t["model"]["vocab"]; sp = {a["content"] for a in t["added_tokens"]}; v = {w: i for i, (w, _) in enumerate(voc)}
+    import bigmodel as big
+    net, V = big.load(pt); sd = {k: v.detach().float().cpu().numpy() for k, v in net.state_dict().items() if v.is_floating_point()}
+    rs, _ = big.tab(V); ix = net.ix.numpy(); rows = [int(ix[i, k]) for i, r in enumerate(rs) for k in range(2 + len(V["spell"][r]))]; sd["cls"] = sd["C.weight"][rows]; sd["bias"] = sd["b.weight"][:, 0][rows]
+    t = json.load(open(big.MODELS + "/30m/tokenizer.json")); to = {k: i for i, k in enumerate(json.load(open(big.MODELS + "/keep.json")))}; voc = t["model"]["vocab"]; sp = {a["content"] for a in t["added_tokens"]}; v = {w: i for i, (w, _) in enumerate(voc)}
     write(out, sd, net.m.config, [("" if w in sp else w, s) for w, s in voc], [to.get(i, -1) for i in range(len(voc))], {k: to[v[w]] for k, w in dict(cls="<cls>", sep="<sep>", mask="<mask>", open="（", close="）").items()},
-          [to.get(v["<0x%02X>" % i], 0) for i in range(256)], [(r, V["spell"][r]) for r in rs], dict(name=name, license="MIT（元のモデル: sbintuitions/modernbert-ja）", tau=float(tau), keep=float(tau), config=conf(net.m.config, bert11.LM, bert11.SM, bert11.RM)))
+          [to.get(v["<0x%02X>" % i], 0) for i in range(256)], [(r, V["spell"][r]) for r in rs], dict(name=name, license="MIT（元のモデル: sbintuitions/modernbert-ja）", tau=float(tau), keep=float(tau), config=conf(net.m.config, big.LM, big.SM, big.RM)))
 
 def fixture(out, js):
     import torch
