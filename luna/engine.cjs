@@ -28,7 +28,7 @@ function load({ sense = false } = {}) {
   globalThis.SK = globalThis.SK || {};
   for (const f of scripts) if (f.startsWith("src/engine/")) require(path.join(ROOT, f));
   if (sense) globalThis.SK.senseLoadFiles(path.join(ROOT, "src/engine/sense-model"));
-  const kuromoji = require(path.join(ROOT, scripts.find((f) => f.endsWith("/kuromoji.js"))));
+  const kuromoji = require(path.join(ROOT, scripts.find((f) => f.startsWith("src/vendor/"))));
   return new Promise((resolve, reject) => {
     const had = globalThis.XMLHttpRequest;
     globalThis.XMLHttpRequest = FileRequest;

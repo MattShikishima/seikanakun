@@ -56,6 +56,17 @@ def load_plugin():
     return module
 
 
+def other_addresses():
+    """127.0.0.1 以外の、この機器の IPv4 の番地。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # 経路を選ぶだけで、何も送らない
+            found = s.getsockname()[0]
+        except OSError:
+            return []
+    return [] if found.startswith("127.") else [found]
+
+
 def raises_within(ts, seconds):
     start = time.time()
     try:
@@ -72,12 +83,18 @@ def main():
     assert plugin.URL == "http://127.0.0.1:%s/convert" % port, "selfbuild.py と server.cjs のポートが違う"
     assert sum(plugin.TIMEOUT) < 2, "LunaTranslator の既定の待ち時間(2 秒)より短くする"
 
-    server = subprocess.Popen(["node", os.path.join(HERE, "server.cjs"), "--port", "0"], stdout=subprocess.PIPE, encoding="utf-8")
+    server = subprocess.Popen(["node", os.path.join(HERE, "server.cjs"), "--port", "0", "--sense", "--kyuji"], stdout=subprocess.PIPE, encoding="utf-8")
     try:
-        plugin.URL = re.search(r"http://[\d.:]+/", server.stdout.readline()).group(0) + "convert"
+        url = re.search(r"http://127\.0\.0\.1:(\d+)/", server.stdout.readline())
+        plugin.URL = url.group(0) + "convert"
         ts = plugin.TS("selfbuild")
         ts.init()  # LunaTranslator は init を 2 回呼ぶ
         assert ts.translate("「そうだろう？」\n") == "「さうだらう？」\n"
+        assert ts.translate("国がかじになった。") == "國がくわじになつた。", "--sense と --kyuji が効いていない"
+        for host in other_addresses():
+            with socket.socket() as s:
+                s.settimeout(1)
+                assert s.connect_ex((host, int(url.group(1)))) != 0, "ほかの機器からつながる: " + host
     finally:
         server.terminate()
         server.wait()

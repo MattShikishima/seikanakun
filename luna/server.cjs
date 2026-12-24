@@ -13,7 +13,10 @@ const { load } = require("./engine.cjs");
 const { convertLine } = require("./convert-line.cjs");
 
 const PORT = 17871;            // selfbuild.py の URL と合わせる
-const MAX_BODY = 256 * 1024;
+const MAX_BODY = 64 * 1024;
+// 同じ記号が何千字も続くと、kuromoji の時間とメモリーが字数の 2 乗で増え、1 万字ほどでサーバーごと落ちる。
+// LunaTranslator が埋め込むのは 1000 バイトまでなので、これで足りる
+const MAX_CHARS = 2000;
 
 // 既定は拡張機能(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。
 // 合略仮名・変体仮名は、ゲームのフォントではまず表示できないので用意しない。
@@ -52,6 +55,7 @@ function createServer(engine, opts) {
       let text;
       try { text = JSON.parse(Buffer.concat(chunks).toString("utf8")).text; } catch { /* 下で 400 */ }
       if (typeof text !== "string") return send(400, { error: 'expected {"text": "..."}' });
+      if (text.length > MAX_CHARS) return send(413, { error: "too long" });
       try { send(200, { text: convertLine(text, engine, opts) }); }
       catch (e) { console.error("[正仮名くん] 変換に失敗しました:", e); send(500, { error: "conversion failed" }); }
     });
