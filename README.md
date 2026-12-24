@@ -166,6 +166,7 @@ src/
   explain.js / .css      変換の訳を見る(変わった語の色と札。「違ふ」の控え)
   popup.html / popup.js  設定の画面
   presets.js             設定の名前と「書き方」の組み合わせ(ウェブ版も読む)
+  models.html / .js      大きいモデルの取り込みの画面。modelstore.js がその置き場(IndexedDB)
   engine/                ★ = 自動生成。手で直さない
     kana.js              仮名の道具(大書き・片仮名 → 平仮名・文字種・踊り字)
     convert.js           変換の本体。活用語尾の規則、誤解析の歯止め、語句の規則、長さの変わる置き換え(SK.spanReplace)
@@ -176,6 +177,8 @@ src/
     sense.js             仮名で書いた語の見分け
     sense-model.json   ★ その表と重みの目録(train/sensemodel.py export, 約0.7MB)
     sense-model.bin    ★ その重み(約7.2MB。設定を入れた時だけ読み込む)
+    bert.js              取り込んだ大きいモデルの読み込みと字句の切り分け(「モデルのファイル」)
+    bert.wasm            その行列の計算(源は bert.c。約5KB)
     ruby.js              ルビの読みを親文字(漢字)と突き合わせて変換する。昔の本に多い綴りもここ
     ruby-table.js      ★ 漢字の語の歴史的仮名の読みの表(train/rubytable.py, 約1.4MB)
     common-table.js    ★ 昔の本に多い綴りの表(train/common.py, 約10KB)
@@ -506,6 +509,27 @@ node eval-aozora.cjs --model --names --sense aozora/pairs/dev/*               # 
 ```
 
 </details>
+
+### モデルのファイル
+
+「仮名で書いた語を見分ける」には、同梱の小さいモデルのほかに、大きなモデルを 1 つ足せる（設定画面の「大きいモデルを追加…」。0.12.0 から）。
+ファイル（`.skm`）はブラウザの IndexedDB に置くだけで、どこにも送らない。ウェブ版ではまだ使えない。
+
+* **使い方**: 小さいモデルが「語らしい」と見た所のうち、綴りの割れる読みだけを大きいモデルに尋ね、その確率としきい値（ファイルに書いてある）で決める。
+  歯止め（`sense.js` の `allow`）は同じものが掛かる。1 か所に約 30 ミリ秒（30M。1 スレッド）かかるので、頁は小さいモデルの結果で先に出し、
+  迷った所のある段落だけを少しずつ見直す（`content.js` の `refine`）。一度計算した所は覚えておく。
+* **計算**: `bert.wasm`（5KB。源は `bert.c`）が ModernBERT の順方向を計算する。重みは行ごとに目盛りを付けた 8 ビット。
+  字句の切り分けと読み込みは `bert.js`。ModernBERT-ja 30M を学習し直した試しのモデルで、889 か所の 1 位が PyTorch と 99.6% 同じ
+  （違いは 8 ビットに丸めたため。`npm test` の小さな網では、丸めをそろえて差 0.001 以内）。70M・130M・310M も同じ形で書き出せる。
+* **形式**: `SEIKANA1`・見出しの長さ・見出し（JSON: 名前・許諾・大きさ・しきい値・読みと綴りの表・配列の目録・SHA-256）・配列。
+  詳しくは `train/bertexport.py` の初めに書いた。取り込む時に、大きさ・配列の数・照合の値を確かめ、綴りは仮名だけに限る（`SK.modelCheck`）。
+
+```sh
+python3 train/bertexport.py export OUT.pt MODEL.skm 名前 0.85          # 学習した網 → 取り込めるファイル
+python3 train/bertexport.py fixture data/test-model.skm data/test-model.json   # 回帰テスト用の小さな網
+clang --target=wasm32 -O3 -msimd128 -nostdlib -Wl,--no-entry -Wl,--export-dynamic -Wl,-z,stack-size=65536 \
+  -o src/engine/bert.wasm src/engine/bert.c                              # bert.c を直したら
+```
 
 ### 名前
 

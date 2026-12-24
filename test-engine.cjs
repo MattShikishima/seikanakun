@@ -7,7 +7,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "bert.js", "sense.js"]) require(path.join(engine, f));
 SK.senseLoadFiles(path.join(engine, "sense-model"));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
@@ -162,7 +162,7 @@ const FALLBACK = [
   ["そんな靴はいていて、雨が沁みる", "そんな靴はいてゐて、雨が沁みる"], ["こう　こう　こう。"], ["こうして", "かうして"]
 ];
 
-kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }).build((err, tok) => {
+kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }).build(async (err, tok) => {
   if (err) { console.error(err); process.exit(1); }
   let n = 0;
   const fails = [];
@@ -481,6 +481,23 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
         || (!exp.length && marks.length) || exp.some(([a, b, r]) => !marks.some((m) => m.from.startsWith(a) && m.to.startsWith(b) && (!r || m.rules.includes(r))))) fails.push(`[変換の訳] ${JSON.stringify(strings)} → ${JSON.stringify(marks.map((m) => [m.seg, m.at, m.len, m.from, m.to, m.rules.join("+")]))}`);
     }
   }
+  // 取り込んだ大きいモデル(bert.js・bert.wasm): 小さなでたらめの網で、PyTorch と同じ答えになるか(train/bertexport.py fixture)。壊れたファイルを断るか
+  {
+    const eng = process.argv.includes("--engine") ? process.argv[process.argv.indexOf("--engine") + 1] : path.join(__dirname, "src/engine"), file = fs.readFileSync(path.join(__dirname, "data/test-model.skm"));
+    await SK.bertWasm(fs.readFileSync(path.join(eng, "bert.wasm")));
+    const M = SK.bertModel(await SK.modelCheck(file));
+    for (const c of JSON.parse(fs.readFileSync(path.join(__dirname, "data/test-model.json"), "utf8"))) {
+      n++; const p = M.probs(c.l, c.r, c.x);
+      if (p.length !== c.p.length || c.p.some((x, i) => Math.abs(x - p[i]) > 0.001)) fails.push(`[大きいモデル] ${c.l}【${c.r}】${c.x} → ${Array.from(p, (x) => x.toFixed(4))} / 期待 ${c.p}`);
+    }
+    for (const [name, b] of [["途中で切れた", file.subarray(0, file.length - 100)], ["1 ビット違ふ", (() => { const x = Buffer.from(file); x[x.length - 50] ^= 1; return x; })()], ["別の", Buffer.from("PK12345678901234567890")]]) {
+      n++; let refused = false; try { await SK.modelCheck(b); } catch (e) { refused = true; }
+      if (!refused) fails.push(`[大きいモデル] ${name}ファイルを断らない`);
+    }
+    // scan = 計算せずに数へるだけ、その後 尋ねると覚えておく
+    n++; const s = "けさ、じしんがあった。", w = SK.SENSE_WAIT; SK.convert(s, tok, false, true, { model: true, sense: { big: M, bigMode: "scan" } }); const w1 = SK.SENSE_WAIT - w; SK.convert(s, tok, false, true, { model: true, sense: { big: M } }); SK.convert(s, tok, false, true, { model: true, sense: { big: M, bigMode: "scan" } });
+    if (w1 < 1 || SK.SENSE_WAIT - w !== w1) fails.push(`[大きいモデル] 尋ねる所の数へ方 ${w1} ${SK.SENSE_WAIT - w}`);
+  }
   // 設定画面の例文(presets.js): どの設定を変えても例文のどこかが変わるか
   {
     const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");
@@ -498,7 +515,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");
     const imports = (f) => [...read(f).match(/importScripts\(([^)]*)\)/)[1].matchAll(/"([^"]+)"/g)].map((m) => path.posix.join(path.posix.dirname(f), m[1]));
     const want = JSON.parse(read("manifest.json")).background.scripts;
-    for (const [f, exp] of [["src/service-worker.js", want], ["web/worker.js", want.filter((x) => x !== "src/background.js")]]) {
+    for (const [f, exp] of [["src/service-worker.js", want], ["web/worker.js", want.filter((x) => x !== "src/background.js" && x !== "src/modelstore.js")]]) {
       n++;
       if (JSON.stringify(imports(f)) !== JSON.stringify(exp)) fails.push(`[ファイルの一覧] ${f} が manifest.json の background.scripts と違う`);
     }

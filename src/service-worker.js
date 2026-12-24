@@ -22,6 +22,8 @@ importScripts(
   "engine/kata.js",
   "engine/oldwords-table.js",
   "engine/oldwords.js",
+  "engine/bert.js",
   "engine/sense.js",
+  "modelstore.js",
   "background.js"
 );

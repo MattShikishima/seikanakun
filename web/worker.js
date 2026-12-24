@@ -22,6 +22,7 @@ importScripts(
   "../src/engine/kata.js",
   "../src/engine/oldwords-table.js",
   "../src/engine/oldwords.js",
+  "../src/engine/bert.js",
   "../src/engine/sense.js"
 );
 

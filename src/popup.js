@@ -90,6 +90,8 @@ $("noteclear").addEventListener("click", async () => {
 });
 
 $("ver").textContent = "v" + browser.runtime.getManifest().version;
+// 取り込んだモデルの名前(modelstore.js)。画面は別のタブで開く(ファイルを選ぶ窓が出ると、この窓は閉ぢてしまふ)
+seikanaStore.get().then((m) => { if (m) $("models").textContent = "モデル: " + m.name; }).catch(() => {});
 load();
 loadSite();
 loadExplain();

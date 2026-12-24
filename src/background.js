@@ -1,6 +1,6 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,kata-table,kata,oldwords-table,oldwords,sense → 本ファイル。
+// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,kata-table,kata,oldwords-table,oldwords,bert,sense → modelstore.js → 本ファイル。
 // 仮名で書いた語の見分けの重み(engine/sense-model.json・.bin、約 8 MB)は、その設定を使ふ時に初めて読み込む。
 // 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
 "use strict";
@@ -54,7 +54,20 @@ function loadSense() {
   return senseLoading;
 }
 
+// 利用者が取り込んだ大きなモデル(models.html)。見分けの設定が入つてゐて、取り込んである時だけ読み込む。
+let big = null, bigLoading = null;
+function loadBig() {
+  if (!bigLoading) bigLoading = (async () => {
+    const m = await seikanaStore.get();
+    if (!m) return;
+    await SK.bertWasm(await (await fetch(browser.runtime.getURL("src/engine/bert.wasm"))).arrayBuffer());
+    big = SK.bertModel(SK.modelOpen(await m.blob.arrayBuffer()));
+  })().catch((e) => { console.error("[正仮名くん] 取り込んだモデルを読み込めませんでした:", e); big = null; });
+  return bigLoading;
+}
+
 browser.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.type === "model-changed") { big = null; bigLoading = null; return Promise.resolve(true); }
   // explain: 同じ変換をして、変へた所の訳も返す(explain.js)
   if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) {
     const run = msg.type === "explain" ? SK.explainRun : SK.convertRun;
@@ -64,8 +77,11 @@ browser.runtime.onMessage.addListener((msg) => {
     const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
     const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
     const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];
-    return ready.then(() => (style.sense ? loadSense() : null)).then(() => ({
-      runs: msg.runs.map((strings, i) => run(strings, tokenizer, od, fb, skip[i] ? plain : style)),
+    // 大きいモデルは 1 か所に数十ミリ秒かかる。初めの変換では計算済みの所だけに使ひ、まだの所があるランの番号を wait で返す。
+    // content.js が、そのランだけを少しづつ big: true で送り直す。
+    const wait = [], one = (strings, i) => { const w = SK.SENSE_WAIT, r = run(strings, tokenizer, od, fb, skip[i] ? plain : style); if (SK.SENSE_WAIT > w) wait.push(i); return r; };
+    return ready.then(() => (style.sense ? Promise.all([loadSense(), loadBig()]) : null)).then(() => { if (style.sense && big) style.sense = plain.sense = { big, bigMode: msg.big ? "" : "scan" }; }).then(() => ({
+      runs: msg.runs.map(one), wait,
       rt: (msg.rt || []).map((s, i) => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle))
     }));
   }

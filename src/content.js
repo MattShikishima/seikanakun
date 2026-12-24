@@ -173,6 +173,27 @@
     }
     startObserving();
     if (page.after) page.after();
+    if (res.wait && res.wait.length) refine(res.wait.map((i) => runs[i]));
+  }
+
+  // 取り込んだ大きいモデルで、小さいモデルの迷つた所のあるランを少しづつ見直す(頁は先に出してある)。
+  // 待つ間に頁や設定が変はつたら、変はつたノードには書かない。
+  let round = 0;
+  async function refine(list) {
+    const mine = round, st = settings();
+    for (let i = 0; i < list.length;) {
+      const part = []; let n = 0;
+      while (i < list.length && (!part.length || (n < 600 && part.length < 12))) { n += list[i].strings.join("").length; part.push(list[i++]); }
+      const was = part.map((r) => r.nodes.map((nd) => nd.nodeValue));
+      const res = await browser.runtime.sendMessage({ type: "convert", big: true, runs: part.map((r) => r.strings), noKyuji: part.map((r) => r.han), ...st }).catch(() => undefined);
+      if (!res || mine !== round || !enabled) return;
+      let on = false;
+      part.forEach((r, k) => {
+        if (!r.nodes.every((nd, j) => nd.nodeValue === was[k][j] && source(nd) === r.strings[j])) return;
+        r.nodes.forEach((nd, j) => { const s = res.runs[k][j]; if (s !== undefined && s !== nd.nodeValue) { if (!on) { stopObserving(); on = true; } nd.nodeValue = s; } });
+      });
+      if (on) { startObserving(); if (page.after) page.after(); }
+    }
   }
 
   function revertAll() {
@@ -210,6 +231,7 @@
 
   // popup からの設定変更。元に戻してから現在の設定で再変換する。
   async function apply() {
+    round++;                                         // 途中の見直し(refine)をやめさせる
     await loadSettings();
     stopObserving();
     revertAll();

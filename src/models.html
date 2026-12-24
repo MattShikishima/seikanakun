@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>モデルの取り込み — 正仮名くん</title>
+  <style>
+    :root { color-scheme: light dark; --fg: #222; --bg: #fff; --muted: #6b6b6b; --line: #d9d5cc; --accent: #b22222; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #e8e6e3; --bg: #1e1e1e; --muted: #a8a49e; --line: #444; --accent: #d9534a; } }
+    body { max-width: 36em; margin: 2.5em auto; padding: 0 1em; font: 15px/1.7 sans-serif; color: var(--fg); background: var(--bg); }
+    h1 { font-size: 20px; }
+    #now { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+    #now p { margin: 0; } .muted { color: var(--muted); font-size: 13px; }
+    button, input::file-selector-button { font: inherit; padding: 4px 14px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    #remove { margin-top: 10px; } [hidden] { display: none; }
+    #state { min-height: 1.7em; } #state.bad { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1>語の見分けのモデルを取り込む</h1>
+  <p>「仮名で書いた語を見分ける」で使ふ、大きなモデルのファイル（.skm）を追加できます。無くても、同梱の小さいモデルで動きます。
+    大きいモデルは、小さいモデルが迷ふ所だけを後から見直すので、頁は先に表示されます。</p>
+  <div id="now"><p id="name">…</p><p class="muted" id="about"></p><button id="remove" hidden>外す</button></div>
+  <p><input type="file" id="file" accept=".skm" aria-label="モデルのファイル"></p>
+  <p id="state" role="status"></p>
+  <p class="muted">ファイルはこのブラウザの中にだけ置き、どこにも送りません。信頼できる所から手に入れたものだけを使つてください。</p>
+  <script src="engine/kana.js"></script>
+  <script src="engine/bert.js"></script>
+  <script src="modelstore.js"></script>
+  <script src="models.js"></script>
+</body>
+</html>

@@ -58,7 +58,7 @@
     let maxLen = 0;
     for (const l of src.readings.split("\n")) {
       const f = l.split("\t"), r = f[1], sp = f.slice(2);
-      readings.set(r, { id: +f[0], sp, same: sp.map((x) => x === SK.fullSizeKana(r)) });
+      readings.set(r, { id: +f[0], sp });
       if (r.length > maxLen) maxLen = r.length;
     }
     M = { ctx: src.ctx, B: 1 << src.bits, dim: src.dim, tau: src.tau, keep: src.keep, charId, readings, maxLen, base,
@@ -145,7 +145,11 @@
 
   // 文の中の候補を採点し、確信の高いものを返す: [{ i, n, sp("" = 綴りの変はらない語), p }]。重なりは確率の高い方。
   // allow(i, n, 読み) が偽を返す候補は採点しない(歯止めに掛かる所。採点の手間の大半はここで省ける)。
-  SK.senseScore = function (text, tau, keep, allow) {
+  //   big: 取り込んだモデル(bert.js の bertModel)があれば、綴りの割れる読みの確率をそちらに尋ねる。
+  //   bigMode "scan" = 計算済みの所だけ使ひ、残りは数へるだけ(SK.SENSE_WAIT。頁を先に出して、後で尋ね直すため)
+  const P0 = 0.8;                                    // 小さいモデルが「語ではない」と見る確率がこれより大きい所は尋ねない
+  SK.SENSE_WAIT = 0;
+  SK.senseScore = function (text, tau, keep, allow, big, bigMode) {
     if (!M && !init()) return [];
     const ids = new Int32Array(text.length);
     for (let j = 0; j < text.length; j++) ids[j] = M.charId.get(text.charCodeAt(j)) || 1;
@@ -166,12 +170,18 @@
           let Rp = rs.get(i + n);
           if (!Rp) rs.set(i + n, Rp = side(ids, i + n, true));
           if (SK.SENSE_STAT) SK.SENSE_STAT.cand++;
-          const p = score(Lp, Rp, r.id, 2 + r.sp.length);
+          let p = score(Lp, Rp, r.id, 2 + r.sp.length), sps = r.sp, t1 = tau, t2 = keep;
+          const rd = text.substr(i, n), br = big && r.sp.length >= 2 && p[0] <= P0 ? big.readings.get(rd) : null;
+          if (br) {
+            const l = text.slice(Math.max(0, i - 32), i), x = text.substr(i + n, 32), q = bigMode === "scan" ? big.known(l, rd, x) : big.ask(l, rd, x);
+            if (q) { p = q; sps = br.sp; t1 = big.head.tau; t2 = big.head.keep; } else SK.SENSE_WAIT++;
+          }
           let kb = 2;
           for (let k = 3; k < p.length; k++) if (p[k] > p[kb]) kb = k;
-          if (r.sp[kb - 2] === "-") continue;                   // 語の表に無い綴り(書き出しの時に落としたもの)
-          if (!r.same[kb - 2]) { if (p[kb] >= tau) found.push({ i, n, sp: r.sp[kb - 2], p: p[kb] }); }
-          else if (p[kb] >= keep) found.push({ i, n, sp: "", p: p[kb] });
+          const s = sps[kb - 2];
+          if (s === "-") continue;                              // 語の表に無い綴り(書き出しの時に落としたもの)
+          if (s !== SK.fullSizeKana(rd)) { if (p[kb] >= t1) found.push({ i, n, sp: s, p: p[kb] }); }
+          else if (p[kb] >= t2) found.push({ i, n, sp: "", p: p[kb] });
         }
       }
     }
@@ -242,7 +252,7 @@
       for (let j = i; j < i + n; j++) { const p = own[j]; if (p.keep || p.span || p.t.skFix || p.conv.length !== p.L) return false; }   // 既に長さの変はつた所・保護された所
       return true;
     };
-    const ds = SK.senseScore(text, o.tau, o.keep, allow);
+    const ds = SK.senseScore(text, o.tau, o.keep, allow, o.big, o.bigMode);
     let changed = 0;
     for (const { i, n, sp, p: prob } of ds) {
       const rd = text.substr(i, n);

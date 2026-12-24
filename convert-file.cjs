@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 let modelJs = "./src/engine/context-model.js";
 { const k = args.indexOf("--model-js"); if (k >= 0) { modelJs = require("path").resolve(args[k + 1]); args.splice(k, 2); } }
 require(modelJs);
-for (const f of ["context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "sense.js"]) require("./src/engine/" + f);
+for (const f of ["context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "bert.js", "sense.js"]) require("./src/engine/" + f);
 if (args.includes("--sense")) SK.senseLoadFiles(require("path").join(__dirname, "src/engine/sense-model"));   // 語の見分けの重み(使う時だけ読む)
 const useOdoriji = args.includes("--odoriji");
 const useFallback = !args.includes("--no-fallback"); // 仮名書き和語の補正。拡張機能と同じくいつも使う(切るのは比べる時だけ。前の --fallback は付けても同じ)

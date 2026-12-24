@@ -78,6 +78,8 @@ The training pipelines need large downloads that are not in the repository; READ
 
 `src/vendor/kuromoji.js` is the npm build with two patches: dictionary URLs are joined as `dic_path + file`, because `path.join` breaks `moz-extension://`, and `loadArrayBuffer` uses `fetch` and `DecompressionStream`, because service workers have no `XMLHttpRequest`. Reapply both when updating.
 
+**Imported large model:** `bert.js` + `bert.wasm` (compiled from `bert.c`; the command is in README「モデルのファイル」) run a user-supplied ModernBERT from a `.skm` file (`train/bertexport.py`). `sense.js` asks it only where the bundled model is unsure. The first conversion runs in `bigMode: "scan"` and only counts such places; `content.js` (`refine`) then sends those runs again. After changing `bert.c`, rebuild the `.wasm`; `npm test` compares it with PyTorch's answers in `data/test-model.json`.
+
 ## Conversion policy
 
 - **迷ったら変えない:** when a conversion is uncertain, leave the text unchanged. A wrong change is worse than a missed one.

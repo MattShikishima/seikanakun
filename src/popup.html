@@ -75,7 +75,7 @@
         <label><input type="checkbox" id="model"><span class="name">文脈から推定して補ふ</span><span class="eg">とほり・ゐる</span></label>
         <label><input type="checkbox" id="names"><span class="name">名前も変換する</span><span class="eg">ゐのうへ・かをり</span></label>
         <label><input type="checkbox" id="sense"><span class="name">仮名で書いた語を見分ける</span><span class="eg">かじ→くわじ</span></label>
-        <p class="note">前後の文から見分けます。誤りも少し増えます</p>
+        <p class="note">前後の文から見分けます。誤りも少し増えます<br><a href="models.html" target="_blank" id="models">大きいモデルを追加…</a></p>
       </fieldset>
       <fieldset>
         <legend>書き方</legend>
@@ -92,6 +92,7 @@
     <div id="notes" hidden><span id="notecount"></span><button id="notecopy">写す</button><button id="noteclear">消す</button></div>
   </div>
   <script src="presets.js"></script>
+  <script src="modelstore.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
