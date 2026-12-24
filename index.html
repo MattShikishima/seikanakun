@@ -35,8 +35,22 @@
       border: 1px solid var(--line); border-radius: 6px;
     }
     textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 14px 0 4px; }
-    .controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .style { margin: 14px 0 4px; }
+    .presets { display: inline-grid; grid-template-columns: repeat(4, minmax(5.2em, 1fr)); max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .presets label { position: relative; text-align: center; border-left: 1px solid var(--line); cursor: pointer; }
+    .presets label:first-child { border-left: 0; }
+    .presets input { position: absolute; opacity: 0; }
+    .presets span { display: block; padding: 6px 8px; }
+    .presets input:checked + span { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+    .presets input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: -3px; }
+    details { margin-top: 10px; }
+    summary { cursor: pointer; }
+    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 4px 40px; }
+    fieldset { border: 0; margin: 8px 0 0; padding: 0; }
+    legend { padding: 0; color: var(--muted); font-size: 13px; }
+    fieldset label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+    .eg { margin-left: auto; color: var(--muted); font-size: 14px; font-family: var(--text-font); white-space: nowrap; }
+    .note { margin: 0 0 2px 24px; color: var(--muted); font-size: 13px; }
     input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
     button {
       font: inherit; font-weight: 600; padding: 8px 22px; border: 0; border-radius: 6px;
@@ -45,7 +59,7 @@
     button:disabled { opacity: .55; cursor: default; }
     .actions { display: flex; align-items: center; gap: 14px; margin: 14px 0 18px; }
     #status { color: var(--muted); }
-    .hint { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+    .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
     footer { color: var(--muted); font-size: 13px; margin-top: 28px; border-top: 1px solid var(--line); padding-top: 12px; }
     footer a { color: inherit; }
   </style>
@@ -58,20 +72,38 @@
   </header>
   <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします（設定で切れます）。漢字は現代字体のままですが、設定で旧字体にもできます。</p>
 
-  <div class="controls">
-    <label><input type="checkbox" id="odoriji"> 踊り字を使ふ（いゝ・なか〳〵）</label>
-    <label><input type="checkbox" id="fallback" checked> 仮名書き和語も補正（まへ・せきばらひ）</label>
-    <label><input type="checkbox" id="model" checked> 文脈から推定して補ふ（とほり・ゐる）</label>
-    <label><input type="checkbox" id="sense"> 仮名で書いた語を見分ける（かじ→くわじ・けふ）</label>
-    <label><input type="checkbox" id="kata" checked> 片仮名も変換する（インターネツト・ラヂオ）</label>
-    <label><input type="checkbox" id="names" checked> 名前も変換する（ゐのうへ・かをり）</label>
-    <label><input type="checkbox" id="kyuji"> 漢字を旧字体にする（國・學・辯）</label>
-    <label><input type="checkbox" id="oldwords"> 戦前の表記の語に戻す（颱風・綜合・改竄）</label>
-    <label><input type="checkbox" id="common"> 昔の本に多い綴りを優先する（ずゐぶん・どぜう）</label>
-    <label><input type="checkbox" id="ligature"> 合略仮名を使ふ（より→ゟ・こと 等）</label>
-    <label><input type="checkbox" id="hentaigana"> 助詞を変体仮名で書く（は・に）</label>
+  <div class="style">
+    <div class="presets" role="radiogroup" aria-label="書き方">
+      <label><input type="radio" name="preset" value="kana"><span>仮名だけ</span></label>
+      <label><input type="radio" name="preset" value="standard"><span>標準</span></label>
+      <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
+      <label><input type="radio" name="preset" value="meiji"><span>明治風</span></label>
+    </div>
+    <p class="hint" id="presethint"></p>
+    <details id="more">
+      <summary>詳しい設定</summary>
+      <div class="groups">
+        <fieldset>
+          <legend>どの語まで直すか</legend>
+          <label><input type="checkbox" id="fallback" checked><span class="name">仮名書き和語も補正</span><span class="eg">まへ・せきばらひ</span></label>
+          <label><input type="checkbox" id="model" checked><span class="name">文脈から推定して補ふ</span><span class="eg">とほり・ゐる</span></label>
+          <label><input type="checkbox" id="names" checked><span class="name">名前も変換する</span><span class="eg">ゐのうへ・かをり</span></label>
+          <label><input type="checkbox" id="sense"><span class="name">仮名で書いた語を見分ける</span><span class="eg">かじ→くわじ</span></label>
+          <p class="note">前後の文から見分けます。誤りも少し増えます</p>
+        </fieldset>
+        <fieldset>
+          <legend>書き方</legend>
+          <label><input type="checkbox" id="kata" checked><span class="name">片仮名も変換する</span><span class="eg">ラヂオ・ニユース</span></label>
+          <label><input type="checkbox" id="kyuji"><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
+          <label><input type="checkbox" id="oldwords"><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>
+          <label><input type="checkbox" id="common"><span class="name">昔の本に多い綴りを優先する</span><span class="eg">ずゐぶん</span></label>
+          <label><input type="checkbox" id="odoriji"><span class="name">踊り字を使ふ</span><span class="eg">いろ〳〵</span></label>
+          <label><input type="checkbox" id="ligature"><span class="name">合略仮名を使ふ</span><span class="eg">より→ゟ</span></label>
+          <label><input type="checkbox" id="hentaigana"><span class="name">助詞を変体仮名で書く</span><span class="eg">は→𛂦</span></label>
+        </fieldset>
+      </div>
+    </details>
   </div>
-  <p class="hint">合略仮名・変体仮名の表示には対応フォント（Noto Serif Hentaigana 等）が要ります。</p>
 
   <div class="actions">
     <button id="convert" disabled>変換</button>
@@ -96,6 +128,7 @@
     コードは MIT、辞書の一部は英語版 Wiktionary 由来で CC BY-SA 4.0、形態素解析は kuromoji.js（Apache-2.0）と IPADIC です。
   </footer>
 </main>
+<script src="src/presets.js"></script>
 <script src="web/app.js"></script>
 </body>
 </html>

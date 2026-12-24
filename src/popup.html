@@ -2,45 +2,84 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { font: 13px/1.5 sans-serif; margin: 0; padding: 12px 14px; min-width: 210px; color: #222; }
-    h1 { font-size: 14px; margin: 0 0 10px; }
-    .ver { color: #777; font-size: 11px; font-weight: normal; margin-left: 4px; }
-    label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+    :root { color-scheme: light dark; --bg: #fff; --fg: #222; --muted: #6b6b6b; --line: #ddd8d0; --soft: #f6f3ee; --accent: #b22222; --accent-fg: #fff;
+      --text-font: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif Hentaigana", "UniHentaiKana", serif; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #262626; --fg: #e8e6e3; --muted: #a8a49e; --line: #45413c; --soft: #313030; --accent: #d9534a; } }
+    * { box-sizing: border-box; }
+    body { width: 330px; margin: 0; padding: 12px 14px; background: var(--bg); color: var(--fg); font: 13px/1.5 sans-serif; }
+    @media (hover: none) { body { width: auto; } }
+    label { cursor: pointer; }
+    input { accent-color: var(--accent); margin: 0; flex: none; }
     input[type=checkbox] { width: 16px; height: 16px; }
-    .hint { color: #777; font-size: 11px; margin: 2px 0 8px 24px; }
-    .site { color: #777; font-size: 11px; overflow-wrap: anywhere; }
-    label[hidden] { display: none; }
-    @media (prefers-color-scheme: dark) {
-      body { background: #2a2a2a; color: #eee; }
-      .hint, .ver, .site { color: #aaa; }
-    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .main { display: flex; align-items: center; justify-content: space-between; }
+    h1 { font-size: 15px; margin: 0; }
+    .ver { color: var(--muted); font-size: 11px; font-weight: normal; margin-left: 5px; }
+    /* 全体の入り切り */
+    #enabled { appearance: none; position: relative; width: 38px; height: 22px; border-radius: 11px; background: #8d8983; cursor: pointer; }
+    #enabled::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .12s; }
+    #enabled:checked { background: var(--accent); }
+    #enabled:checked::after { left: 19px; }
+    #siterow { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); }
+    #siterow[hidden] { display: none; }
+    .site { overflow-wrap: anywhere; }
+    /* 書き方の組み合はせ */
+    .presets { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .presets label { position: relative; text-align: center; border-left: 1px solid var(--line); }
+    .presets label:first-child { border-left: 0; }
+    .presets input { position: absolute; opacity: 0; }
+    .presets span { display: block; padding: 6px 0; }
+    .presets input:checked + span { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+    .presets input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: -3px; }
+    .hint { margin: 6px 0 0; color: var(--muted); font-size: 12px; min-height: 3em; }
+    #sample { margin: 6px 0 0; padding: 8px 10px; background: var(--soft); border-radius: 6px; font: 14px/1.75 var(--text-font); min-height: calc(5.25em + 16px); }
+    body.off .style { opacity: .45; }
+    details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+    summary { cursor: pointer; }
+    fieldset { border: 0; margin: 8px 0 0; padding: 0; }
+    legend { padding: 0; color: var(--muted); font-size: 11px; }
+    fieldset label { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+    .eg { margin-left: auto; color: var(--muted); font-size: 12px; font-family: var(--text-font); white-space: nowrap; }
+    .note { margin: 0 0 2px 24px; color: var(--muted); font-size: 11px; }
   </style>
 </head>
 <body>
-  <h1>正仮名くん<span class="ver" id="ver"></span></h1>
-  <label><input type="checkbox" id="enabled"> 歴史的仮名遣ひに変換</label>
-  <label id="siterow" hidden><input type="checkbox" id="siteoff"> <span>このサイトでは変換しない<br><span class="site" id="site"></span></span></label>
-  <label><input type="checkbox" id="odoriji"> 踊り字を使ふ（いゝ・なか〳〵）</label>
-  <label><input type="checkbox" id="fallback"> 仮名書き和語も補正（まへ・せきばらひ）</label>
-  <div class="hint">青空文庫などの旧字旧仮名に近づけます</div>
-  <label><input type="checkbox" id="model"> 文脈から推定して補ふ（とほり・ゐる）</label>
-  <div class="hint">辞書に無い語を前後の文から推定します（確信が高い時だけ）</div>
-  <label><input type="checkbox" id="sense"> 仮名で書いた語を見分ける（かじ→くわじ・けふ）</label>
-  <div class="hint">同じ読みの語（火事・家事）を前後の文から見分けます。語の長さも変はり、誤りも少し増えます</div>
-  <label><input type="checkbox" id="kata"> 片仮名も変換する（インターネツト・ラヂオ）</label>
-  <div class="hint">小書きの片仮名を大書きにし、戦前に ヂ・ヅ で書いた語を戻します</div>
-  <label><input type="checkbox" id="names"> 名前も変換する（ゐのうへ・かをり）</label>
-  <div class="hint">仮名で書いた人名・地名・社名です。漢字によつて綴りの変はる名前（りょう）は変へません</div>
-  <label><input type="checkbox" id="kyuji"> 漢字を旧字体にする（國・學・辯）</label>
-  <div class="hint">辨・辯・瓣 のやうに分かれる字は文脈から選びます（迷へば変へません）</div>
-  <label><input type="checkbox" id="oldwords"> 戦前の表記の語に戻す（颱風・綜合・改竄）</label>
-  <div class="hint">戦後に字を書きかへた語と、仮名を交ぜて書く語を、もとの漢字に戻します</div>
-  <label><input type="checkbox" id="common"> 昔の本に多い綴りを優先する（ずゐぶん・どぜう）</label>
-  <div class="hint">辞書の綴り（ずいぶん・どぢやう）の代りに、戦前の本のルビに多い綴りにします</div>
-  <label><input type="checkbox" id="ligature"> 合略仮名を使ふ（より→ゟ・こと 等）</label>
-  <label><input type="checkbox" id="hentaigana"> 助詞を変体仮名で書く（は・に）</label>
-  <div class="hint">表示には対応フォント（Noto Serif Hentaigana 等）が要ります</div>
+  <label class="main"><h1>正仮名くん<span class="ver" id="ver"></span></h1><input type="checkbox" id="enabled" aria-label="歴史的仮名遣ひに変換"></label>
+  <label id="siterow" hidden><input type="checkbox" id="siteoff"><span><span class="site" id="site"></span> では変換しない</span></label>
+  <div class="style">
+    <div class="presets" role="radiogroup" aria-label="書き方">
+      <label><input type="radio" name="preset" value="kana"><span>仮名だけ</span></label>
+      <label><input type="radio" name="preset" value="standard"><span>標準</span></label>
+      <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
+      <label><input type="radio" name="preset" value="meiji"><span>明治風</span></label>
+    </div>
+    <p class="hint" id="presethint"></p>
+    <p id="sample" aria-label="今の設定での例"></p>
+    <details id="more">
+      <summary>詳しい設定</summary>
+      <fieldset>
+        <legend>どの語まで直すか</legend>
+        <label><input type="checkbox" id="fallback"><span class="name">仮名書き和語も補正</span><span class="eg">まへ・せきばらひ</span></label>
+        <label><input type="checkbox" id="model"><span class="name">文脈から推定して補ふ</span><span class="eg">とほり・ゐる</span></label>
+        <label><input type="checkbox" id="names"><span class="name">名前も変換する</span><span class="eg">ゐのうへ・かをり</span></label>
+        <label><input type="checkbox" id="sense"><span class="name">仮名で書いた語を見分ける</span><span class="eg">かじ→くわじ</span></label>
+        <p class="note">前後の文から見分けます。誤りも少し増えます</p>
+      </fieldset>
+      <fieldset>
+        <legend>書き方</legend>
+        <label><input type="checkbox" id="kata"><span class="name">片仮名も変換する</span><span class="eg">ラヂオ・ニユース</span></label>
+        <label><input type="checkbox" id="kyuji"><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
+        <label><input type="checkbox" id="oldwords"><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>
+        <label><input type="checkbox" id="common"><span class="name">昔の本に多い綴りを優先する</span><span class="eg">ずゐぶん</span></label>
+        <label><input type="checkbox" id="odoriji"><span class="name">踊り字を使ふ</span><span class="eg">いろ〳〵</span></label>
+        <label><input type="checkbox" id="ligature"><span class="name">合略仮名を使ふ</span><span class="eg">より→ゟ</span></label>
+        <label><input type="checkbox" id="hentaigana"><span class="name">助詞を変体仮名で書く</span><span class="eg">は→𛂦</span></label>
+      </fieldset>
+    </details>
+  </div>
+  <script src="presets.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

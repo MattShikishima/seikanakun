@@ -1,40 +1,39 @@
-// popup.js — 設定 GUI(有効化 / サイトごとの切り替え / 踊り字 / 仮名書き和語補正 / 文脈モデル / 旧字体 / 合略仮名 / 変体仮名)。変更を storage に保存し、現在のタブを再変換。
+// popup.js — 設定の画面(入り切り・サイトごとの切り替え・書き方の組み合はせ・詳しい設定)。変更を storage に保存し、現在のタブを再変換。
+// 設定の名前と組み合はせは presets.js にある。
 "use strict";
 
-const $enabled = document.getElementById("enabled");
-const $odoriji = document.getElementById("odoriji");
-const $fallback = document.getElementById("fallback");
-const $model = document.getElementById("model");
-const $ligature = document.getElementById("ligature");
-const $hentaigana = document.getElementById("hentaigana");
-const $kyuji = document.getElementById("kyuji");
-const $sense = document.getElementById("sense");
-const $kata = document.getElementById("kata");
-const $oldwords = document.getElementById("oldwords");
-const $common = document.getElementById("common");
-const $names = document.getElementById("names");
+const $ = (id) => document.getElementById(id);
+const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS];
+const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true };
+const radios = [...document.querySelectorAll("input[name=preset]")];
 
 async function load() {
-  const r = await browser.storage.local.get({ enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true });
-  $enabled.checked = r.enabled;
-  $odoriji.checked = r.odoriji;
-  $fallback.checked = r.fallback;
-  $model.checked = r.model;
-  $ligature.checked = r.ligature;
-  $hentaigana.checked = r.hentaigana;
-  $kyuji.checked = r.kyuji;
-  $sense.checked = r.sense;
-  $kata.checked = r.kata;
-  $oldwords.checked = r.oldwords;
-  $common.checked = r.common;
-  $names.checked = r.names;
+  $("sample").textContent = SAMPLE; // 背景が起きるまでの間は元の文を見せておく
+  const r = await browser.storage.local.get(DEFAULTS);
+  for (const k of ["enabled", ...KEYS]) $(k).checked = r[k];
+  show();
+  // どの組み合はせとも違ふ時は、何が入つてゐるか分かるやうに開いておく
+  $("more").open = !presetOf((k) => $(k).checked);
+}
+
+// 今の設定に合はせて、組み合はせの印・説明・例文を直す
+let shown = 0;
+async function show() {
+  const p = presetOf((k) => $(k).checked), n = ++shown;
+  for (const r of radios) r.checked = r.value === p;
+  $("presethint").textContent = p ? PRESETS[p].hint : CUSTOM_HINT;
+  document.body.classList.toggle("off", !$("enabled").checked);
+  const msg = { type: "convert", runs: [[SAMPLE]] };
+  for (const k of KEYS) msg[k] = $(k).checked;
+  const res = await browser.runtime.sendMessage(msg).catch(() => undefined);
+  if (n === shown) $("sample").textContent = res ? res.runs[0][0] : SAMPLE; // 古い返事は捨てる
 }
 
 async function save() {
-  await browser.storage.local.set({
-    enabled: $enabled.checked, odoriji: $odoriji.checked, fallback: $fallback.checked, model: $model.checked,
-    ligature: $ligature.checked, hentaigana: $hentaigana.checked, kyuji: $kyuji.checked, kata: $kata.checked, oldwords: $oldwords.checked, sense: $sense.checked, common: $common.checked, names: $names.checked
-  });
+  show();
+  const v = {};
+  for (const k of ["enabled", ...KEYS]) v[k] = $(k).checked;
+  await browser.storage.local.set(v);
   await toTab({ type: "apply" });
 }
 
@@ -45,34 +44,26 @@ async function toTab(msg) {
 }
 
 // このサイトでは変換しない: サイトの名前(ホスト名)の一覧を storage に持つ。変換できないページでは欄を出さない
-const $siteoff = document.getElementById("siteoff");
 async function loadSite() {
   const host = await toTab({ type: "site" });
   if (!host) return;
   const { offSites } = await browser.storage.local.get({ offSites: [] });
-  $siteoff.checked = offSites.includes(host);
-  document.getElementById("site").textContent = host;
-  document.getElementById("siterow").hidden = false;
-  $siteoff.addEventListener("change", async () => {
+  $("siteoff").checked = offSites.includes(host);
+  $("site").textContent = host;
+  $("siterow").hidden = false;
+  $("siteoff").addEventListener("change", async () => {
     const r = await browser.storage.local.get({ offSites: [] });
     const rest = r.offSites.filter((h) => h !== host);
-    await browser.storage.local.set({ offSites: $siteoff.checked ? rest.concat(host) : rest });
+    await browser.storage.local.set({ offSites: $("siteoff").checked ? rest.concat(host) : rest });
     await toTab({ type: "apply" });
   });
 }
 
-$enabled.addEventListener("change", save);
-$odoriji.addEventListener("change", save);
-$fallback.addEventListener("change", save);
-$model.addEventListener("change", save);
-$ligature.addEventListener("change", save);
-$hentaigana.addEventListener("change", save);
-$kyuji.addEventListener("change", save);
-$sense.addEventListener("change", save);
-$kata.addEventListener("change", save);
-$oldwords.addEventListener("change", save);
-$common.addEventListener("change", save);
-$names.addEventListener("change", save);
-document.getElementById("ver").textContent = "v" + browser.runtime.getManifest().version;
+for (const k of ["enabled", ...KEYS]) $(k).addEventListener("change", save);
+for (const r of radios) r.addEventListener("change", () => {
+  for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
+  save();
+});
+$("ver").textContent = "v" + browser.runtime.getManifest().version;
 load();
 loadSite();

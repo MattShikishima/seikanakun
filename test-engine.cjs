@@ -464,6 +464,18 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     if (show) console.log("  " + JSON.stringify(input) + " → " + JSON.stringify(got));
     if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
   }
+  // 設定画面の例文(presets.js): 仮名書き和語の補正のほかは、どの設定を変えても例文のどこかが変わるか
+  {
+    const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");
+    const conv = (o) => SK.convert(P.SAMPLE, tok, !!o.odoriji, !!o.fallback, o);
+    const std = { fallback: true, model: true, names: true, kata: true };
+    for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS].filter((x) => x !== "fallback")) {
+      n++;
+      if (conv(std) === conv({ ...std, [k]: !std[k] })) fails.push(`[設定画面の例文] ${k} を変えても変わらない`);
+    }
+    n++;
+    if (P.presetOf((k) => !!std[k]) !== "standard") fails.push("[設定画面] 既定の設定が「標準」と違う");
+  }
   // 読み込むファイルの一覧は manifest(Firefox)・service-worker.js(Chrome)・web/worker.js(ウェブ版)に別々に書いてある。順番まで同じか確かめる
   {
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");

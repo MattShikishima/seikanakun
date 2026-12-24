@@ -2,7 +2,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
-const OPTS = ["odoriji", "fallback", "model", "sense", "kata", "names", "kyuji", "oldwords", "common", "ligature", "hentaigana"];
+const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS]; // 設定の名前と書き方の組み合はせは src/presets.js
 
 const worker = new Worker("web/worker.js");
 // 版数は拡張機能と同じ manifest.json から取る
@@ -39,5 +39,18 @@ function convert() {
 }
 
 button.addEventListener("click", convert);
+// 今の設定に合わせて、組み合わせの印と説明を直す
+const radios = [...document.querySelectorAll("input[name=preset]")];
+function show() {
+  const p = presetOf((k) => $(k).checked);
+  for (const r of radios) r.checked = r.value === p;
+  $("presethint").textContent = p ? PRESETS[p].hint : CUSTOM_HINT;
+}
 // 設定を変えたら、変換済みの時だけ出力を作り直す
-for (const k of OPTS) $(k).addEventListener("change", () => { if (output.value) convert(); });
+function changed() { show(); if (output.value) convert(); }
+for (const k of OPTS) $(k).addEventListener("change", changed);
+for (const r of radios) r.addEventListener("change", () => {
+  for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
+  changed();
+});
+show();
