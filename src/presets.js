@@ -3,7 +3,7 @@
 //   合略仮名はどれにも入れない。こと → 𛄣 は Unicode 18 の新しい字で、表示できるフォントがまだほとんど無い。
 //   どれを選んだかは保存せず、今の設定と同じ組み合はせを探して示す(どれとも違へば「自分で選んだ設定」)。
 "use strict";
-const SCOPE_KEYS = ["fallback", "model", "names", "sense"];
+const SCOPE_KEYS = ["model", "names", "sense"];
 const STYLE_KEYS = ["kata", "kyuji", "oldwords", "common", "odoriji", "ligature", "hentaigana"];
 const PRESETS = {
   kana: { on: [], hint: "仮名遣ひだけを直します（漢字と片仮名は今のまま）" },
@@ -12,7 +12,7 @@ const PRESETS = {
   meiji: { on: ["kata", "kyuji", "oldwords", "common", "odoriji", "hentaigana"], hint: "さらに助詞の は・に を変体仮名で書きます。対応フォント（Noto Serif Hentaigana 等）が要ります" }
 };
 const CUSTOM_HINT = "自分で選んだ設定です";
-// 設定の効き目を見せる例文。fallback(残りは 8 語だけ)のほかは、どの設定を変へてもどこかが変はる
+// 設定の効き目を見せる例文。どの設定を変へてもどこかが変はる(npm test が確かめる)
 const SAMPLE = "台風の夜、かじで消防車が来たことをラジオで聞き、いのうえさんは約束どおり帰国し、いろいろ、ずいぶん話した。";
 
 // get(名前) → 真偽 で今の設定を読み、同じ組み合はせの名前を返す(無ければ "")

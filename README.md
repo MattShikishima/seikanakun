@@ -61,7 +61,6 @@ Firefox の既定では、どのアドオンもオフになっている。ウェ
 |---|---|---|
 | 右上のスイッチ | オン | 全体の入り切り |
 | （サイトの名前）では変換しない | オフ | 開いているサイトだけ切る。サイトの名前の一覧は、このブラウザの中にだけ保存する |
-| 範囲：[仮名書き和語も補正](#仮名書き和語の補正) | オン | せきばらい → せきばらひ（解析器が砕く和語を拾う） |
 | 範囲：[文脈から推定して補ふ](#文脈モデル) | オン | 約束どおり → 約束どほり・じめん → ぢめん |
 | 範囲：[名前も変換する](#名前) | オン | いのうえ → ゐのうへ・かおり → かをり |
 | 範囲：[仮名で書いた語を見分ける](#仮名で書いた語の見分け) | オフ | かじ → くわじ（火事）／かじ（家事）・きょう → けふ |
@@ -314,7 +313,7 @@ node test-engine.cjs           # 回帰テスト
 
 ### 仮名書き和語の補正
 
-設定「仮名書き和語も補正」（既定オン）。kuromoji が仮名書きの和語を**誤分割・誤品詞化して未変換のまま残した箇所**を、検証済みの小さなホワイトリスト `SK.FALLBACK`（`lexicon.js`）で拾う。
+いつも使う（0.11.0 までは設定で切れたが、残りが 8 語になり、切る意味がほとんど無くなったのでやめた）。kuromoji が仮名書きの和語を**誤分割・誤品詞化して未変換のまま残した箇所**を、検証済みの小さなホワイトリスト `SK.FALLBACK`（`lexicon.js`）で拾う。
 例: `せきばらい→せきばらひ`（咳払い; せき\|ば\|らい に砕ける）/ `ずくめ→づくめ` / `あわれ→あはれ`。
 
 ガードレール（誤爆を防ぐ）:
@@ -990,7 +989,7 @@ npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リ�
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
 python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
-echo '今日はラジオを聞いている。' | node convert-file.cjs --fallback --model --kata --names    # 既定の設定で 1 文だけ試す
+echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names    # 既定の設定で 1 文だけ試す
 ```
 
 `convert-file.cjs` には、ほかの設定に当たる `--sense --kyuji --oldwords --odoriji --common` もある。

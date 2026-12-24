@@ -464,12 +464,12 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     if (show) console.log("  " + JSON.stringify(input) + " → " + JSON.stringify(got));
     if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
   }
-  // 設定画面の例文(presets.js): 仮名書き和語の補正のほかは、どの設定を変えても例文のどこかが変わるか
+  // 設定画面の例文(presets.js): どの設定を変えても例文のどこかが変わるか
   {
     const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");
-    const conv = (o) => SK.convert(P.SAMPLE, tok, !!o.odoriji, !!o.fallback, o);
-    const std = { fallback: true, model: true, names: true, kata: true };
-    for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS].filter((x) => x !== "fallback")) {
+    const conv = (o) => SK.convert(P.SAMPLE, tok, !!o.odoriji, true, o);
+    const std = { model: true, names: true, kata: true };
+    for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS]) {
       n++;
       if (conv(std) === conv({ ...std, [k]: !std[k] })) fails.push(`[設定画面の例文] ${k} を変えても変わらない`);
     }

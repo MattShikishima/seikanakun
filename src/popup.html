@@ -40,7 +40,7 @@
     summary { cursor: pointer; }
     fieldset { border: 0; margin: 8px 0 0; padding: 0; }
     legend { padding: 0; color: var(--muted); font-size: 11px; }
-    fieldset label { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+    fieldset label { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
     .eg { margin-left: auto; color: var(--muted); font-size: 12px; font-family: var(--text-font); white-space: nowrap; }
     .note { margin: 0 0 2px 24px; color: var(--muted); font-size: 11px; }
   </style>
@@ -61,7 +61,6 @@
       <summary>詳しい設定</summary>
       <fieldset>
         <legend>どの語まで直すか</legend>
-        <label><input type="checkbox" id="fallback"><span class="name">仮名書き和語も補正</span><span class="eg">まへ・せきばらひ</span></label>
         <label><input type="checkbox" id="model"><span class="name">文脈から推定して補ふ</span><span class="eg">とほり・ゐる</span></label>
         <label><input type="checkbox" id="names"><span class="name">名前も変換する</span><span class="eg">ゐのうへ・かをり</span></label>
         <label><input type="checkbox" id="sense"><span class="name">仮名で書いた語を見分ける</span><span class="eg">かじ→くわじ</span></label>

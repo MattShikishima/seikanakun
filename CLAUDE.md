@@ -21,7 +21,7 @@ python3 -m http.server          # web version at http://localhost:8000/ (needs h
 There is no filter for a single test. To try one sentence with the extension's default settings:
 
 ```
-echo '今日はラジオを聞いている。' | node convert-file.cjs --fallback --model --kata --names
+echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names
 ```
 
 Further flags match the other settings: `--sense --kyuji --oldwords --odoriji --common`. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.

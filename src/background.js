@@ -57,7 +57,7 @@ function loadSense() {
 browser.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === "convert" && Array.isArray(msg.runs)) {
     const od = !!msg.odoriji;
-    const fb = !!msg.fallback; // Tier 4 仮名ラン・フォールバック
+    const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
     const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
     const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
     const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });

@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, fallback, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana }
+//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana }
 //   送信: { ready: true } / { ready: false, error } / { id, out }
 "use strict";
 importScripts(
@@ -81,7 +81,7 @@ onmessage = (e) => {
     const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
-      .map((line) => convertLine(line, tokenizer, !!m.odoriji, !!m.fallback, style))
+      .map((line) => convertLine(line, tokenizer, !!m.odoriji, true, style))
       .join("\n");
     postMessage({ id: m.id, out });
   });

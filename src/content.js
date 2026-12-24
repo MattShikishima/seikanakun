@@ -23,7 +23,6 @@
   let observer = null;
   let enabled = true; // この頁で変換するか(設定が入っていて、「このサイトでは変換しない」に入っていない)
   let odoriji = false;
-  let fallback = true; // Tier 4 仮名ラン・フォールバック(検証済みホワイトリスト)
   let model = true; // 文脈モデル(辞書に無い語を文脈から推定)
   let ligature = false; // 合略仮名(ゟ・𛄣 等)
   let hentaigana = false; // 助詞の変体仮名(𛂦・𛂋)
@@ -33,12 +32,11 @@
   let sense = false; // 仮名で書いた語を見分ける(かじ → くわじ・けふ)
   let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
-  const DEFAULTS = { enabled: true, odoriji: false, fallback: true, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true, offSites: [] };
+  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true, offSites: [] };
   async function loadSettings() {
     const r = await browser.storage.local.get(DEFAULTS);
     enabled = r.enabled && !(location.hostname && r.offSites.includes(location.hostname));
     odoriji = r.odoriji;
-    fallback = r.fallback;
     model = r.model;
     ligature = r.ligature;
     hentaigana = r.hentaigana;
@@ -156,7 +154,6 @@
         rt: rtNodes.map((nd) => source(nd)),
         rtBase: rtNodes.map((nd) => rubyBase(nd)),
         odoriji: odoriji,
-        fallback: fallback,
         model: model,
         ligature: ligature,
         hentaigana: hentaigana,
