@@ -609,7 +609,7 @@ globalThis.SK = globalThis.SK || {};
   }
 
   // ---- 語句の規則(lexicon.js の SK.PHRASE) ---------------------------------------------
-  //   字の並びと前後の字で決まる語句を書き換え、文脈モデル・語の見分けから守る。長さは変えない。
+  //   字の並びと前後の字で決まる語句を書き換え、文脈モデル・語の見分けから守る。長さの変わる綴りは SK.spanReplace で置き換える。
   function applyPhrases(text, pieces) {
     let at = null; // 位置 → トークンの番号(初めて要る時に作る)
     for (const [lit, conv, prev, next, any] of SK.PHRASE || []) {
@@ -624,6 +624,10 @@ globalThis.SK = globalThis.SK || {};
         for (let k = a; k <= b; k++) if (pieces[k].keep || pieces[k].conv.length !== pieces[k].L) ok = false;
         if (!ok) continue;
         const to = conv || SK.fullSizeKana(lit);
+        if (to.length !== lit.length) {                          // 長さの変わる綴り(じゅうぶん → じふぶん)
+          if (SK.spanReplace(pieces, i, lit.length, to, "phrase")) for (let k = a; k <= b; k++) { pieces[k].t.skHold = true; pieces[k].t.skFix = true; }
+          continue;
+        }
         for (let k = a; k <= b; k++) {
           const p = pieces[k], c = p.conv.split("");
           for (let j = Math.max(i, p.start); j < Math.min(end, p.start + p.L); j++) c[j - p.start] = to[j - i];
