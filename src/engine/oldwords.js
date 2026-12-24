@@ -50,6 +50,7 @@
     for (const p of pieces) {
       const s = p.t.surface_form;
       if (p.span || !/回[らりるれろっつさしすせそわは]/.test(s) || !/マ[ワハ]/.test(p.t.reading || "") || isName(p) || !p.conv.includes("回")) continue;
+      if (/^回[しせさ]/.test(s) && p.start > 0 && /[何数幾0-9０-９一二三四五六七八九十百千]/.test(text[p.start - 1])) continue;
       p.conv = p.conv.replace(/回(?=[らりるれろつつさしすせそはゝゞ])/g, "廻"); p.rule = "oldword"; changed++;
     }
     let done = 0;                                        // ここまでは置き換へ済み(短|編集 を 短篇集 にした後で、編集 を 編輯 にしない)
@@ -60,6 +61,11 @@
         if (!ws) continue;
         for (const [from, to, maze] of ws) {
           if (!text.startsWith(from, i)) continue;
+          if (/^回[船覧]$/.test(from) && i > 0 && /[何毎今前次数幾0-9０-９一二三四五六七八九十百千]/.test(text[i - 1])) continue;
+          if (from === "中編集" && i === p.start && p.t.pos_detail_1 === "接尾") continue;
+          if (from === "頭がい" && (/^な[いくかけ]/.test(text.slice(i + 3)) || (i > 0 && /[0-9０-９一二三四五六七八九十百千何数]/.test(text[i - 1])))) continue;
+          if (from === "字はい" && /^な[いくかけ]/.test(text.slice(i + 3))) continue;
+          if (from === "よう気" && /^(?:[がをに]?(?:つ|付|利|き)|[がをに](?:な|し))/.test(text.slice(i + 3))) continue;
           const end = i + from.length, inside = end <= p.start + p.L;
           if (maze) {
             if (!bound.has(i) || !bound.has(end)) continue;

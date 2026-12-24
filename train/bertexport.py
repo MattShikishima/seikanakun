@@ -6,6 +6,7 @@
   "SEIKANA1"(8 バイト) / 見出しの長さ u32 / 見出し(JSON, UTF-8) / 64 の倍数まで 0 / 配列
   見出しの arrays = { 名前: { o: 配列の始まりからの位置, s: 形, t: "i8"|"f32"|"i32"|"u8" } }。行列は行ごとの目盛り(名前.q)を掛けて戻す 8 ビット。
   readings = 読み\\t綴り\\t綴り… の行。cls・bias は読みの順に、「語ではない」「表に無い別の語」、綴り… の分だけ並ぶ。
+  sha256 は見出しの最後の値。その 64 字を 0 にしたファイル全体の SHA-256
   tok.text(\\0 で区切つた字句)・tok.score(点)・tok.id(網の番号。-1 = 語彙から落としたので 1 字ずつに分ける)
 読む側は src/engine/bert.js。README「モデルのファイル」"""
 import sys, os, json, hashlib, numpy as np
@@ -28,9 +29,10 @@ def write(out, sd, cfg, voc, ids, special, byte, readings, meta):
     put("norm", sd["m.final_norm.weight"]); i8("hd", sd["h.dense.weight"]); put("hn", sd["h.norm.weight"]); i8("cls", sd["cls"]); put("bias", sd["bias"].astype(np.float32))
     assert not any("\0" in w for w, _ in voc)
     put("tok.id", np.array(ids, np.int32)); put("tok.score", np.array([s for _, s in voc], np.float32)); put("tok.text", np.frombuffer("\0".join(w for w, _ in voc).encode(), np.uint8))
-    H = dict(format=1, kind="modernbert", **meta, special=special, bytes=byte, readings="\n".join("\t".join([r, *s]) for r, s in readings), arrays=A, sha256=hashlib.sha256(b"".join(B)).hexdigest())
+    H = dict(format=1, kind="modernbert", **meta, special=special, bytes=byte, readings="\n".join("\t".join([r, *s]) for r, s in readings), arrays=A, sha256="0" * 64)      # sha256 は最後に置く: この 64 字を 0 にしたファイル全体の値
     h = json.dumps(H, ensure_ascii=False, separators=(",", ":")).encode(); pre = b"SEIKANA1" + len(h).to_bytes(4, "little") + h; pre += b"\0" * (-len(pre) % 64)
-    open(out, "wb").write(pre + b"".join(B)); print(out, round((len(pre) + pos) / 1e6, 2), "MB 層", cfg.num_hidden_layers, "読み", len(readings))
+    f = bytearray(pre + b"".join(B)); at = 12 + len(h) - 66; assert f[at - 1:at + 65] == b'"' + b"0" * 64 + b'"'; f[at:at + 64] = hashlib.sha256(f).hexdigest().encode()
+    open(out, "wb").write(f); print(out, round((len(pre) + pos) / 1e6, 2), "MB 層", cfg.num_hidden_layers, "読み", len(readings))
 
 def conf(c, l, w, r):
     rp = c.rope_parameters                                                    # transformers 5: 大域・局所の注意ごとに持つ

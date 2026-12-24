@@ -28,7 +28,7 @@
     const starts = new Set(pieces.map((p) => p.start)).add(text.length);
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i];
-      if (p.keep || p.rule === "reading" || !HIRA.test(p.t.surface_form)) continue;
+      if (p.keep || p.rule === "reading" || p.t.skRead || !HIRA.test(p.t.surface_form)) continue;
       //   (時期もあり|ますい は名前ではない)
       if (isName(p) && p.L >= 2 && !(i > 0 && pieces[i - 1].t.pos === "動詞" && pieces[i - 1].t.conjugated_form === "連用形")) {
         const k = kind(p.t), e = (T.m.get(p.t.surface_form) || []).find((x) => x.c === "*" || (k && x.c.includes(k)));

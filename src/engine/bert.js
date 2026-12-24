@@ -12,13 +12,14 @@
     const u8 = ArrayBuffer.isView(buf) ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), td = new TextDecoder();
     if (u8.length < 12 || td.decode(u8.subarray(0, 8)) !== "SEIKANA1") throw new Error("正仮名くんのモデルのファイルではありません");
     const n = dv.getUint32(8, true), base = Math.ceil((12 + n) / 64) * 64, head = JSON.parse(td.decode(u8.subarray(12, 12 + n)));
-    return { head, data: () => u8.subarray(base), raw: (k) => { const a = head.arrays[k]; if (!a) return null; const c = a.s.reduce((x, y) => x * y, 1), b = c * (a.t === "f32" || a.t === "i32" ? 4 : 1); if (base + a.o + b > u8.length) throw new Error("モデルのファイルが途中で切れてゐます"); return { u8: u8.subarray(base + a.o, base + a.o + b), n: c, s: a.s, t: a.t }; } };
+    return { head, all: () => u8, sum: () => u8.subarray(12 + n - 66, 12 + n - 2), raw: (k) => { const a = head.arrays[k]; if (!a) return null; const c = a.s.reduce((x, y) => x * y, 1), b = c * (a.t === "f32" || a.t === "i32" ? 4 : 1); if (base + a.o + b > u8.length) throw new Error("モデルのファイルが途中で切れてゐます"); return { u8: u8.subarray(base + a.o, base + a.o + b), n: c, s: a.s, t: a.t }; } };
   };
 
-  function tokenizer(F) {
-    const f32 = (k) => { const a = F.raw(k); return new Float32Array(a.u8.slice().buffer); }, id = new Int32Array(F.raw("tok.id").u8.slice().buffer), sc = f32("tok.score"), H = F.head;
+  // 返す関数から F(ファイル全体)が見えると、読み込んだ後もメモリに残る。使ふ配列だけを写して渡す
+  const tokenizer = (F) => split(new Int32Array(F.raw("tok.id").u8.slice().buffer), new Float32Array(F.raw("tok.score").u8.slice().buffer), new TextDecoder().decode(F.raw("tok.text").u8), F.head);
+  function split(id, sc, text, H) {
     const map = new Map(), te = new TextEncoder(); let max = 0, low = 0;
-    new TextDecoder().decode(F.raw("tok.text").u8).split("\0").forEach((w, i) => { if (sc[i] < low) low = sc[i]; if (!w) return; map.set(w, i); if (w.length > max) max = w.length; });
+    text.split("\0").forEach((w, i) => { if (sc[i] < low) low = sc[i]; if (!w) return; map.set(w, i); if (w.length > max) max = w.length; });
     const single = (ch, o) => { const i = map.get(ch); if (i !== undefined && id[i] >= 0) o.push(id[i]); else for (const b of te.encode(ch)) o.push(H.bytes[b]); };
     // 点の和が最大になる切り方(Unigram)。表に無い字は 1 字ずつバイトの字句にする
     return function (s) {
@@ -93,7 +94,9 @@
     for (const k in want) { const a = F.raw(k); if (!a || a.s.join() !== want[k].join() || (a.s.length === 2 && (!F.raw(k + ".q") || F.raw(k + ".q").n !== a.s[0]))) bad("モデルの重みが揃つてゐません（" + k + "）"); }
     const id = new Int32Array(F.raw("tok.id").u8.slice().buffer);
     if (id.some((x) => x >= V.s[0]) || [...Object.values(H.special), ...H.bytes].some((x) => !(x >= 0 && x < V.s[0])) || F.raw("tok.score").n !== id.length) bad("モデルの字句の表が正しくありません");
-    if (H.sha256) { const d = new Uint8Array(await crypto.subtle.digest("SHA-256", F.data())); if (Array.from(d, (x) => x.toString(16).padStart(2, "0")).join("") !== H.sha256) bad("モデルのファイルが壊れてゐます（照合の値が違ひます）"); }
+    if (!(H.tau > 0 && H.tau <= 1 && H.keep > 0 && H.keep <= 1)) bad("モデルの閾値が正しくありません");
+    // 照合の値(頭の最後の 64 字)は、そこを 0 にしたファイル全体の SHA-256
+    { const z = F.sum(), was = z.slice(); z.fill(48); const p = crypto.subtle.digest("SHA-256", F.all()); z.set(was); const d = new Uint8Array(await p); if (Array.from(d, (x) => x.toString(16).padStart(2, "0")).join("") !== H.sha256 || new TextDecoder().decode(was) !== H.sha256) bad("モデルのファイルが壊れてゐます（照合の値が違ひます）"); }
     return F;
   };
 })();

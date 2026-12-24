@@ -9,9 +9,9 @@
   const NAME = "seikana-kun";
   const RULES = {
     particle: "助詞の規則", aux: "助動詞の規則", word: "語の表", okuri: "送り仮名の表", fallback: "仮名で書く和語の表", phrase: "語句の規則",
-    reading: "漢字（かな）の読み", model: "前後の文からの推定", name: "名前の表", common: "昔の本に多い綴り", kyuji: "旧字体", oldword: "戦前の表記の語", kata: "片仮名の語の表"
+    reading: "漢字（かな）の読み", model: "前後の文からの推定", name: "名前の表", common: "昔の本に多い綴り", kyuji: "旧字体", oldword: "戦前の表記の語", kata: "片仮名の語の表", style: "変体仮名・合略仮名の設定"
   };
-  let on = false, byNode = new Map(), seq = 0, card = null, shown = null, hideTimer = 0, timer = 0;
+  let on = false, byNode = new Map(), seq = 0, card = null, shown = null, hideTimer = 0, timer = 0, busy = false, again = false, took = 0;
 
   function reason(m) {
     return m.rules.map((r) => r === "verb" || r === "adj" ? (r === "verb" ? "動詞" : "形容詞") + "「" + m.base + "」の規則"
@@ -23,28 +23,55 @@
     const n = ++seq, hl = new Highlight(), map = new Map();
     if (on && page.enabled()) {
       const { runs } = page.build(document.body);
-      const res = await browser.runtime.sendMessage({ type: "explain", runs: runs.map((r) => r.strings), noKyuji: runs.map((r) => r.han), ...page.settings() }).catch(() => undefined);
-      if (n !== seq) return;
-      if (res) res.runs.forEach(({ out, marks }, i) => {
+      const ask = async (rs, big) => {
+        for (let k = 0; k < 60; k++) {
+          const res = await browser.runtime.sendMessage({ type: "explain", big, runs: rs.map((r) => r.strings), noKyuji: rs.map((r) => r.han), ...page.settings() }).catch(() => undefined);
+          if (!res || !res.more || n !== seq) return res && res.more ? undefined : res;
+        }
+      };
+      const paint = ({ out, marks }, r) => {
+        for (const nd of r.nodes) { for (const m of map.get(nd) || []) hl.delete(m.range); map.delete(nd); }
         for (const m of marks) {
-          const node = runs[i].nodes[m.seg];
+          const node = r.nodes[m.seg];
           if (node.nodeValue !== out[m.seg]) continue;       // 頁がもう書き換へた
           const range = new StaticRange({ startContainer: node, startOffset: m.at, endContainer: node, endOffset: m.at + m.len });
           hl.add(range);
           if (!map.has(node)) map.set(node, []);
-          map.get(node).push({ ...m, text: runs[i].strings.join("") });
+          map.get(node).push({ ...m, range, text: r.strings.join("") });
         }
-      });
+      };
+      const res = await ask(runs, false);
+      if (n !== seq) return;
+      if (res) res.runs.forEach((x, i) => paint(x, runs[i]));
+      swap(map); CSS.highlights.set(NAME, hl);
+      // 取り込んだ大きいモデルの答えは、背景が止まると忘れられてゐる。その所のあるランは、少しづつ尋ね直して塗り直す
+      const list = res && res.wait ? res.wait.map((i) => runs[i]) : [];
+      (async () => {
+        for (let i = 0; i < list.length; i += 8) {
+          const part = list.slice(i, i + 8), more = await ask(part, true);
+          if (n !== seq || !more) return;
+          more.runs.forEach((x, k) => paint(x, part[k]));
+        }
+      })();
+      return;
     }
-    byNode = map; hide();
+    swap(map);
     if (on) CSS.highlights.set(NAME, hl); else CSS.highlights.delete(NAME);
+  }
+
+  // 訳を取り替へる。札を出してゐる語が同じままなら、札は消さない(時計のある頁では毎秒取り直す)
+  const alike = (a, b) => a === b || (!!a && !!b && a.range.startContainer === b.range.startContainer && a.at === b.at && a.from === b.from && a.to === b.to);
+  function swap(map) {
+    const same = shown && (map.get(shown.range.startContainer) || []).find((m) => alike(m, shown));
+    byNode = map;
+    if (same) shown = same; else hide();
   }
 
   // 札。頁の CSP に掛からないやうに、様式は要素の style に直に書く
   const FONT = "13px/1.5 sans-serif";
   function el(tag, css, text) { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; }
   function show(m, rect) {
-    if (shown === m) return;
+    if (alike(shown, m)) return;
     hide(); shown = m;
     const dark = matchMedia("(prefers-color-scheme: dark)").matches, fg = dark ? "#e8e6e3" : "#222", bg = dark ? "#262626" : "#fff", mute = dark ? "#a8a49e" : "#6b6b6b", red = dark ? "#d9534a" : "#b22222";
     const host = el("div", "all:initial;position:fixed;z-index:2147483647;left:0;top:0"), root = host.attachShadow({ mode: "closed" });
@@ -58,7 +85,9 @@
       await note(m); btn.textContent = "控へました"; btn.style.cursor = "default"; btn.style.opacity = ".7";
     });
     box.append(head, el("div", `color:${mute}`, reason(m)), btn);
-    root.append(box); document.documentElement.append(host); card = host;
+    root.append(box); card = host;
+    // 開いてゐる <dialog>(showModal)は何よりも手前に出て、外の物は押せない。その中に入れて、popover で一番手前に出す
+    host.popover = "manual"; (m.range.startContainer.parentElement.closest("dialog:modal") || document.documentElement).append(host); host.showPopover();
     const w = box.offsetWidth, h = box.offsetHeight, x = Math.max(4, Math.min(rect.left, innerWidth - w - 8)), below = rect.bottom + 4 + h <= innerHeight;
     host.style.left = x + "px"; host.style.top = (below ? rect.bottom + 4 : Math.max(4, rect.top - h - 4)) + "px";
   }
@@ -96,10 +125,22 @@
       else if (card && !hideTimer) hideTimer = setTimeout(hide, 350);   // 札へ指を移す間は消さない
     });
   }
-  const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };
+  // 頁が変はつた時。絶えず変はる頁でも必ず取り直すが、続けては走らせない(掛かつた時間の 4 倍は休む)
+  function later() {
+    if (busy) { again = true; return; }
+    if (!timer) timer = setTimeout(async () => {
+      timer = 0; busy = true;
+      const t = performance.now();
+      await refresh().catch(() => {});
+      took = performance.now() - t; busy = false;
+      if (again) { again = false; later(); }
+    }, Math.min(5000, Math.max(400, took * 4)));
+  }
 
+  // 色を付け直す途中で離れた頁では、背景の返事は失はれてゐる。「戻る」で出て来たら初めから
+  window.addEventListener("pageshow", (e) => { if (e.persisted) { busy = again = false; if (on) later(); } });
   browser.runtime.onMessage.addListener((msg) => {
-    if (!msg || (msg.type !== "explaining" && msg.type !== "explain-toggle")) return;
+    if (page.stale || !msg || (msg.type !== "explaining" && msg.type !== "explain-toggle")) return;
     if (!globalThis.CSS || !CSS.highlights) return Promise.resolve(null);   // 使へないブラウザでは設定画面にも出さない
     if (msg.type === "explain-toggle") {
       on = !on; page.after = on ? later : null;

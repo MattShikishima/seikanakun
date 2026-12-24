@@ -55,35 +55,80 @@ function loadSense() {
 }
 
 // 利用者が取り込んだ大きなモデル(models.html)。見分けの設定が入つてゐて、取り込んである時だけ読み込む。
-let big = null, bigLoading = null;
+let big = null, bigLoading = null, bigTurn = 0;      // bigTurn: 取り替へ・取り外しのたびに増やす。読んでゐる途中で外されたら使はない
 function loadBig() {
-  if (!bigLoading) bigLoading = (async () => {
-    const m = await seikanaStore.get();
-    if (!m) return;
-    await SK.bertWasm(await (await fetch(browser.runtime.getURL("src/engine/bert.wasm"))).arrayBuffer());
-    big = SK.bertModel(SK.modelOpen(await m.blob.arrayBuffer()));
-  })().catch((e) => { console.error("[正仮名くん] 取り込んだモデルを読み込めませんでした:", e); big = null; });
+  if (!bigLoading) {
+    const mine = bigTurn;
+    bigLoading = (async () => {
+      const m = await seikanaStore.get();
+      if (!m) return;
+      await SK.bertWasm(await (await fetch(browser.runtime.getURL("src/engine/bert.wasm"))).arrayBuffer());
+      const M = SK.bertModel(SK.modelOpen(await m.blob.arrayBuffer()));
+      if (mine === bigTurn) big = M;
+    })().catch((e) => { console.error("[正仮名くん] 取り込んだモデルを読み込めませんでした:", e); });
+  }
   return bigLoading;
 }
 
+// 入れた・更新した時。0.11 までの設定画面は、どれか一つを変へると全部の設定を書いたので、語の見分けには昔の既定(切)が残つてゐる。
+// 0.12.0 で既定を入にしたので、一度だけ消して新しい既定に合はせる。
+const started = Date.now();
+let tellStart;
+const start = new Promise((ok) => { tellStart = ok; });
+// 休んでゐた背景が起きただけか(storage.session は、拡張機能を更新したり切つたりすると空になる)
+const woken = browser.storage.session.get({ awake: false }).then(({ awake }) => { browser.storage.session.set({ awake: true }); return awake; }).catch(() => true);
+browser.runtime.onStartup.addListener(() => tellStart("startup"));
+browser.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+  tellStart(reason);
+  const [a, b] = String(previousVersion || "").split(".").map(Number);
+  if (reason === "update" && a === 0 && b < 12) browser.storage.local.remove(["sense", "fallback"]);
+});
+
 browser.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.type === "model-changed") { big = null; bigLoading = null; return Promise.resolve(true); }
+  if (msg && msg.type === "model-changed") { big = null; bigLoading = null; bigTurn++; return Promise.resolve(true); }
+  // 読み終はつた頁に後から入つた content.js が、前の版(または切る前)の変換が残つてゐるかどうかを尋ねる
+  if (msg && msg.type === "injected") return leftover(msg.loaded);
   // explain: 同じ変換をして、変へた所の訳も返す(explain.js)
-  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) {
-    const run = msg.type === "explain" ? SK.explainRun : SK.convertRun;
-    const od = !!msg.odoriji;
-    const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
-    const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
-    const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
-    const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
-    const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];
-    // 大きいモデルは 1 か所に数十ミリ秒かかる。初めの変換では計算済みの所だけに使ひ、まだの所があるランの番号を wait で返す。
-    // content.js が、そのランだけを少しづつ big: true で送り直す。
-    const wait = [], one = (strings, i) => { const w = SK.SENSE_WAIT, r = run(strings, tokenizer, od, fb, skip[i] ? plain : style); if (SK.SENSE_WAIT > w) wait.push(i); return r; };
-    return ready.then(() => (style.sense ? Promise.all([loadSense(), loadBig()]) : null)).then(() => { if (style.sense && big) style.sense = plain.sense = { big, bigMode: msg.big ? "" : "scan" }; }).then(() => ({
-      runs: msg.runs.map(one), wait,
-      rt: (msg.rt || []).map((s, i) => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle))
-    }));
-  }
+  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) return answer(msg);
   // それ以外は他リスナに委ねる(undefined を返す)。ツールバーの切替は popup が担う。
 });
+
+// 背景が動き出す前に開いた頁で、更新か、切つて入れ直した時(何の知らせも来ない)なら true。初めて入れた時とブラウザの起動では false
+async function leftover(loaded) {
+  if (!(loaded < started) || await woken) return false;
+  return !/^(install|startup)$/.test(await Promise.race([start, new Promise((ok) => setTimeout(ok, Math.max(0, started + 3000 - Date.now()), ""))]));
+}
+
+async function answer(msg) {
+  const t0 = Date.now(), explain = msg.type === "explain", run = explain ? SK.explainRun : SK.convertRun;
+  const od = !!msg.odoriji;
+  const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
+  const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
+  const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
+  const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
+  const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];
+  // 1 つのランで失敗しても、ほかのランは変換する(失敗したランは元のまま)
+  const safe = (f, back) => { try { return f(); } catch (e) { console.error("[正仮名くん] 変換できない所がありました:", e); return back; } };
+  const wait = [], one = (strings, i) => { const w = SK.SENSE_WAIT, r = safe(() => run(strings, tokenizer, od, fb, skip[i] ? plain : style), explain ? { out: strings, marks: [] } : strings); if (SK.SENSE_WAIT > w) wait.push(i); return r; };
+  await ready;
+  if (style.sense) await Promise.all([loadSense(), loadBig()]);
+  if (style.sense && big) {
+    // 大きいモデルは 1 か所に数十ミリ秒かかる。初めの変換では計算済みの所だけに使ひ、まだの所があるランの番号を wait で返す。
+    // content.js が、そのランだけを少しづつ big: true で送り直す。その時は、尋ねる所を集めて 1 つづつ計算し、間にほかの頁の変換を通す。
+    const M = big; style.sense = plain.sense = { big: M, bigMode: "scan" };
+    if (msg.big) {
+      const ask = SK.SENSE_ASK = [];
+      msg.runs.forEach(one); SK.SENSE_ASK = null; wait.length = 0;
+      // Firefox は、最後の知らせから 30 秒で背景を止める。その前に一度返し、続きは送り直してもらふ(計算した所は M が覚えてゐる)
+      const until = Math.max(t0 + 15000, Date.now() + 2000);
+      for (let i = 0; i < ask.length; i++) {
+        if (i && Date.now() > until) return { more: true };
+        safe(() => M.ask(...ask[i])); await new Promise((ok) => setTimeout(ok));
+      }
+    }
+  }
+  return {
+    runs: msg.runs.map(one), wait,
+    rt: (msg.rt || []).map((s, i) => safe(() => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle), s))
+  };
+}

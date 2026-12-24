@@ -106,7 +106,7 @@
   SK.kyujiOne = function (s, era) {
     if (!T && !init()) return s;
     let out = "";
-    for (const ch of s) out += era && T.era.has(ch) ? T.era.get(ch) : T.one.has(ch) ? T.one.get(ch) : ch;
+    for (const ch of s) out += ch === "予" && s.length > 1 ? "豫" : era && T.era.has(ch) ? T.era.get(ch) : T.one.has(ch) ? T.one.get(ch) : ch;
     return out;
   };
 

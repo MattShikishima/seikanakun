@@ -10,7 +10,7 @@ globalThis.seikanaStore = (() => {
   const run = (mode, f) => open().then((db) => new Promise((ok, ng) => {
     const t = db.transaction("models", mode), q = f(t.objectStore("models"));
     t.oncomplete = () => { db.close(); ok(q.result); };
-    t.onerror = t.onabort = () => { db.close(); ng(t.error); };
+    t.onabort = () => { db.close(); ng(t.error); };      // 失敗すれば必ず abort が来る。error の時はまだ t.error が空
   }));
   return { get: () => run("readonly", (s) => s.get("big")), put: (m) => run("readwrite", (s) => s.put(m, "big")), remove: () => run("readwrite", (s) => s.delete("big")) };
 })();

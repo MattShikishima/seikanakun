@@ -51,7 +51,7 @@
     const src = SK.SENSE_MODEL;
     if (!src) return null;
     const charId = new Map();
-    for (let i = 0; i < src.chars.length; i++) charId.set(src.chars.charCodeAt(i), i + 2);
+    [...src.chars].forEach((c, i) => { charId.set(c.codePointAt(0), i + 2); });      // 番号は字ごと(sensemodel.py と同じ)。BMP の外の字も 1 つと数へる
     const base = new Int32Array(src.ncls.length + 1);
     for (let i = 0; i < src.ncls.length; i++) base[i + 1] = base[i] + src.ncls[i];
     const readings = new Map();
@@ -152,7 +152,9 @@
   SK.senseScore = function (text, tau, keep, allow, big, bigMode) {
     if (!M && !init()) return [];
     const ids = new Int32Array(text.length);
-    for (let j = 0; j < text.length; j++) ids[j] = M.charId.get(text.charCodeAt(j)) || 1;
+    const cmap = new Int32Array(text.length + 1); let cn = 0;
+    for (let j = 0; j < text.length;) { const c = text.codePointAt(j); cmap[j] = cn; ids[cn++] = M.charId.get(c) || (c > 0xffff && !(c >= 0x20000 && c < 0x40000) ? M.charId.get(0x1F60A) : 1); j++; if (c > 0xffff) cmap[j++] = cn - 1; }
+    cmap[text.length] = cn; const cids = ids.subarray(0, cn);
     const found = [];
     const re = /[ぁ-ゖ]+/g;
     let m;
@@ -166,16 +168,16 @@
           const r = M.readings.get(text.substr(i, n));
           if (!r) continue;
           if (allow && !allow(i, n, text.substr(i, n))) continue;
-          if (!Lp) Lp = side(ids, i, false);
+          if (!Lp) Lp = side(cids, cmap[i], false);
           let Rp = rs.get(i + n);
-          if (!Rp) rs.set(i + n, Rp = side(ids, i + n, true));
+          if (!Rp) rs.set(i + n, Rp = side(cids, cmap[i + n], true));
           if (SK.SENSE_STAT) SK.SENSE_STAT.cand++;
           let p = score(Lp, Rp, r.id, 2 + r.sp.length), sps = r.sp, t1 = tau, t2 = keep;
           if (SK.SENSE_HOOK) SK.SENSE_HOOK(text, i, n, p, r.sp);        // 学習の道具(train/sensespots.cjs)用
           const rd = text.substr(i, n), br = big && r.sp.length >= 2 && p[0] <= P0 ? big.readings.get(rd) : null;
           if (br) {
             const l = text.slice(Math.max(0, i - 32), i), x = text.substr(i + n, 32), q = bigMode === "scan" ? big.known(l, rd, x) : big.ask(l, rd, x);
-            if (q) { p = q; sps = br.sp; t1 = big.head.tau; t2 = big.head.keep; } else SK.SENSE_WAIT++;
+            if (q) { p = q; sps = br.sp; t1 = big.head.tau; t2 = big.head.keep; } else { SK.SENSE_WAIT++; if (SK.SENSE_ASK) SK.SENSE_ASK.push([l, rd, x]); }
           }
           let kb = 2;
           for (let k = 3; k < p.length; k++) if (p[k] > p[kb]) kb = k;
@@ -212,8 +214,8 @@
   //   おり(折 をり。下り・降り・織り は おり)・じい(爺 ぢい。還すまじい)
   //   そのほかは、仮名で書いてあればふつうは別の語(いい・もう・どう・ちょうど)か、珍しい語の方を選んでしまふ読み(うなじ → 海路 うなぢ)
   const OFF = new Set(("ずえ げしょう おり じい " +
-    "あいそ いい いいわけ いいん いじ いち いちよう いっちょう いま うえ うか うなじ うほう えもん おいおい おいおいおいおい おいたち おう おうち おおい おこ がそ がっ かっか かっこ かやく がわ かんかん かんしょ くれない こう こうか こうゆう こっか " +
-    "さえん しかつ しばい しよ しんじょ ずし そう ちい ちょうど つむじ ていい てんかん とい どう どうか どうよ とうざ とうさん ない ないか ないこう はいい はいはい ふじさん ぶい へいわ ほい ほうほう ほうりん ぼくが ほしい " +
+    "あいそ いい いいわけ いいん いじ いち いちよう いっちょう いま うえ うか うなじ うほう えもん おいおい おいおいおいおい おいたち おう おうおう おうち おうふ おおい おこ がそ がっ かっか かっこ かやく がわ かんかん かんしょ きょうふ ほうなん くれない こう こうか こうゆう こっか " +
+    "さえん しかつ しばい しよ しんじょ ずし そう ちい ちゅうい ちょうど つむじ ていい てんかん とい どう どうか どうよ とうざ とうさん ない ないか ないこう はいい はいはい ふじさん ぶい へいわ ほい ほうほう ほうりん ぼくが ほしい " +
     "まい むこう むじ めい ものいい もう もうし もうしん もうそう もうどう もっかい ゆう ゆうかん ゆうぎ ようすい ようやく よい らっきょう るいそう ろう").split(" "));
   // 人名と紛れる所。漢字によって綴りの変はる名前(かれん = 可憐・花蓮、こうへい = 公平・康平)は、仮名からは決まらないので変へない:
   //   敬称の前と、姓のすぐ後ろ。読みの一覧はモデルの表(names。IPADIC の名・姓で、綴りの一つに決まらないもの)
@@ -227,6 +229,11 @@
     if (!M.names) return false;
     const h = /^(.{2,})(?:さん|くん|ちゃん|さま)$/.exec(rd);
     if (h && M.names.has(h[1]) && !TITLE.has(h[1])) return true;                               // りょうさん(量産)
+    // 名前の途中の候補(よう|へいくん)。名前より前に仮名が続く所は見ない
+    for (let s = i; s >= Math.max(0, i - 4) && /[ぁ-ゖ]/.test(text[s]); s--) {
+      if (s < i && s > 0 && /[ぁ-ゖ]/.test(text[s - 1])) continue;
+      for (let m = i + n - s; m <= 6; m++) { const w = text.substr(s, m); if (m > n && M.names.has(w) && !TITLE.has(w) && HONOR.test(text.slice(s + m, s + m + 4))) return true; }
+    }
     if (!M.names.has(rd)) return false;
     if (!TITLE.has(rd) && HONOR.test(text.slice(i + n, i + n + 4))) return true;
     return !!prev && prev.start + prev.L === i && prev.t.pos_detail_2 === "人名" && /^[一-鿿々ヶ]{2,}$/.test(prev.t.surface_form);
@@ -261,6 +268,7 @@
       if (a !== b && /^助/.test(a.t.pos) && b.start + b.L !== i + n && b.L >= 4 && b.t.word_type === "KNOWN" && b.t.pos === "名詞") return false;      // だけ|な|おにぎり
       const pre = text.slice(Math.max(0, i - 6), i), post = text.slice(i + n, i + n + 6);
       if (rd === "いえ" && (/いえ$/.test(pre) || /^[、…]?いえ/.test(post) || (/^[、…・]/.test(post) && !/[ぁ-ゖ一-鿿々]$/.test(pre)))) return false;       // いえいえ・いえ、
+      if (rd === "きょう" && /^の(?:都(?!道府県|会|度|電|合|心|内|市|議|民|庁|知|政|立|営)|みやこ)/.test(text.slice(i + n))) return false;       // 京の都
       if (rd === "きょう" && /^(?:[こかじやご]|へい|すけ|いち)(?:さ[んま]|ちゃん|くん|[様君]|先生|先輩)/.test(post)) return false;       // きょうこさん
       if (rd === "あいて" && /[がもは]$/.test(pre) && !/^[はがをにのとだでな]/.test(post)) return false;       // 隙間があいて(空く)。相手 は助詞が続く
       if (rd === "いいだし" && !/^[たてっまぺ]/.test(post)) return false;                       // いい|だしが出る
@@ -273,7 +281,17 @@
       if (rd === "どうり" && !/^(?:[でがをはのだ、。]|に(?:かな|合|あ[わい]|叶|適|反))/.test(post)) return false;       // 思いどうりに(どおり)
       if (rd === "ようする" && /を$/.test(pre)) return false;                                   // 擁する・要する
       if (rd === "いる" && /(?:勇気|根気|度胸|覚悟|手間|時間|お金|費用|許可|説明|注意|準備|コツ|技術|工夫|努力)[がもは]$/.test(pre)) return false;       // 要る
-      if (rd === "はいり" && /^ませ|^ません/.test(text.slice(i + n)) && /[^ぁ-ゖ、。\s]$/.test(text.slice(0, i))) return false;       // 心配は|いりません
+      if (rd === "いる" && /(?:確率|布|紙|糸|砂糖|粉|塩|金|費用|予算|人手|手間|体力)[がはも][^、。人者方子客]{0,6}[くぐ]らい$/.test(text.slice(Math.max(0, i - 14), i))) return false;       // 手間がどれくらいいるか(要る)
+      if (rd === "いる" && /^もの/.test(post) && (!/[ぁ-ゖ一-鿿々]$/.test(pre) || /^もの.{0,6}いらない/.test(text.slice(i + n)))) return false;       // いるもの、いらないもの
+      if (rd === "はいり" && /^ま[せす]/.test(post) && /[^へにがもでとをてはの、。\s]$/.test(pre) && !(/^ます/.test(post) && /(?:風呂|たくさん|いっぱい|休み)$/.test(pre))) return false;       // 心配は|いりません・レシートは|いりますか
+      if (rd === "きょうだい" && /^(?:ぶ(?!んの)|じ[なに]|どころ(?!か[^らたし]))/.test(post)) return false;                // きょう|だいぶ・きょう|だいじな
+      if (rd === "こしょう" && /(?:エンジン|クーラー|エアコン|ヒーター|エレベーター|エスカレーター|テレビ|パソコン|モーター|ポンプ|ブレーキ|システム|サーバー|カメラ|レンジ|トイレ|バイク|バス|スマホ|センサー|ミシン|コピー|プリンター|ドア|ストーブ|ロボット|タイヤ|シャッター|スイッチ|ボイラー|シャワー|バッテリー|コンピューター)$/.test(text.slice(Math.max(0, i - 10), i))) return false;       // エレベーターこしょう(故障)
+      if (rd === "こうじ" && /^(?:の?(?:おと|音|げんば|現場|中(?!に(?:酵素|菌|でんぷん|デンプン))|ちゅう)|が?(?:うるさ|煩|はじま|始ま|おわ|終わ|つづ|続))/.test(post)) return false;       // 工事のおと。それ以外の仮名の こうじ は麹が多い
+      if ((rd === "ぎんか" && /す$/.test(pre)) || (rd === "こくとう" && /^ま(?:[みさいく]|味)/.test(post))) return false;       // 可愛すぎんか・こくと|うまみ
+      if (rd === "ながい" && /お$/.test(pre)) return false;                                     // おながいします
+      if (rd === "いっしょう" && /^(?:びん|瓶|だき|炊|もち(?!つづ|続|ま|あ)|餅|ます(?!ます)|枡|めし(?!が)|飯)/.test(post)) return false;       // 一升瓶
+      if (rd === "ほう" && /^(?:か(?:[、。！？!?]|$)|じゃ)/.test(post) && !/[ぁ-ゖ一-鿿々]$/.test(pre)) return false;       // ほうか、(そうか)
+      if (rd === "かいて" && !/^[がをのにとはや]/.test(post)) return false;                     // 書いても。買い手 は助詞が続く
       if (a.start !== i && func(a)) return false;                                              // 語の途中から始まる
       if (a !== b && a.start === i && a.t.word_type === "KNOWN" && a.t.pos === "接頭詞") return false;   // 接頭語から次の語へ続く(お|うち)
       if (b.start + b.L !== i + n && func(b)) return false;                                    // 語の途中で終はる
@@ -303,7 +321,7 @@
       if (!sp && (!plain || a.t.basic_form === "いる" || (a !== b && a.t.pos === "感動詞"))) continue;      // 奥さんも|ゐる・はい|さう は取り消さない
       const to = sp || SK.fullSizeKana(rd);
       if (to === cur) continue;
-      if (SK.spanReplace(pieces, i, n, to, sp ? "sense" : "sense-keep")) { changed++; a.why = rd + "→" + to + " " + prob.toFixed(3) + (a.start !== i || b.start + b.L !== i + n ? " 切" : "") + (a !== b ? " 複" : ""); }
+      if (SK.spanReplace(pieces, i, n, to, sp ? "sense" : "sense-keep")) { changed++; const why = rd + "→" + to + " " + prob.toFixed(3) + (a.start !== i || b.start + b.L !== i + n ? " 切" : "") + (a !== b ? " 複" : ""); for (let j = i; j < i + n; j++) own[j].why = why; }
     }
     return changed;
   };
