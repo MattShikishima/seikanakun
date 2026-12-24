@@ -8114,24 +8114,23 @@ BrowserDictionaryLoader.prototype = Object.create(DictionaryLoader.prototype);
  * @param {BrowserDictionaryLoader~onLoad} callback Callback function
  */
 BrowserDictionaryLoader.prototype.loadArrayBuffer = function (url, callback) {
-    var xhr = new XMLHttpRequest();
-    xhr.open("GET", url, true);
-    xhr.responseType = "arraybuffer";
-    xhr.onload = function () {
-        if (this.status > 0 && this.status !== 200) {
-            callback(xhr.statusText, null);
-            return;
+    // 正仮名くんのパッチ: XMLHttpRequest は Service Worker(Chrome)に無いので fetch で読み、
+    // 展開はブラウザの DecompressionStream に任せる(無ければ元の zlibjs)。
+    fetch(url).then(function (res) {
+        if (!res.ok) {
+            throw new Error(url + " " + res.status);
         }
-        var arraybuffer = this.response;
-
-        var gz = new zlib.Zlib.Gunzip(new Uint8Array(arraybuffer));
-        var typed_array = gz.decompress();
-        callback(null, typed_array.buffer);
-    };
-    xhr.onerror = function (err) {
+        if (typeof DecompressionStream !== "undefined") {
+            return new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+        }
+        return res.arrayBuffer().then(function (buf) {
+            return new zlib.Zlib.Gunzip(new Uint8Array(buf)).decompress().buffer;
+        });
+    }).then(function (buf) {
+        callback(null, buf);
+    }, function (err) {
         callback(err, null);
-    };
-    xhr.send();
+    });
 };
 
 /**

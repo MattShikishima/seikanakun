@@ -6,6 +6,7 @@
     "test": "node test-engine.cjs",
     "lint": "web-ext lint --self-hosted",
     "build": "web-ext build",
+    "build:chrome": "web-ext build --filename=seikanakun-{version}-chrome.zip && node -e \"fs.rmSync('web-ext-artifacts/chrome', { recursive: true, force: true })\" && unzip -q web-ext-artifacts/seikanakun-$npm_package_version-chrome.zip -d web-ext-artifacts/chrome",
     "sign": "web-ext sign --channel=unlisted"
   },
   "keywords": [],

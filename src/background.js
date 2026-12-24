@@ -1,6 +1,6 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,kata-table,kata,oldwords-table,oldwords,sense → 本ファイル。
+// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,kata-table,kata,oldwords-table,oldwords,sense → 本ファイル。
 // 仮名で書いた語の見分けの重み(engine/sense-model.json・.bin、約 8 MB)は、その設定を使ふ時に初めて読み込む。
 // 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
 "use strict";

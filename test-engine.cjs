@@ -1,5 +1,6 @@
 // test-engine.cjs — 回帰テスト。期待値と違えば一覧を出して終了コード 1。
 //   node test-engine.cjs [--engine DIR] [--show]     (--show: 全ケースの変換結果を表示)
+const fs = require("fs");
 const path = require("path");
 const kuromoji = require("kuromoji");
 const args = process.argv.slice(2);
@@ -462,6 +463,16 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     n++;
     if (show) console.log("  " + JSON.stringify(input) + " → " + JSON.stringify(got));
     if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
+  }
+  // 読み込むファイルの一覧は manifest(Firefox)・service-worker.js(Chrome)・web/worker.js(ウェブ版)に別々に書いてある。順番まで同じか確かめる
+  {
+    const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");
+    const imports = (f) => [...read(f).match(/importScripts\(([^)]*)\)/)[1].matchAll(/"([^"]+)"/g)].map((m) => path.posix.join(path.posix.dirname(f), m[1]));
+    const want = JSON.parse(read("manifest.json")).background.scripts;
+    for (const [f, exp] of [["src/service-worker.js", want], ["web/worker.js", want.filter((x) => x !== "src/background.js")]]) {
+      n++;
+      if (JSON.stringify(imports(f)) !== JSON.stringify(exp)) fails.push(`[ファイルの一覧] ${f} が manifest.json の background.scripts と違う`);
+    }
   }
   if (fails.length) { console.log(`✗ ${fails.length} / ${n} 件が期待と違う:`); for (const f of fails) console.log("  " + f); process.exit(1); }
   console.log(`✓ ${n} 件すべて期待どおり`);

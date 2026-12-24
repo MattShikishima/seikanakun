@@ -11,8 +11,9 @@ README.md, CHANGELOG.md, NOTICE, code comments, commit messages and the UI are i
 ```
 npm install                     # once; tests and tools read the kuromoji dictionary from node_modules
 npm test                        # regression tests (node test-engine.cjs), about 2 s
-npm run lint                    # web-ext lint; the one DANGEROUS_EVAL warning (kuromoji.js) is expected
+npm run lint                    # web-ext lint; two warnings are expected: DANGEROUS_EVAL (kuromoji.js), BACKGROUND_SERVICE_WORKER_IGNORED
 npm run build                   # unsigned .xpi in web-ext-artifacts/
+npm run build:chrome            # .zip and unpacked folder web-ext-artifacts/chrome/ for Chrome 148+ (not published yet)
 npm run sign                    # sends the package to Mozilla for signing; release step only
 python3 -m http.server          # web version at http://localhost:8000/ (needs http, not file://)
 ```
@@ -25,7 +26,7 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --fallbac
 
 Further flags match the other settings: `--sense --kyuji --oldwords --odoriji --common`. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
 
-To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on.
+To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on. In Chrome: `npm run build:chrome`, then `chrome://extensions` → developer mode → load `web-ext-artifacts/chrome/` unpacked.
 
 ### Measuring accuracy
 
@@ -43,6 +44,8 @@ node train/hand-kyuji.cjs                            # hand-made sentences for �
 ## Architecture
 
 **Extension:** `content.js` collects text nodes, joins neighbouring nodes of one block into a "run" (a word may be split by ruby or inline tags) and sends the runs to `background.js`. That page holds kuromoji and the engine and returns one string per original node. `content.js` always converts from the remembered original text, so reprocessing never converts twice.
+
+**Chrome:** the same manifest and files. `src/service-worker.js` only loads the scripts of `background.scripts` in the same order, because Chrome has no background page. The browser may stop the background at any time, so keep no state there that cannot be rebuilt, and use neither the DOM nor `XMLHttpRequest`.
 
 **Web version:** `index.html` + `web/app.js` + `web/worker.js` load the same `src/engine/` and `dict/` files. GitHub Pages serves the root of `main`, so **pushing to `main` publishes the web version**.
 
@@ -71,7 +74,7 @@ All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, �
 
 The training pipelines need large downloads that are not in the repository; README.md lists the full command sequence for each. The feature code exists twice, in Python and in JavaScript (`winmodel.py` ↔ `context.js`, `sensemodel.py` ↔ `sense.js`), and both sides must stay identical.
 
-`src/vendor/kuromoji.js` is the npm build with one patch: dictionary URLs are joined as `dic_path + file`, because `path.join` breaks `moz-extension://`. Reapply it when updating.
+`src/vendor/kuromoji.js` is the npm build with two patches: dictionary URLs are joined as `dic_path + file`, because `path.join` breaks `moz-extension://`, and `loadArrayBuffer` uses `fetch` and `DecompressionStream`, because service workers have no `XMLHttpRequest`. Reapply both when updating.
 
 ## Conversion policy
 
@@ -81,7 +84,7 @@ The training pipelines need large downloads that are not in the repository; READ
 
 ## Changes that touch several files
 
-- **New engine file:** add it to the script lists in `manifest.json`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
+- **New engine file:** add it to the script lists in `manifest.json`, `src/service-worker.js`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
 - **New setting:** `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (defaults, load, save), `src/background.js` (style object), `web/app.js` (`OPTS`), `web/worker.js` (style object), `index.html`, `convert-file.cjs`. The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
 - **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` already are).
 - **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.

@@ -128,14 +128,15 @@ Firefox の既定では、どのアドオンもオフになっている。ウェ
 ### 構成
 
 ```
-manifest.json            拡張機能の定義(MV3, Firefox)
+manifest.json            拡張機能の定義(MV3。Firefox と Chrome で同じもの)
 index.html, web/         ウェブ版(GitHub Pages)。web/app.js が画面、web/worker.js が変換(拡張機能と同じエンジンと辞書を読む)
 updates.json             自動更新の案内(GitHub Pages から Firefox が読む。make-updates.cjs で作る)
 icons/                   アイコン(make-icons.py で生成。Noto Serif CJK JP の ゑ)
 dict/*.dat.gz            kuromoji の辞書(IPADIC, 約18MB)。起動時に読み込む
 src/
-  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 1 箇所。「kuromoji 同梱のメモ」)
+  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 2 箇所。「kuromoji 同梱のメモ」)
   background.js          kuromoji の初期化と変換(重い処理は全部ここ)
+  service-worker.js      Chrome 用の背景。同じファイルを同じ順に読み込むだけ(「Chrome に読み込む」)
   content.js             DOM の走査・置き換え・MutationObserver・元に戻す機能
   popup.html / popup.js  設定の画面
   engine/                ★ = 自動生成。手で直さない
@@ -970,8 +971,9 @@ Ryzen 5 7500F で 3,500 字、GPU で 1.5 万字）。正仮名くんは 27MB、
 ```
 npm install                  # 初回のみ(kuromoji・web-ext)
 npm test                     # 回帰テスト(node test-engine.cjs)
-npm run lint                 # web-ext lint --self-hosted(警告 1 件は「リリース」を参照)
+npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リリース」を参照)
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
+npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
 python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
 echo '今日はラジオを聞いている。' | node convert-file.cjs --fallback --model --kata --names    # 既定の設定で 1 文だけ試す
 ```
@@ -987,13 +989,31 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --fallbac
 うまく動かない時は、同じ画面の **「調査」** からコンソールを開き、`[正仮名くん] 形態素解析器の準備完了` が出ているか確かめる
 （辞書の読み込みエラーもここに出る）。一時アドオンは Firefox を再起動すると消える。
 
+### Chrome に読み込む
+
+Chrome 148 以降（Chromium 系のブラウザも同じ版から）。まだ公開はしていない。
+
+1. `npm run build:chrome` で `web-ext-artifacts/chrome/` を作る。
+2. `chrome://extensions` を開いて「デベロッパー モード」を入れ、**「パッケージ化されていない拡張機能を読み込む」** でそのフォルダを選ぶ。
+3. コードを直したら、もう一度 `npm run build:chrome` をしてから、同じ画面の再読み込みのボタンを押す。
+
+Firefox との違いは背景だけで、ほかのファイルは同じ物を使う:
+
+* Chrome の MV3 には背景ページが無く、Service Worker を使う。`manifest.json` には `scripts`（Firefox）と `service_worker`（Chrome）の両方を書き、
+  それぞれのブラウザが自分の方だけを読む。`src/service-worker.js` は `scripts` と同じファイルを読み込むだけで、一覧が食い違うと `npm test` が落ちる。
+* Service Worker は 30 秒ほど使われないと止まり、次の変換の時に辞書（約 18MB）から読み直す。背景に状態を置く時は、いつ消えてもよいように書く
+  （Firefox も、使っていない背景ページを止めることがある）。DOM と `XMLHttpRequest` は無い。
+* 148 以降に限るのは、`browser.*` の名前と、`onMessage` から Promise を返す書き方が、この版から使えるため。
+
 ### kuromoji 同梱のメモ
 
-* `src/vendor/kuromoji.js` は npm の `kuromoji@0.1.2` の build をそのまま置き、
-  **1箇所だけパッチ**してある：辞書 URL 生成を `path.join(dic_path, file)` から
-  `dic_path + file`（単純連結）へ変更。`path.join` は `moz-extension://…` の
-  `//` を潰して URL を壊すため。`dicPath` には `runtime.getURL("dict/")`（末尾スラッシュ）を渡す。
-* 辞書 `dict/*.dat.gz` は拡張自身の背景ページが XHR で読む。web_accessible_resources は不要。
+* `src/vendor/kuromoji.js` は npm の `kuromoji@0.1.2` の build を置き、**2 箇所だけパッチ**してある:
+  1. 辞書 URL 生成を `path.join(dic_path, file)` から `dic_path + file`（単純連結）へ変更。`path.join` は `moz-extension://…` の
+     `//` を潰して URL を壊すため。`dicPath` には `runtime.getURL("dict/")`（末尾スラッシュ）を渡す。
+  2. 辞書の読み込み（`BrowserDictionaryLoader.prototype.loadArrayBuffer`）を `XMLHttpRequest` から `fetch` へ変更。Chrome の Service Worker には
+     `XMLHttpRequest` が無いため。gzip の展開もブラウザの `DecompressionStream` に任せ、無い時だけ同梱の zlibjs を使う。
+     Node で測ると、辞書の読み込みは 1.1 秒 → 0.6 秒になった。
+* 辞書 `dict/*.dat.gz` は拡張自身の背景が読む。web_accessible_resources は不要。
 * 再取得: `npm install` 後、`node_modules/kuromoji/build/kuromoji.js` を
   `src/vendor/` へコピーし直し、上記パッチを再適用すること。
 
@@ -1009,6 +1029,7 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --fallbac
 
 * `npm run sign` は AMO の API キーを環境変数 `WEB_EXT_API_KEY`・`WEB_EXT_API_SECRET` から読む
   （<https://addons.mozilla.org/developers/addon/api/key/>）。
+* `web-ext lint` の警告 `BACKGROUND_SERVICE_WORKER_IGNORED` は、Chrome 用の `service_worker` を Firefox が読まないという知らせで、そのままでよい。
 * `web-ext lint` の警告 `DANGEROUS_EVAL` は `kuromoji.js` に同梱された lodash の
   `Function('return this')()`（大域オブジェクトの検出。ブラウザでは実行されない）。
   vendor ファイルは npm の build のままにしておく。
