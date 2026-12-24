@@ -142,6 +142,21 @@
       if (p.L === 1 && text[p.start] === "弁" && p.t.pos_detail_1 === "接尾" && q.t.pos_detail_1 === "固有名詞" && q.t.pos_detail_2 === "地域" &&
           !hold[p.start] && !forced.has(p.start)) forced.set(p.start, "辯");
     }
+    // 予: 2 字以上の語の 予(予定・執行猶予・伊予・予々)は 豫。1 字の語でも、すぐ後ろが漢字の名詞・動詞(予|熱)なら分類器に聞く
+    //     (文語の 予只今 は一人称)。ほかの一人称(予は・予等・予自身)は変えない。旧字旧仮名の本文で 豫+漢字 1,420 : 予+漢字 59(予等・予輩・予自身 など)
+    // 余: 数と助数詞の後ろ(六十名余・三時間余)は 餘(本文で 271 : 3)。両: 数の後ろで、編成・連結・目 が続けば 輛
+    const ask = new Set();
+    for (let k = 0; k < pieces.length; k++) {
+      const p = pieces[k], s = p.t.surface_form, a = p.start, q = pieces[k - 1], r = pieces[k + 1], num = (x) => !!x && x.t.pos_detail_1 === "数";
+      if (s === "予") {
+        if (text[a + 1] === "々") forced.set(a, "豫");
+        else if (r && !hold[a] && /^[一-鿿]/.test(r.t.surface_form) && /^(名詞|動詞)$/.test(r.t.pos) && !/^(代名詞|副詞可能)$/.test(r.t.pos_detail_1) && !/^(等|輩|自身|自ら|一人)/.test(text.slice(a + 1, a + 3))) ask.add(a);
+      } else if (s.includes("予") && !/^予(等|輩)/.test(s)) { for (let j = 0; j < p.L; j++) if (s[j] === "予" && !hold[a + j]) forced.set(a + j, "豫"); }
+      else if (s === "余" && q && k > 1 && num(pieces[k - 2]) && q.t.pos === "名詞" && /^(接尾|一般|副詞可能)$/.test(q.t.pos_detail_1)) forced.set(a, "餘");
+      else if (s === "両" && num(q) && /^(編成|連結|増結|目)/.test(text.slice(a + 1, a + 3))) forced.set(a, "輛");
+    }
+    // 弁が立つ は 辯(答弁が立つ とは言はない)
+    for (let i = text.indexOf("弁が立"); i >= 0; i = text.indexOf("弁が立", i + 1)) if (bound.has(i) && !hold[i] && !forced.has(i)) forced.set(i, "辯");
     // 弁ずる・弁じる・弁ぜず: 型のはつきりした時だけ決め、ほかは変えない(分類器にも渡さない)
     for (let i = text.indexOf("弁"); i >= 0; i = text.indexOf("弁", i + 1)) {
       const nx = text[i + 1];
@@ -165,11 +180,13 @@
           else if (T.one.has(ch)) to = T.one.get(ch);
           else if (M && own(M.cls, ch)) {
             // 1 字だけで語になつてゐる 予・余(一人称)は変えない。数の後ろ(十余年・百余人)だけは分類器が見る
-            if (p.L === 1 && T.solo.includes(ch) && !(pi > 0 && pieces[pi - 1].t.pos_detail_1 === "数")) { (queue = queue || []).push([ch, yoRest(i) ? "餘" : null]); continue; }
+            if (p.L === 1 && T.solo.includes(ch) && !ask.has(i) && !(pi > 0 && pieces[pi - 1].t.pos_detail_1 === "数")) { (queue = queue || []).push([ch, yoRest(i) ? "餘" : null]); continue; }
             const olds = M.cls[ch], pr = classify(text, i, olds.length);
             let best = 1;
             for (let c = 2; c <= olds.length; c++) if (pr[c] > pr[best]) best = c;
             if (pr[best] >= (!fixedTau && own(M.tauOf, ch) ? M.tauOf[ch] : tau)) to = olds[best - 1];
+            // 弁 だけの語は、分類器が 瓣(部品・花びら)と見た時だけ。辨・辯 は語の表と地名の規則だけが決める
+            if (ch === "弁" && p.L === 1 && to !== "瓣") to = null;
           } else if (!own(T.multi, ch)) continue;      // モデルの無い時の 弁 は、語の表に無ければそのまま
         } else if (!T.one.has(ch) && !(M && own(M.cls, ch)) && !own(T.multi, ch)) continue;
         (queue = queue || []).push([ch, to]);

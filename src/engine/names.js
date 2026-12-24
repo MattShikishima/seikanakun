@@ -8,7 +8,7 @@
 (function (SK) {
   "use strict";
   const HIRA = /^[ぁ-ゖ]+$/, H1 = /[ぁ-ゖー]/;
-  const TITLE = /^(さん|くん|ちゃん|さま|ちゃま|せんせい|先生|様|君|氏|殿)/;
+  const TITLE = /^(さん|くん|ちゃん|さま|ちゃま|せんせい|先生|様(?![にな子でだ])|君|氏|殿)/;
   let T = null;
   function init() {
     T = { m: new Map(), max: 0 };
@@ -32,7 +32,8 @@
       //   (時期もあり|ますい は名前ではない)
       if (isName(p) && p.L >= 2 && !(i > 0 && pieces[i - 1].t.pos === "動詞" && pieces[i - 1].t.conjugated_form === "連用形")) {
         const k = kind(p.t), e = (T.m.get(p.t.surface_form) || []).find((x) => x.c === "*" || (k && x.c.includes(k)));
-        if (e) { SK.spanReplace(pieces, p.start, p.L, e.h, "name"); continue; }
+        // ひらい|ずみ(平泉)・ひらい|しん(避雷針)
+        if (e && !(p.t.surface_form === "ひらい" && /^(ずみ|しん)/.test(text.slice(p.start + p.L)))) { SK.spanReplace(pieces, p.start, p.L, e.h, "name"); continue; }
       }
       // 割れた並び。前は文の頭か平仮名でない字(漢字の後なら名詞の後だけ。送り仮名を拾わない)。さん・くん が続くなら助詞の後でもよい
       const before = text[p.start - 1] || "", pv = pieces[i - 1];

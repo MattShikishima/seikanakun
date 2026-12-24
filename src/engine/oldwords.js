@@ -11,7 +11,7 @@
 //     書きかえ = トークンの端にあるか、トークンの並びにちょうど重なる(国連|合意 の 連合 は語ではない)。
 //                人名とその直後(升野|英知)は変えない
 //     交ぜ書き = トークンの並びにちょうど重なる(暖かい|日 の かい日 は語ではない)。仮名で始まる形は、
-//                直前が平仮名でない時だけ(助詞・活用語尾の続きと紛れる)。仮名で終わる形は、直後が
+//                直前が平仮名でない時か、助詞の時だけ(感染の|まん延。し尿・よう気 は助詞の後でも紛れる)。仮名で終わる形は、直後が
 //                平仮名なら助詞か する の類の時だけ(大そう|じ は 大掃除)
 "use strict";
 (function () {
@@ -44,9 +44,12 @@
     const bound = new Set([text.length]);
     for (const p of pieces) bound.add(p.start);
     let changed = 0;
+    // 動詞 座る は 坐る(旧字旧仮名の作品で 坐つ 1,049 : 座つ 35)。御座る・名詞の 座 は変えない
+    for (const p of pieces) if (p.t.pos === "動詞" && /^(座る|座り込む|座り直す|居座る|座れる)$/.test(p.t.basic_form) && !p.span && p.conv.includes("座")) { p.conv = p.conv.replace("座", "坐"); p.rule = "oldword"; changed++; }
+    let done = 0;                                        // ここまでは置き換へ済み(短|編集 を 短篇集 にした後で、編集 を 編輯 にしない)
     for (let pi = 0; pi < pieces.length; pi++) {
       const p = pieces[pi];
-      for (let i = p.start; i < p.start + p.L; i++) {
+      for (let i = Math.max(p.start, done); i < p.start + p.L; i++) {
         const ws = T.get(text[i]);
         if (!ws) continue;
         for (const [from, to, maze] of ws) {
@@ -54,16 +57,17 @@
           const end = i + from.length, inside = end <= p.start + p.L;
           if (maze) {
             if (!bound.has(i) || !bound.has(end)) continue;
-            if (/[ぁ-ゖ]/.test(from[0]) && i > 0 && /[ぁ-ゖ]/.test(text[i - 1])) continue;
+            if (/[ぁ-ゖ]/.test(from[0]) && i > 0 && /[ぁ-ゖ]/.test(text[i - 1]) && !(i === p.start && pi > 0 && pieces[pi - 1].t.pos === "助詞" && !/^(し尿|よう気)$/.test(from))) continue;
             if (/[ぁ-ゖ]/.test(from[from.length - 1]) && end < text.length && /[ぁ-ゖ]/.test(text[end]) && !AFTER.includes(text[end])) continue;
           } else {
             if (!(inside ? (i === p.start || end === p.start + p.L) : (bound.has(i) && bound.has(end)))) continue;
             // 人名(升野|英知・英知さん)は変えない
             if (isName(p) || (i === p.start && pi > 0 && isName(pieces[pi - 1]))) continue;
           }
+          if (from === to) { done = end; i = end - 1; break; }                                             // 変えない語(広範囲 の 広範)
           const out = kyuji && SK.kyujiOne ? SK.kyujiOne(to) : to;
           // 漢字だけの語は、既に歴史的仮名遣いの文でも戻す(旧字体と同じ)
-          if (SK.spanReplace(pieces, i, from.length, out, "oldword", !maze)) { changed++; i = end - 1; }
+          if (SK.spanReplace(pieces, i, from.length, out, "oldword", !maze)) { changed++; done = end; i = end - 1; }
           break;
         }
       }

@@ -48,6 +48,17 @@ MAZE_NG = set("かい日 被ばく 化のう 大そう".split())   # 暖かい�
 KAKI_NG = set("先回 後回".split())
 
 
+# 0.12.0 で足した語。HAND は上と同じ試験(5 回以上・4 倍以上)を通ったものだけが表に入る。字の対応はほかの語へ広げない。
+# REPORT は、1956 年の報告の語(とその字の対応)で、数は少ないが、旧字旧仮名の作品に今の表記が 1 度も無いもの。
+HAND = ("附属→付属 附近→付近 寄附→寄付 附録→付録 附加→付加 附着→付着 附随→付随 附帯→付帯 附言→付言 附記→付記 送附→送付 附会→付会 附和雷同→付和雷同 "
+        "番附→番付 恰好→格好 諷刺→風刺 気焰→気炎 臆測→憶測 臆説→憶説 激昂→激高 才智→才知 機智→機知 理智→理知 理智的→理知的 磨滅→摩滅 重態→重体 "
+        "混淆→混交 讃嘆→賛嘆 波瀾→波乱 腐爛→腐乱 装幀→装丁 断乎→断固 湮滅→隠滅 燻製→薫製 醵金→拠金 下剋上→下克上 短篇集→短編集 短篇小説→短編小説 "
+        "欧洲→欧州 満洲→満州 濠洲→豪州 中洲→中州 戦歿→戦没").split()
+REPORT = "絶讃→絶賛 決潰→決壊 醵出→拠出 合辦→合弁 買辦→買弁 中篇集→中編集 合瓣花→合弁花".split()
+KEEP = "広範囲".split()                                  # この形の中の語(広範 → 広汎)は変えない
+MAZE_HAND = "払しょく→払拭 黙とう→黙禱 胆のう→胆囊".split()
+
+
 def variants(old):
     """火焰（焔）→ [火焰, 火焔] / 伎倆（技倆）→ [伎倆, 技倆]"""
     m = re.match(r"^(.*?)（(.+?)）(.*)$", old)
@@ -62,11 +73,14 @@ def grep_counts(words, files):
     if not words: return collections.Counter()
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as f:
         f.write("\n".join(sorted(words)) + "\n"); name = f.name
+    if not files: sys.exit("現代の文章(WIKI_DIR の *.txt)が無い")      # ファイル名の無い grep は標準入力を待ち続ける
     try:
-        out = subprocess.run(["grep", "-o", "-h", "-F", "-f", name] + files, capture_output=True, text=True, encoding="utf-8").stdout
+        ps = [subprocess.Popen(["grep", "-o", "-h", "-F", "-f", name] + files[i::6], stdout=subprocess.PIPE, text=True, encoding="utf-8") for i in range(6) if files[i::6]]
+        res = collections.Counter()
+        for p in ps: res.update(p.communicate()[0].split("\n"))
     finally:
         os.unlink(name)
-    return collections.Counter(out.split("\n"))
+    return res
 
 
 def ruby_words(src, out):
@@ -106,9 +120,14 @@ def main():
 
     # ---- 旧字旧仮名の作品の漢字の並び(2〜3 字)を、新字体にそろえて数える
     G = collections.Counter()
+    PH = collections.defaultdict(collections.Counter)       # 手で足した語 → {作品: 回数}
+    hand = {norm(x) for e in HAND + REPORT for x in e.split("→")}
     for fn in sorted(os.listdir(old_dir)):
         if not fn.endswith(".txt"): continue
-        for run in RUN.findall(norm(open(os.path.join(old_dir, fn), encoding="utf-8").read())):
+        body = norm(open(os.path.join(old_dir, fn), encoding="utf-8").read())
+        for w in hand:
+            if w in body: PH[w][fn] = body.count(w)
+        for run in RUN.findall(body):
             for n in (2, 3):
                 for i in range(len(run) - n + 1): G[run[i:i + n]] += 1
 
@@ -140,6 +159,7 @@ def main():
     for new, olds in sorted(pairs.items()):
         if len(new) < 2 or not ALLK.match(new): continue
         cn = G[norm(new)]
+        olds = sorted(olds)                                  # 数が同じ時に、集合の順(実行ごとに変わる)で決まらないやうに
         best = max(olds, key=lambda o: (G[norm(o)], spell[o]))
         co = G[norm(best)]
         if norm(best) == norm(new): continue
@@ -176,6 +196,13 @@ def main():
         if re.fullmatch("[ぁ-ゖ]+子", f): ok = False                     # 人名(ゆう子・いく子)
         log(f"交ぜ書き\t{'○' if ok else '×'}\t{f}\t{w}\t{kind}{'・仮名 1 字' if kana < 2 else ''}\t{cnt[f]} 回(漢字の形 {kcnt[w]} 回)")
         if ok: maze[f] = w
+    for e in HAND + REPORT:
+        old, new = e.split("→"); co, cn = sum(PH[norm(old)].values()), sum(PH[norm(new)].values())
+        ok = (co >= 5 and co >= 4 * cn) if e in HAND else cn == 0 or new == "合弁"      # 合弁 の 1 回は漢文の引用(或合辮爲一)
+        log(f"手で足した書きかえ\t{'○' if ok else '×'}\t{new}\t{old}\t戦前の表記 {co} : 現代の表記 {cn}")
+        if ok: kaki[new] = old
+    for w in KEEP: kaki[w] = w
+    for e in MAZE_HAND: w, f = e.split("→")[1], e.split("→")[0]; maze[f] = w
     js = lambda d: json.dumps("\n".join(f"{k}\t{v}" for k, v in sorted(d.items())), ensure_ascii=False)
     open(out, "w", encoding="utf-8").write("\n".join([
         "// ★自動生成★ train/oldwords.py が作る。手で編集しない。",
