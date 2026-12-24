@@ -45,6 +45,8 @@ node train/hand-kyuji.cjs                            # hand-made sentences for æ
 
 **Extension:** `content.js` collects text nodes, joins neighbouring nodes of one block into a "run" (a word may be split by ruby or inline tags) and sends the runs to `background.js`. That page holds kuromoji and the engine and returns one string per original node. `content.js` always converts from the remembered original text, so reprocessing never converts twice.
 
+**Explanation (`explain.js`):** when the user switches it on, it asks the background for `SK.explainRun` (same output as `convertRun`, plus which characters came from which word and rule) and shows the changes with CSS highlights and a card outside `body`. A new `rule` name needs a label in `RULES` there.
+
 **Chrome:** the same manifest and files. `src/service-worker.js` only loads the scripts of `background.scripts` in the same order, because Chrome has no background page. The browser may stop the background at any time, so keep no state there that cannot be rebuilt, and use neither the DOM nor `XMLHttpRequest`.
 
 **Web version:** `index.html` + `web/app.js` + `web/worker.js` load the same `src/engine/` and `dict/` files. GitHub Pages serves the root of `main`, so **pushing to `main` publishes the web version**.

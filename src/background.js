@@ -55,7 +55,9 @@ function loadSense() {
 }
 
 browser.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.type === "convert" && Array.isArray(msg.runs)) {
+  // explain: 同じ変換をして、変へた所の訳も返す(explain.js)
+  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) {
+    const run = msg.type === "explain" ? SK.explainRun : SK.convertRun;
     const od = !!msg.odoriji;
     const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
     const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
@@ -63,7 +65,7 @@ browser.runtime.onMessage.addListener((msg) => {
     const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
     const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];
     return ready.then(() => (style.sense ? loadSense() : null)).then(() => ({
-      runs: msg.runs.map((strings, i) => SK.convertRun(strings, tokenizer, od, fb, skip[i] ? plain : style)),
+      runs: msg.runs.map((strings, i) => run(strings, tokenizer, od, fb, skip[i] ? plain : style)),
       rt: (msg.rt || []).map((s, i) => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle))
     }));
   }

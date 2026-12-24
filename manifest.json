@@ -62,7 +62,11 @@
         "<all_urls>"
       ],
       "js": [
-        "src/content.js"
+        "src/content.js",
+        "src/explain.js"
+      ],
+      "css": [
+        "src/explain.css"
       ],
       "run_at": "document_idle"
     }

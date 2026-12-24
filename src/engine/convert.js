@@ -840,7 +840,8 @@ globalThis.SK = globalThis.SK || {};
   //   ・長さが変わらないトークンは元の文字境界どおりに分配(ルビ 買|ふ が綺麗)
   //   ・長さが変わるトークンは先頭ノードへまとめて置く
   //   ・SK.spanReplace が置き換えた範囲は、範囲の最初の字のノードへ置き、範囲の前後の字は元のノードへ
-  SK.convertRun = function (strings, tokenizer, useOdoriji, useFallback, style) {
+  //   trace(省略可): 配列を渡すと、出力に足した順に [ノードの番号, 字数, pieces の要素] を入れる(explainRun 用)
+  SK.convertRun = function (strings, tokenizer, useOdoriji, useFallback, style, trace) {
     if (!tokenizer) return strings.map((s) => SK.convertString(s));
     const concat = strings.join("");
     const out = strings.map(() => "");
@@ -857,20 +858,53 @@ globalThis.SK = globalThis.SK || {};
       return ans;
     };
     const pieces = process(concat, tokenizer, useFallback, style);
+    const put = (k, x, p) => { out[k] += x; if (trace) trace.push([k, x.length, p]); };
+    if (trace) trace.pieces = pieces;
     for (const p of pieces) {
       // 文字ごとに配るのは長さが同じ時だけ。サロゲート対(𛄣 等)は割らずに先頭ノードへ
       if (p.span) {
         const h = p.head || 0, tl = p.tail || 0, mid = p.conv.length - h - tl;
-        for (let i = 0; i < h; i++) out[segOf(p.start + i)] += p.conv[i];
-        if (mid > 0) out[segOf(p.start + h)] += p.conv.substr(h, mid);
-        for (let i = 0; i < tl; i++) out[segOf(p.start + p.L - tl + i)] += p.conv[h + mid + i];
+        for (let i = 0; i < h; i++) put(segOf(p.start + i), p.conv[i], p);
+        if (mid > 0) put(segOf(p.start + h), p.conv.substr(h, mid), p);
+        for (let i = 0; i < tl; i++) put(segOf(p.start + p.L - tl + i), p.conv[h + mid + i], p);
       } else if (p.conv.length === p.L && !/[\uD800-\uDFFF]/.test(p.conv)) {
-        for (let i = 0; i < p.L; i++) out[segOf(p.start + i)] += p.conv[i];
+        for (let i = 0; i < p.L; i++) put(segOf(p.start + i), p.conv[i], p);
       } else {
-        out[segOf(p.start)] += p.conv;
+        put(segOf(p.start), p.conv, p);
       }
     }
     return out.map((x) => finish(x, useOdoriji, style));
+  };
+
+  // 変えた所の訳(設定画面の「変換の訳を見る」)。convertRun と同じ変換をして、変わった語ごとに
+  //   { seg, at, len, start, from, to, rules, base, pos, p } を返す。
+  //   seg・at・len = 出力のどのノードの、何字目から何字か / start = つないだ元の文での位置 / from・to = 元の字と変えた後の字
+  //   rules = 変えた規則(convertToken 等が付けた名前。漢字だけ変わった所は kyuji) / base・pos = 解析器の基本形と品詞 / p = 語の見分けの確率
+  //   促音・拗音の大書きだけの所は返さない。
+  SK.explainRun = function (strings, tokenizer, useOdoriji, useFallback, style) {
+    const trace = [], out = SK.convertRun(strings, tokenizer, useOdoriji, useFallback, style, trace), pieces = trace.pieces || [], at = strings.map(() => 0), where = new Map();
+    for (const [k, n, p] of trace) {
+      const l = where.get(p) || [], e = l[l.length - 1];
+      if (e && e[0] === k && e[1] + e[2] === at[k]) e[2] += n; else if (n) l.push([k, at[k], n]);
+      where.set(p, l); at[k] += n;
+    }
+    const big = (s) => SK.fullSizeKatakana ? SK.fullSizeKatakana(SK.fullSizeKana(s)) : SK.fullSizeKana(s);
+    const res = [];
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i], t = p.t, spots = (where.get(p) || []).slice(), rules = (p.rule || "").split("+").filter(Boolean);
+      let from = t.surface_form, to = p.conv;
+      // spanReplace が複数の語をまとめて置き換えた所は、後ろの語も合わせて 1 つにする
+      while (p.span && i + 1 < pieces.length && pieces[i + 1].span && pieces[i + 1].rule === p.rule && !pieces[i + 1].head && pieces[i + 1].conv.length === (pieces[i + 1].tail || 0)) {
+        const q = pieces[++i]; from += q.t.surface_form; to += q.conv; spots.push(...(where.get(q) || []));
+        if (q.conv) break;
+      }
+      if (big(from) === big(to)) continue;
+      const han = (s) => s.replace(/[^一-鿿㐀-䶿]/g, "");
+      if (han(from) !== han(to) && !rules.includes("oldword")) { if (big(from.replace(/[^ぁ-ゖァ-ヺ]/g, "")) === big(to.replace(/[^ぁ-ゖァ-ヺ]/g, ""))) rules.length = 0; rules.push("kyuji"); }
+      const m = /(\d\.\d+)/.exec(p.why || "");
+      for (const [seg, a, len] of spots) if (out[seg].length === at[seg]) res.push({ seg, at: a, len, start: p.start, from, to, rules, base: t.basic_form && t.basic_form !== "*" ? t.basic_form : t.surface_form, pos: t.pos, p: m && rules.includes("sense") ? +m[1] : 0 });
+    }
+    return { out, marks: res };
   };
 
   // --- フォールバック(解析器読み込み前): 手動辞書の最長一致のみ --------------------

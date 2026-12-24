@@ -36,6 +36,15 @@
     .hint { margin: 6px 0 0; color: var(--muted); font-size: 12px; min-height: 3em; }
     #sample { margin: 6px 0 0; padding: 8px 10px; background: var(--soft); border-radius: 6px; font: 14px/1.75 var(--text-font); min-height: calc(5.25em + 16px); }
     body.off .style { opacity: .45; }
+    /* 変換の訳を見る(詳しい設定と同じ行の右端)と、「違ふ」を付けた所の控へ */
+    .foot { position: relative; }
+    button { font: inherit; padding: 2px 10px; border: 1px solid var(--accent); border-radius: 5px; background: transparent; color: var(--accent); cursor: pointer; }
+    #explain { position: absolute; right: 0; top: 14px; }
+    #explain[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); }
+    #explain[hidden], #notes[hidden] { display: none; }
+    #notes { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+    #notes span { margin-right: auto; }
+    #notes button { padding: 0 8px; }
     details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
     summary { cursor: pointer; }
     fieldset { border: 0; margin: 8px 0 0; padding: 0; }
@@ -57,6 +66,8 @@
     </div>
     <p class="hint" id="presethint"></p>
     <p id="sample" aria-label="今の設定での例"></p>
+    <div class="foot">
+    <button id="explain" hidden aria-pressed="false" title="変はつた語に色を付け、指すと元の字と変へた訳が出ます">変換の訳を見る</button>
     <details id="more">
       <summary>詳しい設定</summary>
       <fieldset>
@@ -77,6 +88,8 @@
         <label><input type="checkbox" id="hentaigana"><span class="name">助詞を変体仮名で書く</span><span class="eg">は→𛂦</span></label>
       </fieldset>
     </details>
+    </div>
+    <div id="notes" hidden><span id="notecount"></span><button id="notecopy">写す</button><button id="noteclear">消す</button></div>
   </div>
   <script src="presets.js"></script>
   <script src="popup.js"></script>

@@ -464,6 +464,23 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     if (show) console.log("  " + JSON.stringify(input) + " → " + JSON.stringify(got));
     if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
   }
+  // 変換の訳(explainRun): 出力は convertRun と同じで、印の付いた所の字が「変えた後の字」とつながるか
+  {
+    const cases = [
+      [["今日は", "ラジオ", "を聞いて", "い", "る。"], { kata: true }, [["ラジオ", "ラヂオ", "kata"], ["い", "ゐ", null]]],
+      [["かじで消防車が来た。"], { sense: true }, [["かじ", "くわじ", "sense"]]],
+      [["お", "うさまが国へ帰", "った。"], { kyuji: true }, [["おう", "わう", "phrase"], ["国", "國", "kyuji"], ["帰っ", "歸つ", "kyuji"]]],
+      [["いのうえさんは台風でじゅうぶん困ったと言った。"], { kyuji: true, oldwords: true, names: true }, [["いのうえ", "ゐのうへ", "name"], ["台風", "颱風", "oldword"], ["じゅうぶん", "じふぶん", "phrase"]]],
+      [["ちょっと待って。"], {}, []]
+    ];
+    for (const [strings, o, exp] of cases) {
+      const style = { model: true, ...o }, { out, marks } = SK.explainRun(strings, tok, false, true, style), same = JSON.stringify(out) === JSON.stringify(SK.convertRun(strings, tok, false, true, style));
+      const parts = new Map(); for (const m of marks) parts.set(m.start, (parts.get(m.start) || "") + out[m.seg].substr(m.at, m.len));
+      n++;
+      if (!same || marks.some((m) => parts.get(m.start) !== m.to || strings.join("").substr(m.start, m.from.length) !== m.from)
+        || (!exp.length && marks.length) || exp.some(([a, b, r]) => !marks.some((m) => m.from.startsWith(a) && m.to.startsWith(b) && (!r || m.rules.includes(r))))) fails.push(`[変換の訳] ${JSON.stringify(strings)} → ${JSON.stringify(marks.map((m) => [m.seg, m.at, m.len, m.from, m.to, m.rules.join("+")]))}`);
+    }
+  }
   // 設定画面の例文(presets.js): どの設定を変えても例文のどこかが変わるか
   {
     const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");

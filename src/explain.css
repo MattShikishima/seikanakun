@@ -1,0 +1,2 @@
+/* 変換の訳を見てゐる間だけ、変はつた語に色を付ける(CSS Custom Highlight API。頁の要素には触らない) */
+::highlight(seikana-kun) { background-color: rgba(200, 60, 40, .22); }

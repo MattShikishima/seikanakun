@@ -1,4 +1,4 @@
-// popup.js — 設定の画面(入り切り・サイトごとの切り替え・書き方の組み合はせ・詳しい設定)。変更を storage に保存し、現在のタブを再変換。
+// popup.js — 設定の画面(入り切り・サイトごとの切り替え・書き方の組み合はせ・詳しい設定・変換の訳・「違ふ」の控へ)。変更を storage に保存し、現在のタブを再変換。
 // 設定の名前と組み合はせは presets.js にある。
 "use strict";
 
@@ -64,6 +64,33 @@ for (const r of radios) r.addEventListener("change", () => {
   for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
   save();
 });
+// 変換の訳を見る(explain.js)。今の頁だけの切り替へで、保存しない
+async function loadExplain() {
+  const on = await toTab({ type: "explaining" });
+  if (typeof on !== "boolean") return;                    // 変換できない頁・使へないブラウザでは出さない
+  const mark = (x) => { $("explain").setAttribute("aria-pressed", String(x)); $("explain").textContent = x ? "訳を見るのをやめる" : "変換の訳を見る"; };
+  mark(on); $("explain").hidden = false;
+  $("explain").addEventListener("click", async () => { const x = await toTab({ type: "explain-toggle" }); mark(!!x); if (x) window.close(); });
+}
+// 訳の札で「違ふ」を付けた所の控へ(このブラウザの中だけ)。写す = 1 行に 1 つ: 元の文 / 変へた後 / 規則 / 版
+async function loadNotes() {
+  const { wrong } = await browser.storage.local.get({ wrong: [] });
+  $("notes").hidden = !wrong.length;
+  $("notecount").textContent = "「違ふ」の控へ " + wrong.length + " 件";
+}
+$("notecopy").addEventListener("click", async () => {
+  const { wrong } = await browser.storage.local.get({ wrong: [] });
+  await navigator.clipboard.writeText(wrong.map((w) => [w.s.replace(/\s+/g, " "), "→" + w.to, w.rules, "v" + w.v].join("\t")).join("\n") + "\n");
+  $("notecopy").textContent = "写しました";
+});
+let sure = false;
+$("noteclear").addEventListener("click", async () => {
+  if (!sure) { sure = true; $("noteclear").textContent = "本当に消す"; return; }
+  await browser.storage.local.remove("wrong"); sure = false; $("noteclear").textContent = "消す"; loadNotes();
+});
+
 $("ver").textContent = "v" + browser.runtime.getManifest().version;
 load();
 loadSite();
+loadExplain();
+loadNotes();

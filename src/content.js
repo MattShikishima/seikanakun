@@ -137,6 +137,8 @@
     return { runs: runs.filter((r) => r.strings.some((s) => JP_RE.test(s))), rtNodes };
   }
 
+  const settings = () => ({ odoriji, model, ligature, hentaigana, kyuji, kata, oldwords, sense, common, names });
+
   async function process(root) {
     if (!root) return;
     const { runs, rtNodes } = build(root);
@@ -153,16 +155,7 @@
         runs: runs.map((r) => r.strings),
         rt: rtNodes.map((nd) => source(nd)),
         rtBase: rtNodes.map((nd) => rubyBase(nd)),
-        odoriji: odoriji,
-        model: model,
-        ligature: ligature,
-        hentaigana: hentaigana,
-        kyuji: kyuji,
-        kata: kata,
-        oldwords: oldwords,
-        sense: sense,
-        common: common,
-        names: names,
+        ...settings(),
         noKyuji: kyuji || kata || oldwords ? runs.map((r) => r.han) : undefined
       });
     } catch (e) { return; }
@@ -179,6 +172,7 @@
       rtNodes.forEach((nd, i) => { if (res.rt[i] !== undefined && res.rt[i] !== nd.nodeValue) nd.nodeValue = res.rt[i]; });
     }
     startObserving();
+    if (page.after) page.after();
   }
 
   function revertAll() {
@@ -220,6 +214,7 @@
     stopObserving();
     revertAll();
     if (enabled) { await process(document.body); startObserving(); }
+    else if (page.after) page.after();
   }
 
   browser.runtime.onMessage.addListener((msg) => {
@@ -227,6 +222,9 @@
     // popup の「このサイトでは変換しない」用。タブの URL を読む権限(tabs)を求めずに済むよう、頁の側から名前を返す
     if (msg && msg.type === "site") return Promise.resolve(location.hostname);
   });
+
+  // 変換の訳(explain.js)が使ふもの。after = 頁を変へるたびに呼ぶ関数
+  const page = globalThis.seikanaPage = { build, settings, enabled: () => enabled, after: null };
 
   if (document.body) run();
   else window.addEventListener("DOMContentLoaded", run);
