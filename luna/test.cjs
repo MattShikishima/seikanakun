@@ -324,9 +324,13 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("XUnity: よそのサイトから", (await x("/xunity?text=a", { "Sec-Fetch-Site": "cross-site" }))[0], 403);
       await a.conv("花。", "g1");
 
-      check("試験の字", [await a.act({ what: "probe", value: true }), (await a.conv("{思/おも}い出[l]そうだ", "g1")).text, (await a.conv("Hello", "g1")).text], [200, PROBE + "[l]{思/おも}", PROBE]);
+      const now = async (list, id = "g1") => { const out = []; for (const t of list) out.push((await a.conv(t, id)).text); return out; };
+      check("試験の字", [await a.act({ what: "probe", value: true }), ...await now(["{思/おも}い出[l]そうだよ、もう少し待ってくれ。", "街の喧噪の中に立っている時とは打って変わって、静かだ……。", "｢もうおそいから､いっしょにかえろう｣"])], [200, PROBE + "[l]{思/おも}", PROBE, PROBE]);
+      check("試験の字: 名前の付いた文では、名前を残す", await now(["【かおり】「うん、そうだよ。もう帰ろうか」", "[かおり]「うん、そうだよ。もう帰ろうか」", "かおり\n「うん、そうだよ。もう帰ろうか」", "由岐「うん、そうだよ。もう帰ろうか」"]), ["【かおり】" + PROBE, "[かおり]" + PROBE, "かおり\n" + PROBE, "由岐" + PROBE]);
+      const kept = ["ざくろ", "？？？", "由岐＆ざくろ", "クラスメイト（女）", "アナウンサー（テレビ）", "「アレクサンダー」", "「え？」", "……", "セーブしますか？", "タイトルに戻りますか？", "由岐「うん」", "Hello"];
+      check("試験の字にしない名前と短い文(ゲームが覚えて、試験の後も残る)", await now(kept), kept);
       await a.ask("POST", "/hello", { plugin: 2, game: "w", hooks: [["EOHV@1", 0]] });
-      check("元の文の上に書くフックでは、試験の字も長くしない", [(await a.conv("そうだ[l]", "w")).text, (await a.conv("HP100/MP20", "w")).text], [PROBE.slice(0, 3) + "[l]", PROBE.slice(0, 3)]);
+      check("元の文の上に書くフックでは、試験の字も長くしない", await now(["そうだそうだ、そうだったのか。[l]", "HP100/MP20"], "w"), [PROBE.slice(0, 15) + "[l]", "HP100/MP20"]);
       await a.act({ what: "probe", value: false });
       check("元の文の上に書くフックでは、長くなる文を変えない", [(await a.conv("かじになった。", "w")).text, (await a.conv("そうだろう。", "w")).text, (await a.conv("かじになった。", "g2")).text], ["かじになった。", "さうだらう。", "くわじになつた。"]);
       check("深い入れ子の知らせでも止まらない", [(await a.ask("POST", "/hello", { plugin: 2, game: "w", settings: { x: JSON.parse("[".repeat(1000) + "]".repeat(1000)), wait: 2 } })).status, (await a.state()).info.settings], [200, { wait: 2 }]);

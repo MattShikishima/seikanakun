@@ -38,6 +38,11 @@ const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwor
 
 // 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている
 const PROBE = "甲ゐゑヰヱヂヅ　乙學國澤　丙步每歷　丁";
+// 試験の字にするのは、せりふか地の文と分かる長さの文だけ。出した文はゲームの側のフックがゲームを終えるまで覚えるので、
+// 何度も出て来る名前(ざくろ・クラスメイト（女）)や短い文(「え？」・セーブしますか？)まで替えると、試験を止めた後もそこに試験の字が出続ける。
+// 句読点のある文は 12 字から、無い文(選択肢や題かもしれない)は 30 字から。名前の付いた文では、名前を数えず、替えもしない
+const SENTENCE = /[。、，．！？!?…‥―─—]|\.{3}/, SENTENCE_LEN = 12, PLAIN_LEN = 30;
+const SPOKEN = /^[^「『（(。、！？…\n]{1,16}(?:\r?\n|\\n)?(?=[「『（(])/;
 
 function parseArgs(args) {
   const opts = { ...DEFAULTS, charset: "sjis" }, given = {};
@@ -126,11 +131,20 @@ function createBridge(engine, opts, store = openStore(null)) {
     const info = state.infos.get(id);
     return !!info && info.hooks.some(([code]) => { const k = hookKind(code, info.engine), size = BYTES[k.charset] || sjisBytes; return k.overwrite && size(to) > size(from); });
   };
+  // 文の頭の名前([かおり]・【かおり】・\n<かおり>・由岐「…」)と、その後ろの本文
+  function speech(text) {
+    let head = "";
+    for (const it of parse(text)) { if (it.type !== "label" && !(head && it.type === "break")) break; head += it.raw; }
+    return head || (SPOKEN.exec(text) || [""])[0];
+  }
+  // その文に出す試験の字。替えない文なら null
   function probeLine(text, id) {
-    const marks = LUNA_MARKS.flatMap((re) => text.match(re) || []).join("");
+    const head = speech(text), body = text.slice(head.length), said = bare(body).normalize("NFKC").replace(/[^ぁ-ゖァ-ヺー一-鿿㐀-䶿々]/g, "").length;
+    if (said < (SENTENCE.test(body.normalize("NFKC")) || SENTENCE.test(body) ? SENTENCE_LEN : PLAIN_LEN)) return null;
+    const marks = LUNA_MARKS.flatMap((re) => body.match(re) || []).join("");
     let p = PROBE;
-    while (p && tooLong(text, p + marks, id)) p = p.slice(0, -1);
-    return p + marks;
+    while (p && tooLong(text, head + p + marks, id)) p = p.slice(0, -1);
+    return head + p + marks;
   }
 
   function convert(text, { game = "", title = "", plugin } = {}) {
@@ -141,7 +155,7 @@ function createBridge(engine, opts, store = openStore(null)) {
     const o = optsFor(game);
     let out, kind;
     try {
-      if (state.probe) { out = probeLine(text, game); kind = "probe"; }
+      if (state.probe && (out = probeLine(text, game)) !== null) kind = "probe";
       else if ((out = own(text, o)) === text) kind = "own";
       else {
         out = out === null ? convertLine(text, engine, o) : out; kind = out === text ? "same" : "changed";
