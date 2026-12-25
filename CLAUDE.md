@@ -10,7 +10,8 @@ README.md, CHANGELOG.md, code comments, commit messages and the UI are in Japane
 
 ```
 npm install                     # once; tests and tools read the kuromoji dictionary from node_modules
-npm test                        # regression tests (node test-engine.cjs), about 2 s
+npm test                        # regression tests of the engine (test-engine.cjs) and of the LunaTranslator bridge (luna/test.cjs), about 6 s
+python3 luna/test_selfbuild.py  # the bridge's plugin against the real server; run it after changes in luna/
 npm run accuracy                # all accuracy counts at once (node measure.cjs), about 50 s on 8 threads
 npm run test:browser            # the extension in real headless Firefox and Chrome (python3 browser-test/run.py), about 4 minutes on 8 threads, 8 on 4
 npm run lint                    # web-ext lint; two warnings are expected: DANGEROUS_EVAL (kuromoji.js), BACKGROUND_SERVICE_WORKER_IGNORED
@@ -70,7 +71,7 @@ Work on a branch `0.13.0-dev`; `main` is the published web version. Planned them
 - `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
 - Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
 
-Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい部屋, 外はくらいので), ほうほうの体 → ほうはう (should be はふはふ), ゆうせん (湧泉, in kana or in 《》) → いうせん, 為体（ていたらく） → てゐたらく; missed: 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
+Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい部屋, 外はくらいので), ほうほうの体 → ほうはう (should be はふはふ), ゆうせん (湧泉, in kana or in 《》) → いうせん, 為体（ていたらく） → てゐたらく; missed: いた (居た) at the start of a sentence or after 、 (そこに、いた。), そうかい before ？ or ！ (あ、そうかい？ is read as 爽快), 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
 
 ## Architecture
 
@@ -81,6 +82,8 @@ Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい�
 **Chrome:** the same manifest and files. `src/service-worker.js` only loads the scripts of `background.scripts` in the same order, because Chrome has no background page. The browser may stop the background at any time (Firefox 30 s after the last message, even while it is computing), so keep no state there that cannot be rebuilt, answer long requests in parts (`more` in `answer()`), and use neither the DOM nor `XMLHttpRequest`.
 
 **Web version:** `index.html` + `web/app.js` + `web/worker.js` load the same `src/engine/` and `dict/` files. GitHub Pages serves the root of `main`, so **pushing to `main` publishes the web version**.
+
+**LunaTranslator bridge (`luna/`, experimental, not in the package):** `server.cjs` converts lines of visual novels for LunaTranslator's embedded translation; `selfbuild.py` is the plugin that calls it. `engine.cjs` takes the engine files from `background.scripts` in `manifest.json` and the bundled kuromoji, whose `fetch` it replaces while the dictionary loads. `convert-line.cjs` handles the games' markup, line breaks, name labels and Shift-JIS. `vn-cases.cjs` holds example sentences; `GAPS` lists those the engine does not get right yet, and `npm test` says when one of them changes. `luna/README.md` has the reasons for all this.
 
 **Engine (`src/engine/`):** plain scripts that attach to a global `SK` object, so load order matters. `SK.convert` (one string), `SK.convertRun` (several nodes) and `SK.convertRuby` (furigana, looked up by its base kanji) are the entry points. The first two go through these steps, in this order:
 
@@ -121,7 +124,7 @@ The training pipelines need large downloads that are not in the repository; READ
 ## Changes that touch several files
 
 - **New engine file:** add it to the script lists in `manifest.json`, `src/service-worker.js`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
-- **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`. The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
+- **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`, `luna/server.cjs` (`DEFAULTS`; `npm test` compares them with `content.js`). The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
 - **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` in the root already are).
 - **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.
 - **Release:** raise the version in `manifest.json`, `package.json`, `package-lock.json` (`npm install --package-lock-only`) and the script addresses in `index.html` (`?0.12.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release. `npm run sign` often ends with "fetch failed" although Mozilla has signed the version: check with `node amo-status.cjs` before uploading again (a version number is accepted only once). README「リリース」 has the full order.

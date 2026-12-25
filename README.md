@@ -217,6 +217,7 @@ eval-aozora.cjs          並行コーパスで誤変換・変換漏れを数え�
 measure.cjs              精度の数字をまとめて測る(npm run accuracy)
 browser-test/            本物の Firefox と Chrome で確かめる(npm run test:browser)。run.py が本体、browsers.py が操作、www/ が試験のページ
 convert-file.cjs         プレーンテキストの一括変換
+luna/                    ノベルゲームの文を変換するサーバーと LunaTranslator のプラグイン(試験中。luna/README.md)
 compare-aozora.py        1 作品を URL 2 つから取得して文字一致率を見る簡易版
 make-updates.cjs         署名済みの .xpi から updates.json を作る
 amo-status.cjs           Mozilla に送った版の状態を見る・署名済みの .xpi を取る
@@ -1154,7 +1155,7 @@ Ryzen 5 7500F で 3,500 字、GPU で 1.5 万字）。正仮名くんは 27MB、
 
 ```
 npm install                  # 初回のみ(kuromoji・web-ext)
-npm test                     # 回帰テスト(node test-engine.cjs)
+npm test                     # 回帰テスト(node test-engine.cjs と node luna/test.cjs)
 npm run accuracy             # 精度の数字をまとめて測る(node measure.cjs、8 スレッドで 50 秒ほど)。規則や表を変える前と後に走らせて比べる
 npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 4 分、4 スレッドで 8 分ほど)
 npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リリース」を参照)

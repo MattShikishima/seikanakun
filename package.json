@@ -3,7 +3,7 @@
   "version": "0.12.0",
   "description": "現代仮名遣いを歴史的仮名遣ひに変換する Firefox 拡張機能とウェブ版",
   "scripts": {
-    "test": "node test-engine.cjs",
+    "test": "node test-engine.cjs && node luna/test.cjs",
     "test:browser": "python3 browser-test/run.py",
     "accuracy": "node measure.cjs",
     "lint": "web-ext lint --self-hosted",
