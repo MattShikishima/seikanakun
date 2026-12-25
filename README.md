@@ -14,8 +14,9 @@
   片仮名の語も戦前の書き方にする（インターネツト・ラヂオ。設定で切れる）。
 * **kuromoji.js**（形態素解析）＋ **Wiktionary 由来の辞書** ＋ 小さな **ニューラルネット**で動く。
 
-> **状態：v0.11.0**（[変更履歴](CHANGELOG.md)）。青空文庫の新仮名／旧仮名の並行版（検証用 56 作品）で、適合率 98.7%・再現率 96.9%。
-> 今のウェブの文の、同音の語がある仮名書き（難しい所だけを集めた試験）では、変えた 66 か所のうち 60 が正しい。詳しくは [評価](#評価)。
+> **状態：v0.12.0**（[変更履歴](CHANGELOG.md)）。青空文庫の新仮名／旧仮名の並行版（検証用 56 作品）で、適合率 98.6%・再現率 97.1%。
+> 今のウェブの文の、同音の語がある仮名書き 898 か所では、変えた 629 か所のうち 618 が正しく、
+> ふつうのページで変わった所から選んだ 600 か所には誤りが無かった。詳しくは [評価](#評価)。
 
 [インストール](#インストール) ・ [設定](#設定) ・ [いまの限界](#いまの限界) ・ [表記の方針](#表記の方針) ・ [仕組み](#仕組み) ・
 [評価](#評価) ・ [開発](#開発) ・ [ロードマップ](#ロードマップ) ・ [ライセンスの注意](#ライセンスの注意)
@@ -989,7 +990,7 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 
 * **手で作った現代文の 167 語**（`train/hand-kana.txt`）。じしん・こうえん のような難しい語を多めに入れてある。学習には使っていないが、
   しきい値とモデルを選ぶ時に見ている。
-* **調整用の作品の漢字の語を仮名書きにした 3 万語**（`data/kana-words.jsonl.gz`）。答えは、語の表の綴り（0.12.0 で 171 行直した）。
+* **調整用の作品（うち 15 作品）の漢字の語を仮名書きにした 3 万語**（`data/kana-words.jsonl.gz`）。答えは、語の表の綴り（0.12.0 で 171 行直した）。
 
 | | | 正しく変えた | 変えるべきだが変えなかった | 誤って変えた | 変えない語を変えなかった |
 |---|---|---|---|---|---|
@@ -1021,12 +1022,12 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 * **既に旧仮名の本文**（火の鳥・それから の旧仮名版、21.4 万字）を入力した時に変わるのは 68 箇所（大書きを除く。0.11.0）。
   ほとんどは、底本の現代式の綴り（堪え・抑え・換え 等）を直したもの。はっきりした誤りは 9 箇所で、旧仮名と分かる目印の無い文で起きる
   （言ひたいだけ → 言ひたひだけ・まつくらい → まつくらゐ・あらう筈 → あらふ筈 等）。
-* **実機確認**: Firefox（ヘッドレス）に入れて、本文・ルビ・除外要素（`textarea`・`code`）・設定の切り替え・サイトごとの切り替え・自動更新を、
-  テスト用のページで版ごとに確かめる。ウェブ版も同じ。
+* **実機確認**: Firefox と Chrome（ヘッドレス）に入れて、本文・ルビ・除外要素（`textarea`・`code`）・設定の切り替え・サイトごとの切り替え・
+  変換中に書き換わるページを、`npm run test:browser` で確かめる。前の版からの更新は `--old` で、ウェブ版は手で確かめる。
 
 ### 大きさと速さ
 
-署名済みの `.xpi` は 26.7MB（kuromoji の辞書が 18MB）。26 万字のページの変換は、Firefox で 2.8 秒、語の見分けも入れると 4.1 秒
+署名済みの `.xpi` は 26.7MB（うち kuromoji の辞書が 18MB。署名前は 23.9MB）。26 万字のページの変換は、Firefox で 2.8 秒、語の見分けも入れると 4.1 秒
 （Core i7-7700、0.10.0）。平仮名の多い小説では、語の見分けの候補が増えて、もう少し掛かる。0.11.0 は Node で測って 1 万字あたり
 138 → 128 ミリ秒、語の見分けも入れて 234 → 206 ミリ秒で、少し速い。
 
@@ -1155,7 +1156,7 @@ Ryzen 5 7500F で 3,500 字、GPU で 1.5 万字）。正仮名くんは 27MB、
 npm install                  # 初回のみ(kuromoji・web-ext)
 npm test                     # 回帰テスト(node test-engine.cjs)
 npm run accuracy             # 精度の数字をまとめて測る(node measure.cjs、8 スレッドで 50 秒ほど)。規則や表を変える前と後に走らせて比べる
-npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、4 分ほど)
+npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 4 分、4 スレッドで 8 分ほど)
 npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リリース」を参照)
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
@@ -1167,7 +1168,7 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --model -
 `src/engine` の写しを同じように測れる。`npm run test:browser -- --only cases` のように、ブラウザの試験の一部だけを走らせることもできる
 （使い方は `browser-test/run.py` の頭）。ページの字を書き換える `content.js` を直した時は、必ず走らせる。
 
-要る物は Node（20 以降。26 で確かめている）と、Firefox 140 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）。
+要る物は Node（20 以降。26 で確かめている）と、Firefox 140 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）、`build:chrome` に `unzip`。
 モデルや表を作り直す時だけ、各節に書いた大きなデータと PyTorch などが要る。
 
 ### Firefox に読み込む
@@ -1209,7 +1210,8 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 
 ### リリース
 
-1. 版数を `manifest.json` と `package.json` の両方で上げ、`CHANGELOG.md` と、この README の頭の「状態」を直す。
+1. 版数を `manifest.json`・`package.json`（`npm install --package-lock-only` で `package-lock.json` も）と、`index.html` のスクリプトの番地
+   （`?0.12.0`。`CHANGELOG.md` の頭の版と違うと `npm test` が落ちる）で上げ、`CHANGELOG.md` と、この README の頭の「状態」を直す。
 2. `npm run sign` で Mozilla に送って署名する（AMO 非掲載）。署名済みの `.xpi` は `web-ext-artifacts/` に出る。「fetch failed」で終わっても、
    署名は済んでいることが多い。**送り直す前に** `node amo-status.cjs` で見て、済んでいれば `node amo-status.cjs <版> OUT.xpi` で取る
    （同じ版数は二度と送れない）。
@@ -1276,7 +1278,8 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
   AI（Anthropic の Claude）が付けた答えと、ModernBERT-ja 30M（SB Intuitions、MIT）を学習し直したモデルの答えも使った。解析には unidic-lite と
   旧仮名口語UniDic を使った。本文そのものは同梱も再配布もしていない。重みは文脈モデルと同じ考え方で MIT で配布し、
   出典を表示する（`NOTICE`）。`sense-model.json` に入っている読みと綴りの一覧は、ルビの読みの表から取ったもので CC BY-SA 4.0。
-* **`aozora/`・`data/kana-words.jsonl.gz`（評価用コーパス）**：青空文庫の著作権切れ作品の本文と、そこから作った行（答えの綴りは上の語の表から。CC BY-SA 4.0）。配布パッケージには含めない。
+* **`aozora/`・`data/kana-words.jsonl.gz`（評価用コーパス）**：青空文庫の著作権切れ作品の本文と、そこから作った行（新仮名の本文は 旧仮名口語UniDic で解析して作り、答えの綴りは上の語の表から。
+  辞書そのものは含めない。CC BY-SA 4.0）。配布パッケージには含めない。
 * **使わないもの**：市販の国語辞典（広辞苑・大辞林等）は、綴りを確かめるために引くだけで、そのデータは入れない（著作権上できない）。
   出所の分からない変換辞書も使わない。
 * **配布パッケージ**には拡張機能の実行に要るものだけを入れる（`web-ext-config.mjs`）。
