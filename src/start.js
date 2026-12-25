@@ -27,9 +27,11 @@
     });
     const go = () => {
       if (!seen) return;
-      if (innerWidth || innerHeight) { watch.disconnect(); if (size) size.disconnect(); start(late); return; }
+      if (innerWidth || innerHeight) { watch.disconnect(); if (size) size.disconnect(); removeEventListener("resize", go); start(late); return; }
       // 見えるようになると、一番外の要素に大きさが付く。頁が document.open() で書き直すと、その要素が替わる
+      // 幅を決めてある頁(html { width: 980px })では要素の大きさが変わらないので、窓の知らせも見る
       if (!size) size = new ResizeObserver(go);
+      addEventListener("resize", go);                      // document.open() で外れるので、そのたびに(二度足しても一つ)
       if (root !== document.documentElement && (root = document.documentElement)) size.observe(root);
     };
     watch.observe(document, { childList: true, subtree: true, characterData: true });

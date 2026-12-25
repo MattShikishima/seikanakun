@@ -141,7 +141,7 @@ globalThis.SK = globalThis.SK || {};
     const opened = /[「『（(〈《]/.test(marks), joined = !!q && !/[「『（(〈《」』）)〉》。．！？!?]/.test(marks);   // joined: 前の句と 1 つの文
     if (joined && (/を$/.test(clause) || q.pos === "連体詞")) return false;      // 矢を、いた(射た)・この、いたさ(痛さ)
     if (/^[…―─・]/.test(s) && /^[いっ]/.test(sf(tokens.slice(i + 2).find((t) => !/^[…―─・]+$/.test(t.surface_form))))) return false;   // いた……い
-    if (sf(tokens[i + 1]) === "たら") return true;                             // もし、いたら(至らない は いたら|ない と割れる)
+    if (sf(tokens[i + 1]) === "たら") return !/^いたらな[くさかけ]/.test(rest(tokens, i));       // もし、いたら(至らない は いたら|ない、至らなくて は い|たら|なく と割れる)
     if (/^[？?]/.test(s)) return true;                                       // いた？
     if (!end) {
       if (/^(よ|ぞ|ぜ|わ|ね|な|か|けど|けれど|けれども|から|ので|のに|なら|だろ|らしい|らしく|らしかっ)$/.test(s)) return true;
@@ -177,20 +177,24 @@ globalThis.SK = globalThis.SK || {};
     if (/(?:取って|とって|残して|持って|買って)(?:おいて|きて)?$|(?:取っ|とっ|残し)といて$/.test(before(tokens, k + 1))) return true;                             // 取っておいて……いるから
     if (/(?:人[前分]|人数分|時間|おやつ|どうしても)$/.test(before(tokens, k + 1))) return true;
     if (q.pos === "動詞") return !!q.conjugated_form && /^連用/.test(q.conjugated_form) && /^いる(?:[？?]|の[？?。]|よ|なら)/.test(rest(tokens, i));      // のり、いる？・はさみ、いるの？
-    if (q.pos === "名詞") return q.pos_detail_1 !== "副詞可能" && !QTY.test(sf(q)) && !counted(tokens, k) && !/(?:[どこそ]こ|あそこ|中|前|上|下|横|隣)$/.test(sf(q)) && !(LIVING.test(before(tokens, k + 1)) && !ME_YOU.test(sf(q)));
+    if (q.pos === "名詞") return q.pos_detail_1 !== "副詞可能" && !(q.pos_detail_2 === "人名" && /^[一-鿿々]{2,}$/.test(sf(q)) && !/^(?:小豆|若菜|松明|若布|山葵|胡椒)$/.test(sf(q)) && !/^いる(?:もの|物)/.test(rest(tokens, i))) && !QTY.test(sf(q)) && !counted(tokens, k) && !/(?:[どこそ]こ|あそこ|中|前|上|下|横|隣)$/.test(sf(q)) && !(LIVING.test(before(tokens, k + 1)) && !ME_YOU.test(sf(q)));
     return q.pos === "助詞" && !(sf(q) === "も" && /^(いつ|とて)$/.test(sf(tokens[k - 1]))) && !/^[てで]$/.test(sf(q)) || /ないで$/.test(before(tokens, k + 1));
   }
   const NEED_BARE = /[こそど]いつ$|(?:保証|証|代理|立会|仲介|後見|助っ|付添|添|介)人$|(?:保護|業|医|責任|同伴|介護)者$|[人男女]手$|助手$|(?:^|[^ぁ-ゖ一-鿿])(?:後|あと)$|[何数0-9０-９一二三四五六七八九十百千](?:枚|個|本|冊|つ|杯|台|缶|袋|箱|円)$|(?:人数分|人前|用|おやつ|おつり|大勢用)$|(?:飴|あめ)ちゃん$|(?:芋|いも|豆|まめ|いなり|揚げ|あげ|粥|かゆ)さん$/;
   const lineTo = (tokens, i) => tokens.slice(Math.max(0, i - 24), i).map(sf).join("").replace(/^.*[。．！？!?\n「『」』]/s, "");
-  const needBare = (end, r, line = end) => /^いる/.test(r) && (/^いる(?:もの|物|分(?!か)|だけ(?![でだ。、！…」]|$))/.test(r) || (ME_YOU.test(end) && /^いる(?:[？?]|か(?:な|[？?。]|$))/.test(r)) || NEED_BARE.test(end) || (/(?:[猫犬魚鳥虫]|菓子|誰か|だれか)$/.test(end) && /^いる(?:人|方)/.test(r)) || (/(?:[子仔][猫犬]|金魚|[焼煮]き?魚)$/.test(end) && /^いる(?:[？?]|の[？?])/.test(r)) || (/[一-鿿]とり$/.test(end) || (/(?:^|[^ぁ-ゖ])ここ$/.test(end) && !/^いる(?:から|ので)/.test(r))) || thingFirst(line) ||
-    /(?:[うくぐすつぬぶむる]には|ために|のに|するなら|るなら)[、，]?[^、。，．！？!?はがもで]{1,8}$/.test(line));
+  const needBare = (end, r, line = end) => /^いる/.test(r) && ((/^いる(?:もの|物|分(?!か)|だけ(?![でだ。、！…」]|$))/.test(r) && !(/(?:大勢|おおぜい|多勢|多数)$/.test(end) && /^いるもの/.test(r))) || (ME_YOU.test(end) && /^いる(?:[？?]|か(?:な|[？?。]|$))/.test(r)) || NEED_BARE.test(end) || (/(?:[猫犬魚鳥虫]|菓子|誰か|だれか)$/.test(end) && /^いる(?:人|方)/.test(r)) || (/(?:[子仔][猫犬]|金魚|[焼煮]き?魚)$/.test(end) && /^いる(?:[？?]|の[？?])/.test(r)) || (/[一-鿿]とり$/.test(end) || (/(?:^|[^ぁ-ゖ])ここ$/.test(end) && !/^いる(?:から|ので)/.test(r))) || thingFirst(line) ||
+    /(?:[うくぐすつぬぶむる]には|ために|(?<!い|て|で|あ)[うくぐすつぬぶむる]のに|するなら|るなら)[、，]?[^、。，．！？!?はがもで]{1,8}$/.test(line));
   // 物の名を先に言って人が続く時は 要る(お茶、お父さんいる？・この鍵、あんたいるんでしょ？)。部室、先輩いる？ は 居る
-  const thingFirst = (line) => { const m = /(?:^|[、，])([^、，]*(?:[一-鿿々ァ-ヺー]|これ|それ|あれ|どれ))[、，]([^、，]{1,8})$/.exec(line); return !!m && LIVING.test(m[2]) && !LIVING.test(m[1]) && !PLACE.test(m[1]) && !/(?:今|昔|時|頃|日|朝|昼|夜|晩|夕方|夕べ|[週月年]|放課後|結局|実際|最近|正直|一応|多分|途中|以外|本当|[ァ-ヺー]{3,})$/.test(m[1].replace(/(?:コーヒー|チケット|プリント|アイス|ジュース|クッキー|ケーキ)$/, "物")); };
+  const thingFirst = (line) => { const m = /(?:^|[、，])([^、，]*(?:[一-鿿々ァ-ヺー]|これ|それ|あれ|どれ))[、，]([^、，]{1,8})$/.exec(line); return !!m && LIVING.test(m[2]) && !/[たるいなうくむぶぬすつぐ]人$/.test(m[2]) && !LIVING.test(m[1]) && !PLACE.test(m[1]) && !/(?:電車|バス|船|車両|番組|映画|ドラマ|漫画|動画|写真|会議|会|授業|試合|話|チーム|クラス|県|市|町|村|国|今|昔|時|頃|日|朝|昼|夜|晩|夕方|夕べ|[週月年]|放課後|結局|実際|最近|正直|一応|多分|途中|以外|本当|[ァ-ヺー]{3,})$/.test(m[1].replace(/(?:コーヒー|チケット|プリント|アイス|ジュース|クッキー|ケーキ)$/, "物")); };
   function iruOk(tokens, i) {
     const t = tokens[i], pv = tokens[i - 1], nx = tokens[i + 1], s = t.surface_form;
     if (s === "い" && !followsIchidanStem(nx)) return false;
     // 言うといたら・洗うといて(ておく)。う を変えなかった所(skFix)の後の と|い は 居る ではない
     if (s === "い" && sf(pv) === "と" && tokens[i - 2] && tokens[i - 2].skFix && /う$/.test(sf(tokens[i - 2]))) return hold(t);
+    // 躊躇いなく・揶揄いました・見境いなく・相違いない・100メートルいない(以内)。これらの語が居ることは無い
+    if (s === "い" && nx && /(?:躊躇|揶揄|微笑|嘲笑|流離|相違|見境|遠慮|際限|メートル|キロ|センチ)$/.test(before(tokens, i))) return false;
+    // いたらなくて・いたらなさ(至らない)が い|たら|なく|て と割れた形
+    if (s === "い" && sf(nx) === "たら" && (!pv || pv.pos === "記号") && /^いたらな(?:く(?!な)|さ)/.test(rest(tokens, i))) return hold(t);
     // いずこ・いずく(何処)が い|ず|こ と割れた形
     if (s === "い" && sf(nx) === "ず" && /^[こく]/.test(sf(tokens[i + 2]))) return hold(t);
     // 〜て いただけません(頂けません)が い|た|だけ|ませ|ん と割れた形。「見て いた だけ です」は 居た
@@ -212,7 +216,7 @@ globalThis.SK = globalThis.SK || {};
       if (!ap && s === "いる" && needPaused(tokens, i)) { t.skNeed = t.skFix = true; return hold(t); }
       if (ap && (sf(nx) !== "た" || ap[0][ap[1] - 1].pos === "名詞" || (sf(ap[0][ap[1] - 1]) === "に" && /^(が|の|ん|から|けど|よ|ね|な|って|ぞ|わ|時|時分|頃|ころ|とき|人|奴|やつ|はず)$/.test(sf(tokens[i + 2]))))) return (s === "いる" && /(?:には|[何に]かが)$/.test(before(...ap)) && (t.skHold = t.skFix = true)) || iruOk(ap[0], ap[1]);
     }
-    if (s === "い" && nx && nx.basic_form === "ます" && pv && (pv.pos === "助詞" || pv.pos === "記号") && /^いま(?:したくし|したい(?!た)|してる|せんたくし|すぐ)/.test(rest(tokens, i))) return hold(t);
+    if (s === "い" && nx && nx.basic_form === "ます" && (!pv || pv.pos === "助詞" || pv.pos === "記号") && /^いま(?:したくし|したい(?!た)|してる|せんたくし|すぐ|すご[くい]|すんで[るい])/.test(rest(tokens, i))) return hold(t);
     if (!pv || pv.pos === "記号") return s === "い" && !!nx && nx.pos === "助動詞" && (/^(ます|ない|ぬ)$/.test(nx.basic_form) || (nx.basic_form === "た" && itaOk(tokens, i) && (t.skHold = t.skFix = true)));   // 文脈モデルに戻させない
     // 40人近くいます・3人以上いた。２週間ほどいた|だく は別
     if (s === "い" && aux0(nx) && /^(以上|以下|近く|ほど|程度|あまり|余り|前後|も)$/.test(pv.surface_form) && counted(tokens, i - 2) && !(sf(nx) === "た" && /^(だ|[いきくけこ])/.test(sf(tokens[i + 2])))) return true;
@@ -257,7 +261,11 @@ globalThis.SK = globalThis.SK || {};
     if (/^(くらい|ぐらい)$/.test(pv.surface_form)) return s === "いる" ? !!tokens[i - 2] && COUNTER.test(sf(tokens[i - 2])) : s === "い" && aux;
     // 物の後の いる は 要る(傘いる？・電池いるよ)
     if (pv.pos === "名詞" && s === "いる" && (/^(一般|サ変接続)$/.test(pv.pos_detail_1) || (pv.pos_detail_1 === "固有名詞" && pv.pos_detail_2 !== "地域" && !(pv.pos_detail_2 === "人名" && !/[ァ-ヺー]$/.test(pv.surface_form)))) && !/[0-9０-９一二三四五六七八九十百千何数].?$/.test(before(tokens, i)) && (/[一-鿿ァ-ヺー]$/.test(pv.surface_form) || (pv.word_type === "KNOWN" && pv.surface_form.length > 1)) && /^(？|\?|よ|の|か|ん|ね|な|じゃん|っけ|なら|って|だろ|でしょ|から|し|わ|ぞ|人|方|日)$/.test(sf(nx))) { t.skFix = true; return hold(t); }
+    // 簡単そうでいて・強気でいて・きれいでいたい: で が助動詞 だ の連用形と読まれた所
+    if (((s === "い" && aux) || (s === "いよ" && sf(nx) === "う")) && sf(pv) === "で" && pv.pos === "助動詞" && tokens[i - 2] && (tokens[i - 2].pos_detail_1 === "形容動詞語幹" || (/^(そう|さう|よう|やう|みたい)$/.test(sf(tokens[i - 2])) && tokens[i - 2].pos === "名詞")) && !/^いて(?:座|[えぇ])/.test(rest(tokens, i))) return true;
     if (pv.pos !== "助詞" || !IRU_PREV.test(pv.surface_form)) return false;
+    // 仕事でいる物・学校でいるもの は 要る
+    if (s === "いる" && sf(pv) === "で" && pv.pos_detail_1 === "格助詞" && tokens[i - 2] && tokens[i - 2].pos === "名詞" && !LIVING.test(before(tokens, i - 1)) && /^いる(?:物|もの(?![のだで])|書類|道具|材料)/.test(rest(tokens, i))) return hold(t);
     // 頭が|い|たい・目に|い|たい は 痛い
     if (s === "い" && nx && nx.basic_form === "たい" && ((pv.surface_form === "が" && !PERSON.test(sf(tokens[i - 2]))) || (/^[にで]$/.test(pv.surface_form) && ILL.test(sf(tokens[i - 2]))))) return hold(t);
     // 1字の語幹「い」は の・と の後では他の語の断片が多い(立ちの|い|て=退いて、結び目と|い|て=解いて)
@@ -270,6 +278,8 @@ globalThis.SK = globalThis.SK || {};
     if (pv.surface_form === "は" && /^(いる|いれ)$/.test(s) && (!pp || /^[\s　、。！？!?…]+$/.test(sf(pp)))) return hold(t);
     // 「部屋には いる / 中へは いる」は に+入る(はいる)の誤分割がある。「〜せずには いられない」は別
     const ppp = tokens[i - 3];
+    //   いるにはいる は、前の いる と同じに
+    if (s === "いる" && pv.surface_form === "は" && sf(pp) === "に" && ppp && sf(ppp) === "いる" && i > 3) return convertVerb(tokens, i - 3)[0] === "ゐ" || /(?:人|匹|誰|だれ)か$/.test(before(tokens, i - 3));
     //   がっ|こう|に|は|いる のように、前の語が名詞と読まれなかった所も同じ
     if (s === "いる" && pv.surface_form === "は" && /^(に|へ)$/.test(sf(pp)) && !/^(ず|ずに)$/.test(sf(ppp))) return hold(t);
     //   に|は|い には た・ます・ない が続く形だけ(そこにはいた・誰もここにはいません)。無料にはいた|し(致し)は別
@@ -435,7 +445,7 @@ globalThis.SK = globalThis.SK || {};
     // 行こう: 〜で・に・へ の後は 憩う ではない
     if (s === "いこ" && basic === "いく" && startsU(nx) && pv && /^(で|に|へ)$/.test(pv.surface_form)) return sure(t, "いか");
     // 〜を|さそ|う: 刺さう・差さう か 誘ふ か、前の語で決まるもの(lexicon.js)のほかは変えない。さそうと|する・思う、さそうだ。 は 刺さう
-    if (s === "さそ" && basic === "さす" && sf(nx) === "う" && sf(pv) === "を" && !/^(?:と|として|とし|とする)$/.test(sf(tokens[i + 2])) && !/^だ(?:[。、！!？?…」]|$)/.test(following(tokens, i + 1))) { hold(t); return s; }
+    if (s === "さそ" && basic === "さす" && sf(nx) === "う" && /^(?:を|も|へ|また|でも|だれか|誰か|どうやって)$/.test(sf(pv)) && !/^(?:と|として|とし|とする)$/.test(sf(tokens[i + 2])) && !/^だ(?:[。、！!？?…」]|$)/.test(following(tokens, i + 1))) { hold(t); return s; }
     if (/^(ちゃう|じゃう)$/.test(basic) && kana) {
       t.skHold = true;
       if (/^(ちゃ|じゃ)い$/.test(s) && nx && nx.basic_form === "られる") return s === "ちゃい" ? "ちゃゐ" : "ぢゃゐ";      // 話しちゃ|いられない(ては居られない)
@@ -450,6 +460,8 @@ globalThis.SK = globalThis.SK || {};
           const pp = tokens[i - 2];
           if (s === "いい" && basic === "いう" && sf(pv) === "と" && pp && pp.pos === "助動詞" && pp.surface_form === "た" && nx && /^[、「]$/.test(nx.surface_form)) return sure(t, "いひ");
           const naming = pv && pv.surface_form === "と" && pv.pos === "助詞" && nx && nx.pos === "記号" && pp && (pp.pos === "名詞" || pp.pos === "記号");
+          // 朝に飲むといい・元気だといい10のこと(句点が無い)。厭だといい出す は 言ふ
+          if (s === "いい" && basic === "いう" && sf(pv) === "と" && (!nx || nx.pos === "記号" || /^[0-9０-９]/.test(sf(nx))) && tokens[i - 2] && (/^(?:動詞|形容詞)$/.test(tokens[i - 2].pos) || (tokens[i - 2].pos === "助動詞" && tokens[i - 2].conjugated_form === "基本形" && !/^(?:う|よう)$/.test(sf(tokens[i - 2]))))) hold(t);
           if (!followsRenyo(nx, basic) && !naming) return s;
         } else if (cf === "未然形") {
           if (!followsMizen(nx)) return s;
@@ -588,7 +600,7 @@ globalThis.SK = globalThis.SK || {};
   //   落ち着いた言葉の続く所(電車が来ないよう。事故かしら)は 様。指図になる動詞は数え切れないので、叫びになる動詞の方を並べる。
   //   気持ちの語のほかは、後に文が続くなら、それが助けを求める文か同じ叫び(YO_PLEA)の時だけ叫びとみる(血が止まらないよう。どうしよう / 血が止まらないよう。医者を呼べ)。
   //   「、」の前は目的の 様 が多い(寂しくないよう、・よく眠れるよう、・見つからないよう、)
-  const YO_END = /^(?:[。、！？!?…‥」』）)～〜ー♪♡☆―─ \t　\n]|っ(?:[。！!…」』～〜]|$)|ぅ|う(?:[。、！!…」』]|$)|$)/;
+  const YO_END = /^(?:[。、！？!?…‥」』）)～〜ー♪♡☆―─ \t　\n\u2600-\u27bf\ud83c-\ud83e★]|[（(](?:笑|泣|涙|汗|怒)|[wｗ笑泣]+(?![a-zａ-ｚぁ-ゖ一-鿿])|っ(?:[。！!…」』～〜]|$)|ぅ|う(?:[。、！!…」』]|$)|$)/;
   // 感じる当人にしか言えない形容詞(〜が の人が主語になる。娘が嬉しいよう)と、相手や物にも言うもの(弟が怖いよう・荷物が重いよう・妹が欲しいよう は当人の叫び)
   const FEEL_SELF = /^(痛い|いたい|寒い|さむい|暑い|熱い|あつい|眠い|ねむい|眠たい|ねむたい|苦しい|くるしい|寂しい|淋しい|さびしい|さみしい|悲しい|かなしい|辛い|つらい|嬉しい|うれしい|楽しい|たのしい|痒い|かゆい|だるい|しんどい|恥ずかしい|はずかしい|悔しい|くやしい|まぶしい|眩しい|くすぐったい|心細い)$/;
   const FEEL = new RegExp(`${FEEL_SELF.source}|^(怖い|恐い|こわい|重い|おもい|ひどい|おいしい|美味しい|欲しい|ほしい|たい)$`);
@@ -657,7 +669,9 @@ globalThis.SK = globalThis.SK || {};
     const p = pv.surface_form, ct = pv.conjugated_type || "", base = pv.basic_form;
     if ((p === "だ" && (ct === "特殊・ダ" || (pp && !/[んい]$/.test(sf(pp))))) || p === "です" || p === "ってば" || (p === "う" && pv.pos === "助動詞")) return true;
     let depth = 0, s = "", prior = "";                                                                   // depth: かぎ括弧の中(せりふ)か / s: 同じ文の前の部分 / prior: その前の文
-    for (let j = 0; j < i - 1; j++) {
+    let from = i - 1;                                                                                    // 長い文では、400 語より前の行の頭から数える
+    while (from > 0 && i - from < 4000 && (i - from < 400 || !/\n/.test(tokens[from - 1].surface_form))) from--;
+    for (let j = from; j < i - 1; j++) {
       const w = tokens[j].surface_form;
       if (/^[「『]/.test(w)) depth++; else if (/^[」』]/.test(w)) depth = Math.max(0, depth - 1);
       if (/[「『（(]$/.test(w)) s = prior = ""; else if (/[。！？!?\n]$/.test(w)) { if (s) prior = s; s = ""; } else s += w;
@@ -675,7 +689,7 @@ globalThis.SK = globalThis.SK || {};
     // まってる は まう ではない。あえない は 形容詞 と読まれる
     const v = tokens[k], vb = sf(v) === "まっ" && v.basic_form === "まう" ? "まつ" : v.basic_form || "", tail = tokens.slice(k + 1, i).map(sf).join("");
     const lead = k < i - 1 ? s.slice(0, s.length - tokens.slice(k, i - 1).map(sf).join("").length) : s;
-    const said = depth > 0, comma = after.startsWith("、"), shout = /^[！!っぅう～〜ー♪]/.test(after), dots = /^[…‥]/.test(after), stop = after.startsWith("。");
+    const said = depth > 0, comma = after.startsWith("、"), shout = /^[！!っぅう～〜ー♪♡☆★\u2600-\u27bf\ud83c-\ud83e]|^[（(](?:笑|泣|涙|汗|怒)|^[wｗ笑泣]/.test(after), dots = /^[…‥]/.test(after), stop = after.startsWith("。");
     const me = YO_ME.test(lead), alone = YO_LEAD.test(lead.replace(/^.*(?:いよう、*|よう、+)/, "")), ga = /が$/.test(lead), topic = !me && /は/.test(lead);
     // 同じせりふの次の文
     const next = comma ? "" : bare((broke ? cont : after).split(/[」』]/)[0].replace(/^[。…‥、！!？?♪～〜ーっぅう\s　]+/, "").split(/(?<=[。！？!?\n])/)[0]).replace(/[。…！!\s]+$/, "");
@@ -914,7 +928,7 @@ globalThis.SK = globalThis.SK || {};
   function convertAux(tokens, i) {
     const t = tokens[i], s = t.surface_form, pv = tokens[i - 1];
     // よごすまい・見まい(打消の推量)。語の見分けが 舞ひ と取り違えないように
-    if (s === "まい" && pv && pv.pos === "動詞" && !/^(連用タ接続|命令)/.test(pv.conjugated_form || "")) return sure(t, s);
+    if (s === "まい" && pv && pv.pos === "動詞" && !/^(連用タ接続|命令)/.test(pv.conjugated_form || "") && sf(pv) !== "おす" && !(sf(pv) === "し" && /^(?:まで|にゃ|です|の)/.test(following(tokens, i)))) return sure(t, s);      // しまいまで・おすまいは(住まひ)は別
     // 乗りこん|じゃ|う・作っ|ちゃ|う: ちゃう(てしまふ)の割れた形
     if (s === "う" && pv && /^(ちゃ|じゃ)$/.test(pv.surface_form) && tokens[i - 2] && tokens[i - 2].conjugated_form === "連用タ接続") return sure(t, "ふ");
     if (startsU(tokens[i + 1])) {
@@ -962,20 +976,31 @@ globalThis.SK = globalThis.SK || {};
   // か+のう の前の語。実現かのう・二十四時間かのう・以上かのう・さいせいかのう(可能)は除く
   const kaNoun = (t) => /^(まだ|もう|そう|どう|なぜ)$/.test(sf(t)) || (t.pos === "名詞" && !/^(サ変接続|接尾|数)$/.test(t.pos_detail_1) && (t.pos_detail_1 === "代名詞" || (/[一-鿿]/.test(sf(t)) && !/^(以[上下内外前後降]|未満|同時|単独|常時|随時|無料|有料|可|不)$/.test(sf(t)))));
   // 印は同じせりふの中だけで探す(「まだ遊ぶのう！」と孫がだだをこねるのを、わしは笑って見ておった)。せりふの外の のう には、地の文だけを見る
+  const VOICES = new WeakMap();   // 長い文で何度も数え直さない
   function sameVoice(tokens, i) {
-    const text = tokens.map(sf).join(""), at = tokens.slice(0, i).map(sf).join("").length;
-    let d = 0, from = 0, out = "";
-    for (let k = 0; k < text.length; k++) {
-      if (/[「『]/.test(text[k])) { if (!d++) from = k + 1; }
-      else if (/[」』]/.test(text[k]) && d) { if (!--d && from <= at && at <= k) return { all: text.slice(from, k), said: true }; }
-      else if (!d) out += text[k];
+    let v = VOICES.get(tokens);
+    if (!v) {
+      const text = tokens.map(sf).join(""), said = [];
+      let d = 0, from = 0, out = "", at = 0;
+      for (let k = 0; k < text.length; k++) {
+        if (/[「『]/.test(text[k])) { if (!d++) from = k + 1; }
+        else if (/[」』]/.test(text[k]) && d) { if (!--d) said.push({ from, to: k, all: text.slice(from, k), said: true }); }
+        else if (!d) out += text[k];
+      }
+      if (d) said.push({ from, to: Infinity, all: text.slice(from), said: true });
+      VOICES.set(tokens, v = { said, told: { all: out, said: false }, at: tokens.map((t) => { const p = at; at += t.surface_form.length; return p; }), n: 0 });
     }
-    return d && from <= at ? { all: text.slice(from), said: true } : { all: out, said: false };
+    const at = v.at[i];
+    while (v.n > 0 && v.said[v.n - 1].to >= at) v.n--;
+    while (v.n < v.said.length && v.said[v.n].to < at) v.n++;
+    const s = v.n < v.said.length && v.said[v.n].from <= at ? v.said[v.n] : v.told;
+    if (s.elder === undefined) { s.elder = ELDER.test(s.all); s.child = CHILD_TALK.test(s.all); }
+    return s;
   }
   function nouOk(tokens, i, ka) {
     const pv = tokens[i - 1], pp = tokens[i - 2], p = sf(pv), after = following(tokens, i);
     if (!pv) return false;
-    const { all, said } = sameVoice(tokens, i), elder = ELDER.test(all), child = CHILD_TALK.test(all);
+    const { all, said, elder, child } = sameVoice(tokens, i);
     if (/(?:くれ|もらえ)[んぬ]か$/.test(before(tokens, ka ? i + 1 : i).replace(/のう$/, ""))) return true;                     // 預かってくれぬかのう
     if (/^[？?]/.test(after)) {
       const w = ka ? pv : p === "か" ? pp : null;                                                           // 飯はまだかのう？・元気にしておるかのう？
@@ -1037,7 +1062,7 @@ globalThis.SK = globalThis.SK || {};
   // 旧仮名の引用・古文は kuromoji の解析が乱れ、変換すると崩れる。現代文にはまず現れない
   // 綴りを含む文(句点・改行で区切った単位)は、そのまま通す。
   // かう は、かうして・かういふ のような続きの時だけ目印にする(からかうしかない・からかういい機会 は今の文)。
-  const HIST_MARK = /ゐ[るたてまなられりつ]|(?:[ぁ-ゖ一-鿿](?!ゑ(?:びす|み)))ゑ|でせう|ませう|だらう(?!ま|れ|な|ご|だら|ち[にのはでがも]|がい[しをや薬]|る[させ]|しろ|け[たてるよ]|か[っんぶ]|とう)|[はがもで]あらう|たらう(?=[。、ねよ」]|と(?!う)|が(?!い)|か(?!が|れ|っ|ん|ぶ|り)|$)|やう(?:に|な(?![ぎじずづ]|され|り[声ごを]))|さう[しで]|(?<![一-鿿むたかつ])かう(?:し(?:[てた]|よう|ちや|ま[しすせ]|な[けさ])|い(?:ふ|ひ|は[れん]|つ[たてちと]))|[言云思]ふ|といふ|[言云思]ひ[まて]|(?<![一-鿿])[言云思]は[なれずぬ]|なほ(?:、|さら|さう)|まづ[、は第]|候ふ|(?<![補支供配])給[ふひ]|わづか/;
+  const HIST_MARK = /ゐ[るたてまなられりつ]|(?:[ぁ-ゖ一-鿿](?!ゑ(?:びす|み)))ゑ|でせう|ませう|だらう(?!ま|れ|な|ご|だら|ち[にのはでがも]|がい[しをや薬]|る[させ]|しろ|け[たてるよ]|か[っんぶ]|とう)|[はがもで]あらう|たらう(?=[。、ねよ」]|と(?!う)|が(?!い)|か(?!が|れ|っ|ん|ぶ|り)|$)|やう(?:に|な(?![ぎじずづ]|され|り[声ごを]))|さう[しで]|(?<![一-鿿むたかつ])かう(?:し(?:[てた]|よう|ちや|ま[しすせ]|な[けさ])|い(?:ふ|ひ|は[れん]|つ[たてちと]))|[言云思]ふ|といふ|[言云思]ひ[まて]|(?<![一-鿿])[言云思]は[なれずぬ]|なほ(?:、|さら|さう)|まづ[、は第]|候ふ|(?<![補支供需配時日週月年有昇減俸恩女自発受初任薪])給[ふひ]|わづか/;
   function historicalSpans(text) {
     if (!HIST_MARK.test(text)) return null;
     const spans = [];
@@ -1147,7 +1172,7 @@ globalThis.SK = globalThis.SK || {};
     const c = text.split("");
     for (let i = 1; i < c.length; i++) {
       const ch = c[i], b = c[i - 1];
-      if (!isKanaCh(b)) continue;
+      if (!isKanaCh(b) || (/[ヽヾ]/.test(ch) && /^[ 　]?[(（｡ﾟ゜]/.test(text.slice(i + 1, i + 3)))) continue;                 // 晴れるはずヽ(^o^)丿 は顔文字の腕
       if (ch === "ゝ" || ch === "ヽ") { const k = DAKU_B.indexOf(b); c[i] = k < 0 ? b : DAKU_A[k]; }        // 清音で繰り返す(たゞ ではない方)
       else if (ch === "ゞ" || ch === "ヾ") { const k = DAKU_A.indexOf(b); c[i] = k < 0 ? b : DAKU_B[k]; }   // 濁音で繰り返す(たゞ=ただ)
     }
@@ -1157,7 +1182,7 @@ globalThis.SK = globalThis.SK || {};
   // 解析の間だけ ！ とみる(同じ長さ)。残すもの: 二字までの声(あっ・ちょっ)、いたっ(痛)、ほかの語の形かもしれない伸ばし
   // (知らねぇ・うるせー＝ない・さい、だろぉ・行こー＝だろう・行こう)
   //   伸ばしを外すのは、文の終わりに来る語の時だけ。外来語や別の語(れんじゃー・さっかー・こえー＝怖い・うめさわー)は、外すと別の語に読まれる
-  const EMPH = /(?<![ーぁぃぅぇぉ〜～っッ])[ーぁぃぅぇぉ〜～っッ]+(?=[ 　]*(?:[！!？?。．、…‥―─」』）)♪♡☆\r\n]|$))/g;
+  const EMPH = /(?<![ーぁぃぅぇぉ〜～っッ])[ーぁぃぅぇぉ〜～っッ]+(?=[ 　]*(?:[！!？?。．、…‥―─」』）)♪♡☆★\u2600-\u27bf\ud83c-\ud83e\r\n]|[（(](?:笑|泣|涙|汗|怒)|$))/g;
   const JYA = "(?:[うくぐすつぬぶむるたない]ん|なん|[うのだ]|そう)じゃ";
   const LENGTHEN = {
     "ー": new RegExp("(?:[あさたなまやだいしちにみりうくぐすずつぬぶむるよぞ]|(?<!っ)か|(?<![さっ])わ|[まらがたさかろなばや]え|^え|^じゃ|じじゃ|" + JYA + ")$"), "ぁ": new RegExp("(?:[あかさたなまやわだ]|" + JYA + ")$"),
@@ -1271,10 +1296,10 @@ globalThis.SK = globalThis.SK || {};
   // ---- 漢字（かな）の読み仮名 ----------------------------------------------------------
   //   楕円（だえん）・磔刑（たっけい）のような括弧の中の読みは、ルビと同じく親文字で決まる(ruby.js の表)。
   //   括弧の前の漢字の並びを、長い方から順に引く(脳腫瘍（しゅよう）→ 腫瘍)。表で決まらない時は、これまでどおりの変換に任せる。
-  const READING = /([一-鿿㐀-䶿々]+)[（(]([ぁ-ゖ]{2,})(?=[）)、，,・　 ])/g;
+  const READING = /([一-鿿㐀-䶿々]+)[（(]([ぁ-ゖ]{2,})(?=[）)、，,・　 ／\/])/g;
   //   送り仮名のある語(重い（おもい）・向こう（むこう）)は、読みが同じ送り仮名で終はる時だけ、語ごとの表で決める(楽しい（かも）は読みではない)。
-  const READ2 = /([一-鿿㐀-䶿々]+([ぁ-ゖ]{1,3}))[（(]([ぁ-ゖ]{2,})(?=[）)、，,・　 ])/g;
-  const READ_NG = new Set("ごうら しばい さえき あこう ごうはら こうら ほうらん とくしょう おしん じんぼう すがい おけつ そくい".split(" "));
+  const READ2 = /([一-鿿㐀-䶿々]+([ぁ-ゖ]{1,3}))[（(]([ぁ-ゖ]{2,})(?=[）)、，,・　 ／\/])/g;
+  const READ_NG = new Set("かずき ふじこ おおえど おおえどせん かつじ いおり たまえ ふみえ すみえ ともえ なつえ かつえ まきえ かなえ みずえ あいざわ あいかわ ゆういち いとい のうし ごうら しばい さえき あこう ごうはら こうら ほうらん とくしょう おしん じんぼう すがい おけつ そくい".split(" "));
   function applyReadings(text, pieces, common) {
     if (!SK.rubyHist || !/[（(]/.test(text)) return;
     READ2.lastIndex = 0;
@@ -1289,8 +1314,8 @@ globalThis.SK = globalThis.SK || {};
         if (p && p.conv.length === p.L) { p.conv = p.conv.slice(0, o - p.start) + "い" + p.conv.slice(o - p.start + 1); p.cand = false; p.t.skHold = p.t.skFix = true; }
         continue;
       }
-      if (h === null) continue;
       const ps = pieces.filter((p) => p.start < at + n && p.start + p.L > at);
+      if (h === null) { for (const p of ps) p.t.skRead = true; continue; }      // 清い（きよい）は、人の名(清井)ではない
       if (ps.map((p) => p.conv).join("") !== h && !SK.spanReplace(pieces, at, n, h, "reading")) continue;
       for (const p of ps) p.t.skHold = p.t.skFix = p.t.skRead = true;
     }
@@ -1300,7 +1325,27 @@ globalThis.SK = globalThis.SK || {};
       const at = m.index + m[1].length + 1, n = m[2].length;
       let h = null;
       // 親文字で決まる綴りを先に、どの長さでも決まらなければ「その読みの語がどれも同じ綴り」で決める(五浦（ごうら）→ がうら のやうな、別の語しか無い読みは除く)
-      for (const strict of [true, false]) for (let i = Math.max(0, m[1].length - 6); i < m[1].length && h === null && (strict || !READ_NG.has(m[2])); i++) h = SK.rubyHist(m[1].slice(i), m[2], common, strict);
+      for (const strict of [true, false]) for (let i = Math.max(0, m[1].length - 6); i < m[1].length && h === null && (strict || !(READ_NG.has(m[2]) || (m[1][0] === "裕" && /^ゆう/.test(m[2])))); i++) h = SK.rubyHist(m[1].slice(i), m[2], common, strict);
+      // 全体では表に無い読み。終わりの語が表にあれば、そこだけ決める: 八坂神社（やさかじんじゃ）・上野公園（うえのこうえん）・人形町（にんぎょうちょう）・藤原氏（ふじわらうじ）
+      if (h === null) {
+        const inside = (p) => p.start < at + n && p.start + p.L > at, base = m[1];
+        // 読みと同じ仮名の別の語(間桐（まとう）は 纏ふ、和希（かずき）は 被き ではない)
+        const ps = pieces.filter(inside), word = m[2] !== "むこう" && !ps.some((p) => /^(?:助|副詞|接続|感動)/.test(p.t.pos) && !/^[など]$/.test(p.t.surface_form));      // 推定値（というか…）・彼氏（もういない）は読みではない
+        if (base.length > 1) for (const p of ps) if (((word && p.rule === "verb") || READ_NG.has(m[2]) || base[0] === "裕") && p.L === p.t.surface_form.length) { p.conv = SK.fullSizeKana(p.t.surface_form); p.cand = false; p.t.skHold = p.t.skFix = true; }
+        let done = null;
+        for (let k = 1; k < base.length && !done; k++) {
+          const end = base.slice(-k);
+          if (k === 1 ? (!/^[町氏]$/.test(end) || base === "杜氏") : !/[園社泉音館校院場店行港道会所城橋堂寺局庁駅線号室楼亭荘業団塔宮殿籠定書式典賞祭学]$/.test(end)) continue;     // 宗祐（そうゆう）のような人の名は、綴りが決まらない
+          for (let r = Math.min(n - 1, 5 * k); r >= (k > 1 ? 3 : 2) && !done; r--) { const x = SK.rubyHist(end, m[2].slice(-r), common, true); if (x !== null) done = [r, x, k]; }
+        }
+        const front = done && SK.rubyHist(base.slice(0, -done[2]), m[2].slice(0, n - done[0]), common, true);      // 前の語も表にあれば、全体が決まる: 上野（うえの → うへの）・東京都
+        if (front) h = front + done[1];
+        else if (done) {
+          const [r, x] = done, o = at + n - r, ps = pieces.filter((p) => p.start < at + n && p.start + p.L > o);
+          if ((ps[0].start === o && ps.map((p) => p.conv).join("") === x) || SK.spanReplace(pieces, o, r, x, "reading")) for (const p of pieces) if (p.start < at + n && p.start + p.L > o) p.t.skHold = p.t.skFix = true;
+        }
+        if (/^藤[田丸山木島野枝代]/.test(base) && /^ふじ(?!ん)/.test(m[2])) { const p = pieces.find((q) => q.start === at); if (p && p.conv.startsWith("ふじ") && p.L === p.conv.length) { p.conv = "ふぢ" + p.conv.slice(2); p.cand = false; p.rule = "reading"; p.t.skHold = true; } }
+      }
       if (h === null) {                                        // 表に無い読みは、見分けのモデル(sense.js)にも当て推量をさせない
         for (const p of pieces) if (p.start < at + n && p.start + p.L > at) p.t.skFix = true;
         continue;
@@ -1473,8 +1518,8 @@ globalThis.SK = globalThis.SK || {};
     return s.replace(/[^。！？!?\n]+/g, (seg) => /[ぁ-ゖ]/.test(seg) ? seg
       : seg.replace(/(?<=[一-鿿㐀-䶿々][ァ-ヶ]{1,3})(?:コト|トキ|トモ)/g, (m) => KATA_LIG[m]));
   }
-  const finish = (s, useOdoriji, style, cuts, map) => {
-    if (useOdoriji) s = SK.odoriji(s, cuts, map);
+  const finish = (s, useOdoriji, style, cuts, map, around) => {
+    if (useOdoriji) s = SK.odoriji(s, cuts, map, around);
     return style && style.ligature ? kataLigatures(s) : s;
   };
   // 踊り字を使ってよい所の印(SK.odoriji の cuts)を、語 1 つの出力の字ごとに作る
@@ -1613,7 +1658,8 @@ globalThis.SK = globalThis.SK || {};
         share(p.start, p.L, p.conv, p);
       }
     }
-    return out.map((x, k) => finish(x, useOdoriji, style, cuts[k], trace && trace.maps[k]));
+    const near = (k) => [out.slice(Math.max(0, k - 6), k).join("").slice(-3), out.slice(k + 1, k + 9).join("").slice(0, 8)];
+    return out.map((x, k) => finish(x, useOdoriji, style, cuts[k], trace && trace.maps[k], useOdoriji ? near(k) : null));
   };
 
   // 変えた所の訳(設定画面の「変換の訳を見る」)。convertRun と同じ変換をして、変わった語ごとに

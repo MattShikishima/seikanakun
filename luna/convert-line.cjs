@@ -67,7 +67,9 @@ const RULES = [
   // 文字飾り: <b>・</color>・<size=20>・<#ff0000>。<3 や <俺の>・<HPが低い> は本文
   [/<\/?[A-Za-z][A-Za-z0-9_-]*(?:[\s=/][^<>]*)?>|<#[0-9A-Fa-f]+>/y, (m) => [{ type: "mark", raw: m[0] }]],
   // RPG ツクールなど: \C[1]・\FS[20]・\w500・\!。\N[1](名前)・\V[1](変数)・\P[1] は語の代わりなので本文の側に残す
-  [/[\\\x1b][NVP]\[\d+\]/iy, (m) => [{ type: "text", raw: m[0] }]],
+  // \N と \P はいつも人の名前なので、人として読む(\N[1]がいる → がゐる)
+  [/[\\\x1b][NP]\[\d+\]/iy, (m) => [{ type: "context", raw: m[0], base: PERSON }]],
+  [/[\\\x1b]V\[\d+\]/iy, (m) => [{ type: "text", raw: m[0] }]],
   [/[\\\x1b](?:[A-Za-z]+(?:\[[^\]]*\]|\d*)|[.|!<>^$])/y, (m) => [{ type: "mark", raw: m[0] }]],
 ];
 function ruby(open, base, mid, reading, close) {
@@ -84,7 +86,7 @@ const LABELS = [
 ];
 const CODES = "(?:[\\\\\\x1b][A-Za-z]+\\[[^\\]]*\\]|</?[A-Za-z#][^<>]*>)*";   // 名前と括弧の間の \C[0]・</color>
 const SPEAKER = new RegExp(`(?!たとえば|いわゆる|[^「『\\n]*(?:てい|って|った|んで|んだ))(?=[^「『\\n<\\\\\\x1b\\[]{1,10}${CODES}(?:\\r\\n?|\\n|\\\\n|\\[r\\])?[「『])`
-  + `(?:[${KANJI}]+[ 　・]?)?[${KANA}・＆&？?]+(?=${CODES}(?:\\r\\n?|\\n|\\\\n|\\[r\\])?[「『][^]*[」』]\\s*$)`, "y");
+  + `(?:[${KANJI}]+[ 　・]?)?[${KANA}・＆&？?]+(?=${CODES}(?:\\r\\n?|\\n|\\\\n|\\[r\\])?[「『][^]*[」』](?:\\s|\\[[a-z]+\\]|</?[A-Za-z#][^<>]*>|\\\\n|[\\\\\\x1b](?:[A-Za-z]+(?:\\[[^\\]]*\\])?|[.|!<>^$]))*$)`, "y");
 
 function parse(src) {
   const items = [];
@@ -108,7 +110,7 @@ function parse(src) {
 }
 
 // ---- 改行の前後は 1 つの文か ----------------------------------------------------------
-//   折り返しなら、つなげて読まないと 笑ってい|る を いる と読めない。検証用の作品を 20〜27 字で折り返して測ると、
+//   折り返しなら、つなげて読まないと 笑ってい|る を いる と読めない。調整用の作品を 20〜27 字で折り返して測ると、
 //   切ったままでは改行 100 か所につき 5.5 字が違ってしまう。別々の文を誤ってつなげた時に結果が変わるのは 1.4% だけなので、
 //   迷ったらつなげる(句点や括弧があれば、つなげても解析器がそこで切る)。短い行(選択肢・題)の後と、新しい段落の前ではつなげない。
 const SHORT_LINE = 10;
@@ -225,7 +227,7 @@ function convertItems(items, engine, opts, why) {
   items.forEach((it, i) => {
     if (it.type === "text" || it.type === "context") group.push(i);
     else if (it.type === "reading") {
-      if (opts.nameList && opts.nameList.some((n) => n.name === it.raw)) return;   // 香織《かおり》
+      if (opts.nameList && !/[ぁ-ゖ]$/.test(it.base) && opts.nameList.some((n) => n.name === it.raw)) return;   // 香織《かおり》。送り仮名のある 静か《しずか》 は名前ではない
       out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
       if (why && out[i] !== it.raw) why.push({ item: i, at: 0, len: out[i].length, from: it.raw, to: out[i], rules: ["reading"], word: "r" + i });
     }

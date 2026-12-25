@@ -4,7 +4,8 @@ const $ = (id) => document.getElementById(id);
 const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
 const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS]; // 設定の名前と書き方の組み合はせは src/presets.js
 
-const worker = new Worker("web/worker.js");
+// 版の番号(index.html の ?0.13.0)を worker とエンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
+const worker = new Worker("web/worker.js" + new URL(document.currentScript.src).search);
 // 版数は拡張機能と同じ manifest.json から取る
 fetch("manifest.json").then((r) => r.json()).then((m) => { $("ver").textContent = "v" + m.version; }).catch(() => {});
 let seq = 0, note = ""; // note: 辞書が読めなかった時の注意書き(変換後も出しておく)
@@ -21,6 +22,12 @@ worker.onmessage = (e) => {
     return;
   }
   if (m.id !== seq) return; // 古い要求の結果は捨てる
+  if (m.error) {
+    console.error("[正仮名くん]", m.error);
+    status.textContent = "変換できませんでした。ページを読み込み直してください。";
+    button.disabled = false;
+    return;
+  }
   output.value = m.out;
   status.textContent = note;
   button.disabled = false;

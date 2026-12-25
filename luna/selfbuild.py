@@ -13,13 +13,14 @@ import time
 
 from translator.basetranslator import basetrans
 
-VERSION = 4
+VERSION = 5
 URL = "http://127.0.0.1:17871/"
 
 # サーバーが動いていなければ、ここから始める(Linux の Wine だけ)。luna/start.sh が書き入れる。空なら始めない。
 # 始めたサーバーは、IDLE 分のあいだ何も頼まれなければ自分で終わる
 NODE = ""
 SERVER = ""
+ARGS = []  # 控えの置き場所(--data・--no-save)
 IDLE = 30
 
 # (接続, 返事) の秒数。LunaTranslator の requests は数を 1 つだけ渡すと返事を待つ時間が無制限になるので、必ず 2 つ書く。
@@ -90,7 +91,7 @@ def boot():
     node = "Z:" + NODE.replace("/", "\\") if os.name == "nt" else NODE
     try:
         subprocess.Popen(
-            [node, SERVER, "--idle", str(IDLE), "--port", URL.rsplit(":", 1)[1].strip("/")],
+            [node, SERVER, "--idle", str(IDLE), "--port", URL.rsplit(":", 1)[1].strip("/")] + ARGS,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -205,6 +206,7 @@ class TS(basetrans):
                 raise Exception("正仮名くんのサーバーから返事がありません。luna/server.cjs が動いてゐるか見てください")
             return ""
         STATE["wait"] = STATE["until"] = 0
+        STATE["boot"] = True  # 動いている。この後で止まったら、人が止めた物と見る(長く休んだ後は別)
         quiet(lambda: self.tell(res.get("hello")))
         if same and only and embedding() and not self.repeated(content, now):
             return ""

@@ -19,7 +19,7 @@
   #advice { list-style: none; margin: 10px 0 0; padding: 0; }
   #advice li { padding: 6px 12px; margin: 6px 0; border-left: 4px solid var(--accent); background: var(--soft); } #advice li.note { border-color: var(--muted); }
   #advice b { display: block; font-weight: 600; }
-  button, select, input[type=text] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; }
+  button, select, input[type=text], textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; }
   button { border-color: var(--accent); color: var(--accent); cursor: pointer; } button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); } button:disabled { opacity: .6; cursor: default; }
   select { background: var(--bg); } input { accent-color: var(--accent); } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; } .cols label { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
@@ -90,14 +90,14 @@ async function call(path, body) {
   return res.json();
 }
 const act = (what, more) => call("/do", { what, ...more }).then(poll);
-const change = (what, more) => act(what, more).then(() => { $("seterror").hidden = true; }, () => { $("seterror").hidden = dead; poll(); });
+const change = (what, more) => act(what, more).then(() => { $("seterror").hidden = true; }, () => { $("seterror").hidden = dead; delete $("names").dataset.key; poll(); });   // 残せなかった時は、欄をサーバーの値に戻す
 
 function status(kind, text) { const s = $("state"); if (s.className !== kind) s.className = kind; if (s.textContent !== text) s.textContent = text; }
 function showState() {
   const c = view.counts, ago = Math.round((Date.now() - view.last) / 1000);
   if (!view.last) return status("", "サーバーは動いてゐます。LunaTranslator からは、まだ文が届いてゐません。ゲームの文を 1 つ進めても届かない時は、カスタム翻訳がオンか、原文言語が「自動」か、「組み込み」がオンかを見てください。");
   const bad = view.old || (view.info && view.info.plugin < FACTS.plugin);
-  if (bad) return status("bad", "LunaTranslator の側の selfbuild.py が古い物です。luna/selfbuild.py を写し直してください。");
+  if (bad) return status("bad", "LunaTranslator の側の selfbuild.py が古い物です。luna/selfbuild.py を写し直してください（Linux では、写す代はりに luna/start.sh をもう一度使つてください）。");
   if (view.probe) return status("bad", "試験の字を出してゐます。");
   const quiet = ago > 300 && "最後の文は" + (ago < 3600 ? Math.round(ago / 60) + " 分前" : Math.round(ago / 3600) + " 時間前") + "です。";
   if (quiet) return status("", quiet + "ゲームを進めても届かない時は、カスタム翻訳と「組み込み」がオンか、原文言語が「自動」か、オートモードがオンか、「ゲーム内のテキストをクリア」がオフかを見てください。");
@@ -138,10 +138,10 @@ function showNames() {
     else if (n.words.length) {
       const pick = el("select", {}, el("option", { value: "", textContent: "名前と分かる所だけ残す" }), el("option", { value: "1", textContent: "いつも残す" }));
       pick.value = n.always ? "1" : ""; pick.setAttribute("aria-label", n.name + " を残す所");
-      pick.addEventListener("change", () => change("name", { name: n.name, always: !!pick.value }));
+      pick.addEventListener("change", () => change("name", { name: n.name, always: !!pick.value, game: view.game.id }));
       li.append(pick, el("span", { className: "muted", textContent: (n.words[0] === n.name ? "ほかの語と同じ形です。" : "「" + n.words.join("・") + "」とも読めます。") + (n.always ? "その語も変へずに残ることがあります。" : "さん・ちやんの前や、呼ぶ所などで残します。") }));
     }
-    const del = el("button", { textContent: "外す" }); del.addEventListener("click", () => change("name", { name: n.name, remove: true }));
+    const del = el("button", { textContent: "外す" }); del.addEventListener("click", () => change("name", { name: n.name, remove: true, game: view.game.id }));
     li.append(del); return li;
   }));
   if (focus) { const li = [...$("names").children].find((x) => x.dataset.name === focus[1]); if (li) li.querySelector(focus[0].toLowerCase())?.focus(); }
@@ -152,11 +152,11 @@ function showCandidates() {
   if (JSON.stringify(next) === JSON.stringify(order) && box.children.length === next.length + 1) return;
   order = next;
   for (const b of [...box.querySelectorAll("button")]) if (!next.includes(b.value)) b.remove();
-  for (const c of next) if (![...box.querySelectorAll("button")].some((b) => b.value === c)) { const b = el("button", { value: c, textContent: "＋ " + c }); b.addEventListener("click", () => change("name", { name: c })); box.append(b); }
+  for (const c of next) if (![...box.querySelectorAll("button")].some((b) => b.value === c)) { const b = el("button", { value: c, textContent: "＋ " + c }); b.addEventListener("click", () => change("name", { name: c, game: view.game.id })); box.append(b); }
 }
 $("addname").addEventListener("submit", (e) => {
   e.preventDefault(); const name = $("newname").value.trim(); if (!name) return;
-  act("name", { name }).then(() => { $("newname").value = ""; $("nameerror").textContent = ""; }, (e) => {
+  act("name", { name, game: view.game.id }).then(() => { $("newname").value = ""; $("nameerror").textContent = ""; }, (e) => {
     $("nameerror").textContent = e.message !== "400" ? "足せませんでした。サーバーの出した知らせを見てください。" : view.game.names.length >= 200 ? "名前は 200 までです。" : "2〜20 字の仮名か漢字で入れてください。";
   });
 });
@@ -177,10 +177,10 @@ $("probe").addEventListener("click", () => change("probe", { value: !view.probe 
 
 for (const [k, label] of Object.entries(LABELS)) {
   const box = el("input", { type: "checkbox", id: "s-" + k });
-  box.addEventListener("change", () => change("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked }));
+  box.addEventListener("change", () => change("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked, game: k === "charset" ? view.game.id : undefined }));
   $("settings").append(el("label", {}, box, label));
 }
-function showSettings() { for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; } }
+function showSettings() { $("s-charset").disabled = !view.game.id; for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; } }
 
 const reason = (m) => m.rules.map((r) => (r === "verb" || r === "adj" ? (r === "verb" ? "動詞" : "形容詞") + "「" + m.base + "」の規則" : r === "sense" ? "同じ読みの語の見分け" + (m.p ? "（確信 " + Math.floor(m.p * 100) + "%）" : "") : FACTS.rules[r] || r)).join("・") || "語の表";
 function whyBox(l, m) {
@@ -191,20 +191,20 @@ function whyBox(l, m) {
     e.preventDefault(); if (btn.disabled) return;
     btn.disabled = true; note.textContent = "";
     try { await call("/do", { what: "wrong", id: l.id, at: m.at, want: want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; }
-    catch { btn.disabled = false; note.textContent = "控へられませんでした。"; }
+    catch (e) { btn.disabled = false; note.textContent = e.message === "400" ? "古い文なので、控へられませんでした。" : "控へられませんでした。"; }
   });
   return form;
 }
 // 変へ残し: 印の付かない所は押せないので、文ごと控へる。欄には今の文を入れておき、直して貰ふ
 function missedBox(l) {
-  const want = el("input", { type: "text", value: l.out, size: 50 }), btn = el("button", { textContent: "控へる" }), note = el("span", { className: "muted" });
+  const want = el("textarea", { value: l.out, cols: 50, rows: Math.min(6, 1 + l.out.split("\n").length) }), start = want.value, btn = el("button", { textContent: "控へる" }), note = el("span", { className: "muted" });
   want.setAttribute("aria-label", "正しい文"); note.setAttribute("role", "status");
   const form = el("form", { className: "why" }, el("span", {}, "正しい文に直す（そのままでもよい）"), want, btn, note);
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); if (btn.disabled) return;
     btn.disabled = true; note.textContent = "";
-    try { await call("/do", { what: "wrong", id: l.id, want: want.value === l.out ? "" : want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; }
-    catch { btn.disabled = false; note.textContent = "控へられませんでした。"; }
+    try { await call("/do", { what: "wrong", id: l.id, want: want.value === start ? "" : want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; }
+    catch (e) { btn.disabled = false; note.textContent = e.message === "400" ? "古い文なので、控へられませんでした。" : "控へられませんでした。"; }
   });
   return form;
 }
@@ -262,7 +262,7 @@ function poll() { return polling = polling || (async () => {
   } catch (e) { if (!dead) status("bad", "サーバーが止まつてゐます。"); }
   finally { polling = null; }
 })(); }
-$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("where").textContent = FACTS.data ? "「違ふ」を押した文だけを、このパソコンの中に控へます（" + FACTS.data + "）。ほかの文は残しません。" : "何も残さない設定（--no-save）なので、「違ふ」を押した文も控へません。";
+$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("where").textContent = FACTS.data ? "「違ふ」か「変へ残し」で控へた文だけを、このパソコンの中に控へます（" + FACTS.data + "）。ほかの文は残しません。" : "何も残さない設定（--no-save）なので、「違ふ」を押した文も控へません。";
 poll(); setInterval(() => { if (!dead && !document.hidden) poll(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !dead) poll(); });
 </script>

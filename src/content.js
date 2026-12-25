@@ -338,7 +338,7 @@ function seikanaContent(framed, late) {
   async function process(root) {
     if (!root) return;
     const { runs, rtNodes } = build(root);
-    if (!runs.length && !rtNodes.length) return;
+    if (!runs.length && !rtNodes.length) { if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
 
     // 元テキストを記録(初回のみ)
     borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
@@ -432,6 +432,28 @@ function seikanaContent(framed, late) {
   let designTimer = 0;
   function giveBack(root) { const on = !!observer; stopObserving(); revertAll(root); if (on) startObserving(); if (page.after) page.after(); }
 
+  // 新しく出来た編集欄に、変換した字が移されたか、写された(「編集」を押すと、字を編集欄で包む頁・innerHTML から編集欄を作る頁)。元の字に戻す。
+  // 前からある編集欄に足された字は、人が貼った物かもしれないので、移されたノードだけを戻し、同じ字の控え(COPIES)は引かない
+  function handBack(added) {
+    const el = added.nodeType === Node.ELEMENT_NODE, inner = el && !editing(added.firstChild || added) ? Array.from(added.querySelectorAll("[contenteditable]")).filter((e) => e.isContentEditable) : [];
+    const fresh = el && added.isContentEditable && !(added.parentElement && added.parentElement.isContentEditable) ? [added] : inner;
+    if (!fresh.length && !editing(added)) return;
+    const back = texts(fresh.length ? fresh : [added]).filter((n) => ORIGINAL.has(n) && source(n) !== n.nodeValue), runs = [];
+    for (const h of fresh) {
+      let last = null;
+      for (const n of texts([h])) { const b = nearestBlock(n); if (last && last.b === b) last.nodes.push(n); else runs.push(last = { b, nodes: [n] }); }
+    }
+    const lost = runs.filter((r) => { r.strings = r.nodes.map(source); return !known(r) && JP_RE.test(shown(r.nodes)); });
+    borrow(lost.map((r) => shown(r.nodes)));
+    for (const r of lost) { restore(r); r.nodes.forEach((n, i) => { if (r.strings[i] !== n.nodeValue) { ORIGINAL.set(n, r.strings[i]); WRITTEN.set(n, n.nodeValue); back.push(n); } }); }
+    if (!back.length) return;
+    const on = !!observer;
+    stopObserving();
+    for (const n of new Set(back)) write(n, source(n));
+    if (on) startObserving();
+    if (page.after) page.after();
+  }
+
   // 長い塊に行内要素を足し続ける頁(記録・会話)では、足すたびに塊の全部を変換し直さない
   const short = (el) => el.textContent.length < 5000;
   // 隣の字と一つの文を成す行内要素か(<p>会<b>おう</b>と思う)。それだけを変換すると、文の中の答へを上書きしてしまふ
@@ -452,7 +474,7 @@ function seikanaContent(framed, late) {
       const roots = new Set(), size = new Map(), cut = new Map();
       const brief = (el) => { if (!size.has(el)) size.set(el, short(el)); return size.get(el); };
       for (const m of muts) {
-        if (m.type === "attributes") {                 // 編集欄になったか、編集欄でなくなった(枠だけで見る)
+        if (m.type === "attributes") {                 // 編集欄になったか、編集欄でなくなった
           if (editor()) return;
           if (m.target.isContentEditable || (m.oldValue !== null && !/^false$/i.test(m.oldValue))) { EDITED.add(m.target); giveBack(m.target); }
           continue;
@@ -475,6 +497,7 @@ function seikanaContent(framed, late) {
           }
         }
         for (const added of m.addedNodes) {
+          if (added.isConnected) handBack(added);
           if (added.nodeType === Node.ELEMENT_NODE) roots.add(added.isConnected && touches(added) && brief(nearestBlock(added)) ? nearestBlock(added) : added);
           else if (added.nodeType === Node.TEXT_NODE && added.isConnected) roots.add(nearestBlock(added));
         }
@@ -486,7 +509,7 @@ function seikanaContent(framed, late) {
       const inside = (el) => { while ((el = el.parentElement)) if (roots.has(el)) return true; return false; };      // 外側の塊と一緒に変換する。二度頼むと、後の答へが先の答へを上書きする
       for (const r of roots) if (inside(r)) continue; else if (body && body.contains(r)) process(r); else if (body && r.contains(body)) process(body);
     });
-    observer.observe(document, { childList: true, subtree: true, characterData: true, ...(framed ? { attributeFilter: ["contenteditable"], attributeOldValue: true } : {}) });
+    observer.observe(document, { childList: true, subtree: true, characterData: true, attributeFilter: ["contenteditable"], attributeOldValue: true });
   }
   function stopObserving() { if (observer) { observer.disconnect(); observer = null; } }
 
@@ -503,7 +526,9 @@ function seikanaContent(framed, late) {
     // (ふつうの頁では っゃゅょつやゆよ の半分前後が小さい。変換した頁では 1 割に届かない)。
     // 一つも無い短い字(ゲームの一行のセリフの枠など)では見分けられないので、読み直すまで何もしない
     const s = build(document.body).runs.map((r) => r.strings.join("")).join(""), count = (re) => (s.match(re) || []).length;
-    return !!s && count(/[っゃゅょ]/g) * 10 <= count(/[っゃゅょつやゆよ]/g);
+    // 外の頁に数える字が無い時(「日本語」とだけある英語の頁・「読み込み中です」)は、変換した跡とは見ない
+    const all = count(/[っゃゅょつやゆよ]/g);
+    return /[ぁ-ゖ]/.test(s) && (framed || all > 0) && count(/[っゃゅょ]/g) * 10 <= all;
   }
 
   async function run() {
@@ -514,6 +539,7 @@ function seikanaContent(framed, late) {
 
   async function begin() {
     if (!enabled) return;
+    listen();                                        // 切っている間に document.open() で書き直されていることがある
     startObserving();                                // 変換を待つ間の書き換へも見る
     if (framed) askMain().then((r) => { if (r && r.explaining) page.explain(true); });      // 外の頁で訳を見ている間に出来た枠でも、訳を見せる
     await process(document.body);
@@ -547,7 +573,7 @@ function seikanaContent(framed, late) {
   // document.open() は、窓に付けた listener を消す(observer と onMessage は残る)。その時にも呼ぶ。同じものは二重には付かない
   function listen() {
     window.addEventListener("pageshow", back); window.addEventListener(POOL + "ask", answer); window.addEventListener(POOL + "put", learn);
-    if (framed) window.addEventListener("focus", editor);
+    if (framed) for (const e of ["focus", "mousedown"]) window.addEventListener(e, editor, true);      // 枠に入ってから designMode になる編集欄では、字の所を押した時。打つ時(beforeinput)では、打つ所が段落の頭へ動いてしまう
   }
   listen();
 

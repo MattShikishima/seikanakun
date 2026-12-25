@@ -140,9 +140,9 @@ function openNames({ SK, tokenizer }) {
   // 名前と読む方がどれだけ安いか(across: 端をまたぐ語とくらべて、inside: 中で切れる読みとくらべて)と、名前と読んだ時の前後の語
   function weigh(sent, at, name) {
     const b = path(sent, at, name, "name"), i = b.best.findIndex((n) => n.type === "NAME");
-    if (i < 0) return { across: -Infinity, inside: -Infinity };
+    if (i < 0) return { start: -Infinity, stop: -Infinity, inside: -Infinity };
     const less = (...how) => Math.min(1e5, ...how.map((h) => path(sent, at, name, h).cost - b.cost));
-    return { across: less("start", "end"), inside: less("in"), before: b.best[i - 1] || null, after: b.best[i + 1] || null };
+    return { start: less("start"), stop: less("end"), inside: less("in"), before: b.best[i - 1] || null, after: b.best[i + 1] || null };
   }
 
   // 1 つの所が名前か。text は制御記号などを除いてつないだ文。first: 文の初めの行か。names: 一覧(名字を探す)
@@ -168,8 +168,14 @@ function openNames({ SK, tokenizer }) {
     if (to < text.length && /[、。]/.test(text[to])) to++;
     // 勢いの っ・ー は、句切れとみる(しずかっ……・待ってくれ、いずみっ！)。解析器は 1 つの知らない語に読む
     const calm = /^[っッーぁぃぅぇぉ〜～]+(?=[！!？?…‥。、」』）♪♡ 　\n]|$)/.exec(right);
-    const { across, inside, before, after } = weigh(calm ? text.slice(from, end) : text.slice(from, to), at - from, name), sure = always && !common(name);
-    if ((across < ACROSS(name) && !(sure && name.length > 2 && /^って/.test(right))) || inside < INSIDE(name)) return false;
+    const { start, stop, inside, before, after } = weigh(calm ? text.slice(from, end) : text.slice(from, to), at - from, name), sure = always && !common(name);
+    if (name.length > 2 && !common(name) && /(?:^|[^ぁ-ゖ一-鿿])(?:俺|僕|私|君|おれ|ぼく|わたし|あたし|きみ)と$/.test(left) && /^(?:は|が[^い良よ]|で|も)/.test(right)) return true;      // 俺とかおりは
+    // またぐ語の方が安く見えても、名前としか読めない続きでは、そちらの端を見ない: 「…」と|なおみが(となお)・なおみ|って誰・なおみ|がいた(みがい|た)。
+    // なお、この の点を落とした文もあるので、の・と・から の前は句の頭だけ(今なお|この町 は別)
+    const plain = name.length > 2 && !common(name) && (sure || !rivals(name).size);
+    const free = plain && (/^(?:って|がい(?:た|な|る))/.test(right) || sure && /^(?:も(?![のうし])|の[一-鿿])/.test(right) || /(?:^|[「『（(、。…！？!?\n 　])$/.test(left) && /^(?:の|と|から)[一-鿿]/.test(right));
+    const across = Math.min(/[」』]と$/.test(left) ? Infinity : start, free ? Infinity : stop);
+    if (across < ACROSS(name) || inside < INSIDE(name)) return false;
     if (before && before.type === "UNKNOWN" && KANJI.test(before.surface_form) && !names.some((n) => left.endsWith(n.name))) return false;   // 絡|いつき
     const kinds = rivals(name);
     if (name === "しょう" && !sure && /を$/.test(left)) return false;   // 仕事をしょうと(しよう)
@@ -188,7 +194,7 @@ function openNames({ SK, tokenizer }) {
     // 沢山まいて・天井あおいで・見世さえ のように、名字にもなる語があるので、後ろも見る
     if (family && !kinds.has("func") && /^(?:は|が[一-鿿々]|を|と[一-鿿々])/.test(right)) return true;
     // 「いつも」でも、名前なら続かない形だけは語と見る: かなえて・とおるはずの・しずかすぎて
-    if (sure) return !(verbal.get(name) && /^(?:て|た(?!ち)|ば|られ|ない|はず)/.test(right)) && !(kinds.has("na") && (/^(?:な|に|すぎ)/.test(right) || !family && /^(?:だ|で)/.test(right))) && !(kinds.has("adj") && (/^[一-鿿々ァ-ヺ]/.test(right) || /^(?:の(?![一-鿿々])|です|が、|けど|から|し、)/.test(right)));
+    if (sure) return !(verbal.get(name) && /^(?:て|た(?!ち)|ば|られ|な(?:い|きゃ|く(?:て|ちゃ)|けれ)|はず|ま(?:す|し[たょ]|せん)|ちゃ[うっ]|そう(?:に|な|だ|です)|よう(?:$|[。！!…」]))/.test(right)) && !(kinds.has("na") && (/^(?:な|に|すぎ)/.test(right) || !family && /^(?:だ|で)/.test(right))) && !(kinds.has("adj") && (/^[一-鿿々ァ-ヺ]/.test(right) || /^(?:の(?![一-鿿々])|です|が、|けど|から|し、)/.test(right)));
     return text.split(name).slice(1).every((r) => [...kinds].every((k) => (NOT_WORD[k] || NONE).test(r || " ")));   // 同じ文のどの所も
   }
 

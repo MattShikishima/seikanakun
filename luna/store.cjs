@@ -2,9 +2,9 @@
 //
 //   settings.json       頁で変えた設定
 //   games/<番号>.json   ゲームごとの設定と名前({ id, title, names: [{ name, always }], charset })
-//   wrong.jsonl         「違ふ」を押した文だけ(1 行に 1 つ)。ゲームの文なので、公開の場所には置かない
+//   wrong.jsonl         「違ふ」「変へ残し」で控えた文だけ(1 行に 1 つ)。ゲームの文なので、公開の場所には置かない
 //
-//   ゲームの文は「違ふ」を押した時のほかは書かない。フォルダーは自分だけが読めるようにする。
+//   ゲームの文は、頁で控えた時のほかは書かない。フォルダーは自分だけが読めるようにする。
 "use strict";
 const crypto = require("crypto");
 const fs = require("fs");

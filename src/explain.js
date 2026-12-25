@@ -39,7 +39,7 @@ function seikanaExplain() {                           // start.js が、content.
           const range = new StaticRange({ startContainer: node, startOffset: m.at, endContainer: node, endOffset: m.at + m.len });
           hl.add(range);
           if (!map.has(node)) map.set(node, []);
-          map.get(node).push({ ...m, range, text: r.strings.join("") });
+          map.get(node).push({ ...m, range, text: r.strings.join(""), now: out[m.seg] });
         }
       };
       const res = runs.length ? await ask(runs, false) : undefined;      // 字の無い枠では尋ねない
@@ -88,8 +88,11 @@ function seikanaExplain() {                           // start.js が、content.
     });
     box.append(head, el("div", `color:${mute}`, reason(m)), btn);
     root.append(box); card = host;
+    // 札を押しても、頁(ゲームの「次へ」・外を押すと閉ぢるメニュー)には伝へない
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "touchstart", "touchend", "click"]) host.addEventListener(t, (e) => e.stopPropagation());
     // 開いてゐる <dialog>(showModal)は何よりも手前に出て、外の物は押せない。その中に入れて、popover で一番手前に出す
     host.popover = "manual"; (m.range.startContainer.parentElement.closest("dialog:modal") || document.documentElement).append(host); host.showPopover();
+    if (host.parentElement.currentCSSZoom > 0) host.style.zoom = 1 / host.parentElement.currentCSSZoom;      // <html> を拡大してある頁では、位置も掛け算されてしまふ
     const w = box.offsetWidth, h = box.offsetHeight, x = Math.max(4, Math.min(rect.left, innerWidth - w - 8)), below = rect.bottom + 4 + h <= innerHeight;
     host.style.left = x + "px"; host.style.top = (below ? rect.bottom + 4 : Math.max(4, rect.top - h - 4)) + "px";
   }
@@ -119,7 +122,7 @@ function seikanaExplain() {                           // start.js が、content.
   }
   function touch(node, ok, x, y) {
     for (const m of byNode.get(node) || []) {
-      if (!ok(m)) continue;
+      if (!ok(m) || m.now !== node.nodeValue) continue;             // 頁が書き換へて、まだ塗り直してゐない
       const r = document.createRange(); r.setStart(node, m.at); r.setEnd(node, m.at + m.len);
       for (const b of r.getClientRects()) if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return [m, b];
     }
@@ -158,6 +161,8 @@ function seikanaExplain() {                           // start.js が、content.
     }, Math.min(5000, Math.max(400, took * 4)));
   }
 
+  // 色を付けた所を、頁が日本語でない字に書き換へた時(変換することが無いので、page.after は来ない)
+  function gone() { for (const [nd, ms] of byNode) if (ms[0].now !== nd.nodeValue) { later(); return; } }
   // 色を付け直す途中で離れた頁では、背景の返事は失はれてゐる。「戻る」で出て来たら初めから
   const back = (e) => { if (e.persisted) { busy = again = false; if (on) later(); } };
   // document.open() で書き直した枠では、付けておいた listener が消えるので、塗り直すたびに付け直す(同じものは二重には付かない)
@@ -174,7 +179,7 @@ function seikanaExplain() {                           // start.js が、content.
   page.explaining = () => on;
   page.explain = (x) => {
     if (x === on || !globalThis.CSS || !CSS.highlights) return;
-    on = x; page.after = on ? later : null;
+    on = x; page.after = on ? later : null; page.gone = on ? gone : null;
     refresh();
   };
   browser.runtime.onMessage.addListener((msg) => {

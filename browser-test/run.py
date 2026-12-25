@@ -183,9 +183,19 @@ def frames(b, url, out, ext):
     out.ok("枠の中の一部だけの編集欄", b.page(A, f"""const d = OPEN({js(f'<div id=e>{FO}</div><p id=p>{FO}</p>')}), e = d.getElementById('e'), r = []; await until(() => d.body.textContent.split('ふ').length > 2);
         for (const v of ['true', 'false', 'inherit']) {{ e.contentEditable = v; await sleep(500); r.push(e.textContent, d.getElementById('p').textContent); }} return r"""), [FO, FC] * 3)
 
-    # 頁が、変換した後の字を枠へ写す・枠から写す(printThis など)。もう一度変換しない(会ひたひだけ にならない)し、切れば元に戻る。移った枠・書き直した枠・隠した枠も
-    WO, WC = "会いたいだけなのに。", "会ひたいだけなのに。"; p, p2 = [js("<p>" + s + "</p>") for s in (WO, "何か言いたいだけだ。")]
-    b.page(A, f"""window.R = {{}}; const has = (n) => until(() => (n.body || n).textContent.includes('ひたい')), put = (to, n) => {{ const c = to.ownerDocument.importNode(n, true); to.append(c); return c; }};
+    # 頁が、変換した後の字を枠へ写す・枠から写す(printThis など)。もう一度変換しない(人間にならふ にならない)し、切れば元に戻る。移った枠・書き直した枠・隠した枠も
+    WO, WC = "人間になろう。", "人間にならう。"; p, p2 = [js("<p>" + s + "</p>") for s in (WO, "友達になろう。")]
+    # 編集を始めてから出来た編集欄(「編集」を押すと、字を編集欄で包む頁)にも、元の字を返す。外の頁でも
+    for where, box in (("枠", "OPEN('<body>').body"), ("外の頁", "box()")):
+        out.ok(f"後から出来た編集欄({where})", b.page(A, f"""const to = {box}, d = to.ownerDocument, r = [], put = () => {{ const p = d.createElement('p'); p.textContent = {js(FO)}; to.append(p); return p; }}, done = (p) => until(() => p.textContent.includes('ふ'));
+            const a = put(); await done(a); a.contentEditable = 'true'; await sleep(400); r.push(a.textContent); a.remove();
+            const c = put(); await done(c); const w = d.createElement('div'); w.contentEditable = 'true'; c.replaceWith(w); w.append(c); await sleep(400); r.push(w.textContent); w.remove();
+            const e = put(); await done(e); const h = d.createElement('div'); h.innerHTML = '<div contenteditable=true>' + e.innerHTML + '</div>'; e.replaceWith(h); await sleep(400); r.push(h.textContent); h.remove(); return r"""), [FO] * 3)
+    # 語の途中までを頼んだ答えが、書き足した後の答えより後に来ても、消さない
+    out.ok("変換の間に書き足した枠", b.page(A, f"""const i = await add({{ src: 'blank.html' }}), d = all()[i].contentDocument, X = [['きょ', 'うは会えなかった。'], ['そうでしょ', 'う。']];
+        d.body.innerHTML = X.map((x) => '<p class=x>' + x[0] + '</p>').join('') + {js('<p>' + FO * 3 + '</p>')}.repeat(60); await sleep(100); const ps = [...d.querySelectorAll('.x')]; ps.forEach((q, k) => q.append(X[k][1]));
+        await until(() => d.body.lastChild.textContent.includes('言ふ'), 20000); await sleep(1500); return ps.map((q) => q.textContent)"""), ["けふは会へなかつた。", "さうでせう。"])
+    b.page(A, f"""window.R = {{}}; const has = (n) => until(() => (n.body || n).textContent.includes('ならう')), put = (to, n) => {{ const c = to.ownerDocument.importNode(n, true); to.append(c); return c; }};
         box().insertAdjacentHTML('beforeend', '<div id=w>' + {p} + {p} + '</div>'); const [x, y] = document.getElementById('w').children; await has(x); await has(y);
         R.写し = put(OPEN('<body>').body, x); const m = OPEN('<body>'); m.body.append(y); await sleep(800); window.IN = y.textContent; box().append(y); R.行って戻る = y;
         const d = OPEN({p2}); await has(d); R.枠から枠へ = put(OPEN('<body>').body, d.body.firstChild); R.枠から頁へ = put(box(), d.body.firstChild);      // 頁の知らない文
@@ -193,7 +203,7 @@ def frames(b, url, out, ext):
         const f = document.createElement('iframe'); box().append(f); f.contentDocument.body.innerHTML = {p}; await has(f.contentDocument); f.src = 'blank.html'; await new Promise((ok) => f.onload = ok); f.contentDocument.body.innerHTML = {p}; R.移った枠 = f.contentDocument.body;""")
     words = lambda: b.page(A, "return Object.values(R).map((n) => n.textContent)"); names = b.page(A, "return Object.keys(R)"); time.sleep(1); out.ok("枠へ移した字", b.page(A, "return IN"), WC); P = panel(A)
     for what, want in (("写した字", WC), ("切った時", WO), ("入れた時", WC), ("もう一度切った時", WO), ("もう一度入れた時", WC)):
-        wants = [want.replace("会", "何か言").replace("なのに", "だ") if n.startswith("枠から") else want for n in names]; until(words, wants, 4); time.sleep(.3)
+        wants = [want.replace("人間", "友達") if n.startswith("枠から") else want for n in names]; until(words, wants, 4); time.sleep(.3)
         for n, got, x in zip(names, words(), wants): out.ok(f"{n}: {what}", got, x)
         b.click(P, "enabled") if what != "もう一度入れた時" else None
     b.close_tab(P); b.front(A)

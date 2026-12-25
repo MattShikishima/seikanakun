@@ -1,8 +1,9 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
 //   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana }
-//   送信: { ready: true } / { ready: false, error } / { id, out }
+//   送信: { ready: true } / { ready: false, error } / { id, out } / { id, error }
 "use strict";
-importScripts(
+const V = self.location.search;      // 版の番号(app.js から)。読み込むファイル全部に付ける
+importScripts(...[
   "../src/vendor/kuromoji.js",
   "../src/engine/kana.js",
   "../src/engine/lexicon.js",
@@ -26,7 +27,7 @@ importScripts(
   "../src/engine/oldwords.js",
   "../src/engine/bert.js",
   "../src/engine/sense.js"
-);
+].map((f) => f + V));
 
 // 青空文庫の書き方のルビ(漢字《かんじ》・｜親文字《おやもじ》)は、読みを親文字と突き合わせて変換する(ruby.js)。
 // 本文はルビを外してつなげて解析し(1 語がルビで割れても読める)、結果を元の位置へ戻す。
@@ -70,7 +71,7 @@ let senseLoading = null;
 function loadSense() {
   if (SK.SENSE_MODEL) return Promise.resolve();
   if (!senseLoading) {
-    const get = (name) => fetch(new URL("../src/engine/" + name, self.location.href)).then((r) => { if (!r.ok) throw new Error(name + " " + r.status); return r; });
+    const get = (name) => fetch(new URL("../src/engine/" + name + V, self.location.href)).then((r) => { if (!r.ok) throw new Error(name + " " + r.status); return r; });
     senseLoading = Promise.all([get("sense-model.json").then((r) => r.json()), get("sense-model.bin").then((r) => r.arrayBuffer())])
       .then(([meta, buf]) => { SK.senseLoad(meta, buf); })
       .catch(() => { senseLoading = null; });
@@ -87,5 +88,5 @@ onmessage = (e) => {
       .map((line) => convertLine(line, tokenizer, !!m.odoriji, true, style))
       .join("\n");
     postMessage({ id: m.id, out });
-  });
+  }).catch((err) => postMessage({ id: m.id, error: String(err && err.message || err) }));
 };

@@ -6,6 +6,7 @@
   "use strict";
   let T = null, max = 0;
   const AFTER = /^(?:$|[^ぁ-ゖー]|[がはをにのともでへや]|から|まで|より|って|だ|じゃ|か[?？、。]|し(?:た|て|ま|な|よう|ろ|ち)|する|すれ|され|させ|せよ|なら|らし|みたい|たち|だけ|くらい|など|しか|さえ|ごっこ|さん)/;
+  const ONLY = { しょうぞうが: /^[をがにのはも]/ };                                    // しょうぞうが いった は 肖像が
   const FUNC = /^(?:助詞|助動詞|副詞|接続詞|感動詞|連体詞|接頭詞|フィラー)$/;
   const func = (p) => p.t.word_type === "KNOWN" && (FUNC.test(p.t.pos) || p.t.pos_detail_1 === "代名詞");
   SK.loneApply = function (text, pieces) {
@@ -23,11 +24,12 @@
       while (m <= max && /[ぁ-ゖ]/.test(text[at + m] || "")) m++;
       for (let n = Math.min(m, max); n >= 3; n--) {
         const h = T.get(text.substr(at, n));
-        if (!h || (n === 3 && !open) || (near && n < 5) || !AFTER.test(text.slice(at + n, at + n + 4))) continue;
+        const after = text.slice(at + n, at + n + 4);
+        if (!h || (n === 3 && !open) || (near && n < 5) || !AFTER.test(after) || /^(?:君|氏|嬢|選手)/.test(after) || (/くわい$/.test(h) && /^[？?]/.test(after)) || (/^(?:おわかれ|おとまり|しょくじ)かい$/.test(text.substr(at, n)) && /^[。…]/.test(after)) || (ONLY[text.substr(at, n)] && !ONLY[text.substr(at, n)].test(after))) continue;      // ゆうせい君 は人の名、せいとかい？ は 生徒かい？ とも読める
         let j = i;
         while (j + 1 < pieces.length && pieces[j + 1].start < at + n) j++;
         const cover = pieces.slice(i, j + 1), last = pieces[j], cut = last.start + last.L === at + n;
-        if (cover.some((q) => q.keep || (n < 6 && (q.t.skFix || (q.span && n < 5))))) break;
+        if (cover.some((q) => q.keep || (n < 6 && (q.t.skFix || (q.span && n < 5))) || (q.rule === "sense" && q.conv !== q.t.surface_form && !h.includes(q.conv.slice(0, q.conv.length - Math.max(0, q.start + q.L - at - n)))))) break;      // 語の見分けが前後から決めた綴り(丘陵・神獣)を、表で上書きしない
         if (n < 6 && ((func(p) && !(open && n > 3 && p.L === 1 && /^助/.test(p.t.pos))) || (last !== p && func(last) && (!cut || n < 5)) || (!cut && last.t.word_type === "KNOWN"))) continue;     // もう|ゆうはん・まし|ょう・は|ちょう。句の頭の 1 字の助詞は、語の切れ端(と|しょ|かん)
         SK.spanReplace(pieces, at, n, h, "lone");
         break;

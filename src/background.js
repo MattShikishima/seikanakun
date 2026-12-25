@@ -92,7 +92,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   // 読み終はつた頁に後から入つた content.js が、前の版(または切る前)の変換が残つてゐるかどうかを尋ねる
   if (msg && msg.type === "injected") return leftover(msg.loaded);
   // explain: 同じ変換をして、変へた所の訳も返す(explain.js)
-  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) return answer(msg, sender.frameId > 0);
+  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) return sender.frameId > 0 && sender.tab && !msg.big ? inTurn(msg, sender.tab.id + " " + sender.frameId) : answer(msg, sender.frameId > 0);
   // それ以外は他リスナに委ねる(undefined を返す)。ツールバーの切替は popup が担う。
 });
 
@@ -114,8 +114,18 @@ async function mainPage(tab) {
   return null;
 }
 
-async function answer(msg, framed) {
-  const t0 = Date.now(), explain = msg.type === "explain", run = explain ? SK.explainRun : SK.convertRun;
+// 枠の変換は途中で休む(answer の each)ので、同じ枠の中では、頼まれた順に答える。でないと、語の切れ端までしか見ていない古い答え(きょ → きよ)が、
+// 後から来て、書き足した後の答え(きょう → けふ)を消してしまう。大きいモデルの見直し(big)は、content.js が今の字を確かめてから書くので、待たせない
+const LAST = new Map();
+function inTurn(msg, key) {
+  const t0 = Date.now(), mine = (LAST.get(key) || Promise.resolve()).then(() => answer(msg, true, t0)), end = mine.catch(() => {});
+  LAST.set(key, end);
+  end.then(() => { if (LAST.get(key) === end) LAST.delete(key); });
+  return mine;
+}
+
+async function answer(msg, framed, t0 = Date.now()) {
+  const explain = msg.type === "explain", run = explain ? SK.explainRun : SK.convertRun;
   const od = !!msg.odoriji;
   const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
   const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };

@@ -10,7 +10,7 @@
 //   GET  /state, POST /do   頁からだけ(合い言葉が要る)
 //
 //   127.0.0.1 だけで待ち受けるので、ほかの機器からは使えない。よそのサイトのページからの要求も断る(foreign)。
-//   文はどこにも送らない。最近の文はメモリーにだけ置き、書き残すのは「違ふ」を押した文と、頁で決めた設定・名前だけ(store.cjs)。
+//   文はどこにも送らない。最近の文はメモリーにだけ置き、書き残すのは「違ふ」「変へ残し」で控えた文と、頁で決めた設定・名前だけ(store.cjs)。
 "use strict";
 const crypto = require("crypto");
 const fs = require("fs");
@@ -26,7 +26,7 @@ const MAX_BODY = 64 * 1024;
 // 同じ記号が続く文は遅く、2000 字で 0.6 秒ほどかかる。これより長いと selfbuild.py の待つ時間(1 秒)に間に合わない。
 // LunaTranslator が埋め込むのは 1000 バイトまでなので、これで足りる
 const MAX_CHARS = 2000;
-const KEEP_LINES = 200;        // 頁に出す最近の文
+const KEEP_LINES = 1000, SHOW_LINES = 200;   // 覚えておく文と、頁に出す文。頁で控えを書いている間に進んだ文が 200 を超えても、控えられるように
 const PER_VIEW = 20, VIEW_MS = 40;   // 頁への 1 度の返事に入れる文の数と時間。訳を調べる間もゲームの文は待つので、小分けにする
 const KEEP_OUTPUTS = 5000;     // 自分の変換した文を覚えておく数
 const MAX_NAMES = 200;         // 1 つのゲームの名前の数
@@ -94,9 +94,15 @@ function createBridge(engine, opts, store = openStore(null)) {
   // 履歴では、行ごとに送られたり、名札が付いたり、括弧・記号・折り返しが変わったりする。本文だけを、行と閉じ括弧で分けて覚える
   const bare = (s) => parse(s).map((it) => (it.type === "text" ? it.raw : it.type === "context" ? it.base : "")).join("").replace(/[\s　「」『』（）]/g, "");
   const split = (s) => s.split(/(\r\n?|\n|\\n(?![A-Za-z[])|<br\s*\/?>|\[(?:r|lr|br|n|p)\])|(?<=[」』）])/i).filter(Boolean), pieces = (s) => split(s).filter((x) => bare(x));
+  // 名札(由岐「…」・由岐：…)は、付いて来る時も来ない時もある。漢字の名札は本文と見分けられないので、外した形も覚えて、くらべる
+  const unnamed = (s) => s.replace(/^[^「『（(。、！？!?…\n：:]{1,16}(?:[：:][ 　]*|(?=[「『]))/, "");
+  // ルビの読みだけが変わった文は、本文が元の文と同じなので、読みも入れて覚える(もう一度変換すると、読みが崩れることがある)
+  const read = (s) => "\n" + parse(s).map((it) => it.raw).join("");
   const remember = (src, out) => {
     const a = pieces(src), b = pieces(out);
-    for (const k of new Set([out, ...(a.length === b.length ? b.filter((x, i) => x !== a[i]) : [])].map(bare))) {
+    const keys = [[src, out], ...(a.length === b.length ? b.map((x, i) => [a[i], x]) : [])].filter(([x, y]) => x !== y).flatMap(([x, y]) =>
+      (bare(x) === bare(y) ? [read(y)] : [bare(y), ...(bare(unnamed(x)) === bare(unnamed(y)) ? [] : [bare(unnamed(y))])]));      // そう言った「花だ」 では、花だ は変わっていない
+    for (const k of new Set(keys)) {
       if (k.length < 2) continue;
       state.outputs.delete(k); state.outputs.set(k, true);
     }
@@ -105,8 +111,8 @@ function createBridge(engine, opts, store = openStore(null)) {
   // 自分の変換した文なら、変えなくてよい文(覚えた行と新しい行が混じっていれば、新しい行だけを変えた文)。そうでなければ null。
   // 設定や名前を変えても忘れない(元の今の仮名遣いの文は、新しい設定で変わる。覚えているのは変えた後の文だけ)
   const own = (s, o) => {
-    if (state.outputs.has(bare(s))) return s;
-    const mine = (x) => state.outputs.has(bare(x)), all = split(s);
+    const mine = (x) => state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)), all = split(s);
+    if (mine(s)) return s;
     return all.some(mine) ? all.map((x) => (mine(x) ? x : convertLine(x, engine, o))).join("") : null;
   };
 
@@ -196,7 +202,7 @@ function createBridge(engine, opts, store = openStore(null)) {
   }
 
   function view(since) {
-    const id = state.current, info = state.infos.get(id) || null, g = store.game(id), lines = [], t0 = Date.now(), fresh = state.lines.filter((l) => l.id > since);
+    const id = state.current, info = state.infos.get(id) || null, g = store.game(id), lines = [], t0 = Date.now(), fresh = state.lines.slice(-SHOW_LINES).filter((l) => l.id > since);
     while (lines.length < fresh.length && lines.length < PER_VIEW && (!lines.length || Date.now() - t0 < VIEW_MS)) { const { opts: _, ...l } = explained(fresh[lines.length]); lines.push(l); }
     return {
       settings: optsFor(id), probe: state.probe, last: state.last, old: state.old, saves: !!store.dir,
@@ -207,12 +213,15 @@ function createBridge(engine, opts, store = openStore(null)) {
   }
 
   const finder = () => nameFinder(engine);
+  // 頁に出ているゲーム。押すまでの間に、別のゲームの文が届いていることがある。知らないゲームなら null
+  const shown = (game) => (game === undefined ? state.current : state.counts.has(game) ? game : null);
   const actions = {
     // 名前を足す・直す(always: 語と紛れる所でも名前と見る)・外す
-    name({ name, always, remove }) {
-      if (typeof name !== "string" || !NAME.test(name)) return false;
+    name({ name, always, remove, game }) {
+      const id = shown(game);
+      if (id === null || typeof name !== "string" || !NAME.test(name)) return false;
       if (always && finder().common(name)) return false;
-      return store.changeGame(state.current, (g) => {
+      return store.changeGame(id, (g) => {
         const i = g.names.findIndex((n) => n.name === name);
         if (remove) { if (i < 0) return false; g.names.splice(i, 1); }
         else if (i >= 0) { if (typeof always === "boolean") g.names[i].always = always; }
@@ -220,10 +229,10 @@ function createBridge(engine, opts, store = openStore(null)) {
         else return false;
       });
     },
-    set({ key, value }) {
+    set({ key, value, game }) {
       if (key === "charset" && (value === "sjis" || value === "unicode")) {   // 字の種類はゲームで決まる
-        if (state.current) return store.changeGame(state.current, (g) => { g.charset = value; });
-        state.opts.charset = value;
+        const id = shown(game);
+        return !!id && store.changeGame(id, (g) => { g.charset = value; });
       } else if (Object.hasOwn(DEFAULTS, key) && typeof value === "boolean") {
         store.saveSettings({ ...known(store.settings()), [key]: value });
         state.opts[key] = value;
@@ -239,7 +248,7 @@ function createBridge(engine, opts, store = openStore(null)) {
       // {思/おも}い出し は 思い出し で 1 語。変えられない {…} から始まる語なら、そこから置き換える
       const inside = m && parts.reduce((n, x) => n + x.len, 0) < m.to.length && /[{[][^\]}]+[\]}]$/.exec(l.out.slice(0, parts[0].at)), from = m ? parts[0].at - (inside ? inside[0].length : 0) : 0;
       const s = m ? l.out.slice(0, from) + "【" + m.from + "】" + l.out.slice(end.at + end.len) : l.src;
-      store.addWrong({ s, to: m ? m.to : l.out, rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? want.slice(0, 300) : "", v: engine.version, game: store.game(l.game).title });
+      store.addWrong({ s, to: m ? m.to : l.out, rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? want.slice(0, 2 * MAX_CHARS) : "", v: engine.version, game: store.game(l.game).title });
       return true;
     },
     forget() { state.lines.length = 0; return true; }
@@ -322,6 +331,8 @@ function foreign(req, server) {
 async function main() {
   let args;
   try { args = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
+  // 端末を閉じると、書いた知らせが 2 度目に例外になってサーバーが落ちる
+  for (const s of [process.stdout, process.stderr]) s.on("error", () => {});
   const { port, given } = args, store = openStore(args.data), opts = { ...args.opts, ...known(store.settings()), ...given };
   const engine = await load({ sense: true });
   nameFinder(engine).prepare();   // 1 秒ほどかかるので、ゲームの文が来る前に済ませる

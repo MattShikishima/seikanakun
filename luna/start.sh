@@ -7,6 +7,8 @@
 #
 #   フォルダーは環境変数 LUNA_DIR でもよい。Wine の命令は WINE(はじめは wine)、置き場所は WINEPREFIX で選ぶ。
 #   selfbuild.py には、このサーバーの場所とポート(--port)を書き入れる。だから 1 度使えば、次からは LunaTranslator を起動するだけでもサーバーが始まる。
+#   控えの置き場所(--data・--no-save)も書き入れる。--kyuji などの設定は、その時のサーバーだけの物。いつも使う設定は、サーバーの頁で決める
+#   (引数は頁で決めた設定より強いので、書き入れると、頁で外せなくなる)。
 #   写すのは、無い時・ひな形のままの時・正仮名くんの古い版の時だけ。自分で書いた物には触らない。
 set -u
 
@@ -26,9 +28,13 @@ template=0d2eb5a927a1955c96adcd7973bed4100e4ff040ab704df5fd73b5414223d8c2   # Lu
 if [ ! -s "$to" ] || grep -q '正仮名くん' "$to" || [ "$(tr -d '\r' <"$to" | sha256sum | cut -d' ' -f1)" = "$template" ]; then
   new=$(mktemp) || exit 1
   node=$(node -p process.execPath)
-  case $node$here in
+  # --data の場所は、どこから始めても同じになるように書く
+  args=$(node -e 'const a = process.argv.slice(1), out = [];
+    for (let i = 0; i < a.length; i++) { if (a[i] === "--no-save") out.push(a[i]); else if (a[i] === "--data" && i + 1 < a.length) out.push(a[i], require("path").resolve(a[++i])); }
+    if (out.some((x) => /["\\&|\n]/.test(x))) console.log("\\"); else console.log(JSON.stringify(out));' -- "$@")
+  case $node$here$(printf %s "$args" | tr -d '"') in
     *[\"\\\&\|]*) sed -e "s|:17871/|:$port/|" "$here/selfbuild.py" > "$new" ;;   # 書き入れられない字のある場所では、プラグインからは始めない
-    *) sed -e "s|:17871/|:$port/|" -e "s|^NODE = \"\"\$|NODE = \"$node\"|" -e "s|^SERVER = \"\"\$|SERVER = \"$here/server.cjs\"|" "$here/selfbuild.py" > "$new" ;;
+    *) sed -e "s|:17871/|:$port/|" -e "s|^NODE = \"\"\$|NODE = \"$node\"|" -e "s|^SERVER = \"\"\$|SERVER = \"$here/server.cjs\"|" -e "s|^ARGS = \[\]|ARGS = $args|" "$here/selfbuild.py" > "$new" ;;
   esac
   if ! cmp -s "$new" "$to"; then
     mkdir -p "$LUNA_DIR/userconfig" || exit 1
@@ -51,7 +57,7 @@ else
   # setsid: 端末の Ctrl+C を届かせない
   SEIKANAKUN_START=1 setsid node "$here/server.cjs" "$@" & server=$!
   trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null' EXIT
-  trap 'exit 130' TERM
+  trap 'exit 130' INT HUP TERM
   n=0
   until answers; do
     kill -0 "$server" 2>/dev/null || exit 1   # 理由はサーバーが出している
