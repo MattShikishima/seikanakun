@@ -179,6 +179,8 @@ globalThis.SK = globalThis.SK || {};
     if (pv.surface_form === "は" && /^(いる|いれ)$/.test(s) && (!pp || /^[\s　、。！？!?…]+$/.test(sf(pp)))) return hold(t);
     // 「部屋には いる / 中へは いる」は に+入る(はいる)の誤分割がある。「〜せずには いられない」は別
     const ppp = tokens[i - 3];
+    //   がっ|こう|に|は|いる のように、前の語が名詞と読まれなかった所も同じ
+    if (s === "いる" && pv.surface_form === "は" && /^(に|へ)$/.test(sf(pp)) && !/^(ず|ずに)$/.test(sf(ppp))) return hold(t);
     //   に|は|い には た・ます・ない が続く形だけ(そこにはいた・誰もここにはいません)。無料にはいた|し(致し)は別
     //   足に|は|い|た(履いた)・地面に|は|い|た(吐いた) も別
     if (pv.surface_form === "は" && pp && /^(に|へ)$/.test(pp.surface_form) && ppp && ppp.pos === "名詞" &&
@@ -525,6 +527,8 @@ globalThis.SK = globalThis.SK || {};
   }
   function convertAux(tokens, i) {
     const t = tokens[i], s = t.surface_form, pv = tokens[i - 1];
+    // よごすまい・見まい(打消の推量)。語の見分けが 舞ひ と取り違えないように
+    if (s === "まい" && pv && pv.pos === "動詞" && !/^(連用タ接続|命令)/.test(pv.conjugated_form || "")) return sure(t, s);
     // 乗りこん|じゃ|う・作っ|ちゃ|う: ちゃう(てしまふ)の割れた形
     if (s === "う" && pv && /^(ちゃ|じゃ)$/.test(pv.surface_form) && tokens[i - 2] && tokens[i - 2].conjugated_form === "連用タ接続") return sure(t, "ふ");
     if (startsU(tokens[i + 1])) {
