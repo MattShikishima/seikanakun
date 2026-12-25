@@ -94,7 +94,7 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 ## リリース
 
 1. 版数を `manifest.json`・`package.json`（`npm install --package-lock-only` で `package-lock.json` も）と、`index.html` のスクリプトの番地
-   （`?0.12.0`。`CHANGELOG.md` の頭の版と違うと `npm test` が落ちる）で上げ、`CHANGELOG.md` と、`README.md` の頭の「状態」を直す。
+   （`?0.13.0`。`CHANGELOG.md` の頭の版と違うと `npm test` が落ちる）で上げ、`CHANGELOG.md` と、`README.md` の頭の「状態」を直す。
 2. `npm run sign` で Mozilla に送って署名する（AMO 非掲載）。署名済みの `.xpi` は `web-ext-artifacts/` に出る。「fetch failed」で終わっても、
    署名は済んでいることが多い。**送り直す前に** `node amo-status.cjs` で見て、済んでいれば `node amo-status.cjs <版> OUT.xpi` で取る
    （同じ版数は二度と送れない）。
