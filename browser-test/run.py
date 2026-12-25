@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """run.py — 拡張機能を本物のブラウザ(ヘッドレス)に入れて確かめる。content.js・explain.js・background.js・service-worker.js を直したら走らせる。
 
-  python3 browser-test/run.py                      # Firefox と Chrome で全部(4 コアで 4 分ほど)
+  python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 4 分、4 スレッドで 8 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / cases(頁の書き換へ 135 通り) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
-  python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る)
+  python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
   python3 browser-test/run.py --old OLD.xpi        # 前の版からの更新も確かめる(Firefox)
 
 要る物: Python 3.9 以降、npm install、Firefox 140 以降か Chrome 148 以降。自分の Firefox・Chrome には触らない。
@@ -50,7 +50,9 @@ class Out:
 
 
 def text(b, tab, i="a"): return b.page(tab, f"return (document.getElementById('{i}') || {{}}).textContent || ''")
-def converted(b, tab): return wait(lambda: "だつた" in text(b, tab), 40)
+def converted(b, tab):
+    """初めの変換を待つ。始まらなければ止める(変換しない頁どうしを比べると、同じになつてしまふ)"""
+    if not wait(lambda: "だつた" in text(b, tab), 40): raise RuntimeError("変換が始まらない(拡張機能が動いてゐない)")
 
 
 def reference(b, url, blocks):

@@ -112,7 +112,7 @@ const C={
  det:{h:LE+'<p id="u">れん<b>しゅう</b>が終わる。</p>',f:async(z)=>{const p=q(z),u=q(z,'#u');p.remove();u.remove();await sleep(400);z.append(u,p)}},
  detin:{h:LE,f:async(z)=>{const l=[...q(z).childNodes];for(const n of l)n.remove();await sleep(300);q(z).append(...l)}},
  detone:{h:LE,f:async(z)=>{const p=q(z),l=[...p.childNodes];for(const n of l){n.remove();await sleep(40)}await sleep(200);for(const n of l){p.append(n);await sleep(40)}}},
- // 一字ずつの span を乱してから元の字に戻す
+ // 一字づつの span を乱してから元の字に戻す
  scr:{h:LE,f:async(z)=>{const l=[...q(z).querySelectorAll('span')],w=l.map(e=>e.textContent);if(z.id==='z')w.splice(0,99,...'きょうは');for(let i=0;i<6;i++){l.forEach((e,j)=>e.textContent='アイウエオカ'[(i+j)%6]);await sleep(50)}for(let j=0;j<l.length;j++){l[j].textContent=w[j];await sleep(50)}}},
  // 枠組み・SVG・深い入れ子
  lit:{h:'<p id="t"></p>',f:async(z)=>{q(z).innerHTML='<!--a--><span>友達に会</span><!--b--><!--c--><i><b>おう</b></i><!--d-->と思う。';}},
@@ -166,7 +166,7 @@ const C={
  rmu:{h:'<p id="t">友達に会<b>お</b><i>う</i></p>',f:async(z)=>{await sleep(500);q(z,'i').remove()}},
  dupu:{h:'<p id="t"><span>き</span><span>ょ</span><b><span>う</span><span>は晴れ</span></b></p>',f:async(z)=>{await sleep(400);q(z,'b').innerHTML+='だ。'}},
 
- // 1 字ずつの span を、番号で使ひ回す(React の key=index)
+ // 1 字づつの span を、番号で使ひ回す(React の key=index)
  r_per:{h:'<p id="t"></p>',f:async(z)=>{rper(q(z),'変わる');await sleep(500);rper(q(z),'私は人')}},
  r_per2:{h:'<p id="t"></p>',f:async(z)=>{rper(q(z),'教える人');await sleep(500);rper(q(z),'町へ行く')}},
  r_per3:{h:'<p id="t"></p>',f:async(z)=>{rper(q(z),'あおい空');await sleep(500);rper(q(z),'本を読む')}},
@@ -178,7 +178,7 @@ const C={
  w_rm:{h:'<p id="t"></p>',f:async(z)=>{q(z).innerHTML='き<b>ょう</b>は晴れだ。';await sleep(0);q(z,'b').remove()}},
  w_rm2:{h:'<p id="t"></p>',f:async(z)=>{q(z).innerHTML='会お<b>う</b>';await sleep(0);q(z,'b').remove()}},
  w_mv:{h:'<p id="t"></p><p id="u"></p>',f:async(z)=>{q(z).innerHTML='き<b>ょう</b>は晴れだ。';await sleep(0);q(z,'#u').append(q(z,'b'))}},
- // 一字ずつの span を外すのと書き足しが重なる
+ // 一字づつの span を外すのと書き足しが重なる
  un_add:{h:'<p id="t">'+per('明日は晴れでしょう。')+'</p>',f:async(z)=>{await sleep(300);const p=q(z);for(const e of [...p.children])e.replaceWith(e.textContent);p.append('楽しみだ。')}},
  un_addn:{h:'<p id="t">'+per('明日は晴れでしょう。')+'</p>',f:async(z)=>{await sleep(300);const p=q(z);for(const e of [...p.children])e.replaceWith(...e.childNodes);p.normalize();p.append('楽しみだ。')}},
  un_addnn:{h:'<p id="t">'+per('明日は晴れでしょう。')+'</p>',f:async(z)=>{await sleep(300);const p=q(z);for(const e of [...p.children])e.replaceWith(...e.childNodes);p.append('楽しみだ。');p.normalize()}},

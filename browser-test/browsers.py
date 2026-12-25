@@ -84,7 +84,7 @@ class Firefox:
         tab = self.cmd("WebDriver:NewWindow", {"type": "tab", "focus": front})["handle"]; self._go(tab, front); self.cmd("WebDriver:Navigate", {"url": url}); return tab
 
     def page(self, tab, code):
-        self._go(tab)       # 頁の側の世界で動かすために <script> を差し込み、答えも DOM で受け取る
+        self._go(tab)       # 頁の側の世界で動かすために <script> を差し込み、答へも DOM で受け取る
         r = self.cmd("WebDriver:ExecuteAsyncScript", {"script": """const [code, done] = arguments, s = document.createElement("script");
             document.addEventListener("test-done", () => done(document.getElementById("test-out").textContent), { once: true });
             s.textContent = `(async () => { let r; try { r = [await (async () => {${code}})()]; } catch (e) { r = { error: String(e) }; }

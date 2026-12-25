@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 正仮名くん (seikanakun) is a Firefox MV3 extension, plus a web version on GitHub Pages, that converts modern Japanese kana spelling to 歴史的仮名遣い. Everything runs locally in the browser. There is no bundler: the files in `src/` are loaded as they are.
 
-README.md, CHANGELOG.md, NOTICE, code comments, commit messages and the UI are in Japanese; keep them that way. README.md is also the design document: it records why each rule, table and threshold is the way it is, so read the matching section before changing one.
+README.md, CHANGELOG.md, code comments, commit messages and the UI are in Japanese (UI texts and GitHub release notes in historical kana, README and CHANGELOG in modern kana); keep them that way. NOTICE is in English. README.md is also the design document: it records why each rule, table and threshold is the way it is, so read the matching section before changing one.
 
 ## Commands
 
@@ -12,7 +12,7 @@ README.md, CHANGELOG.md, NOTICE, code comments, commit messages and the UI are i
 npm install                     # once; tests and tools read the kuromoji dictionary from node_modules
 npm test                        # regression tests (node test-engine.cjs), about 2 s
 npm run accuracy                # all accuracy counts at once (node measure.cjs), about 50 s on 8 threads
-npm run test:browser            # the extension in real headless Firefox and Chrome (python3 browser-test/run.py), about 4 minutes on 4 cores
+npm run test:browser            # the extension in real headless Firefox and Chrome (python3 browser-test/run.py), about 4 minutes on 8 threads, 8 on 4
 npm run lint                    # web-ext lint; two warnings are expected: DANGEROUS_EVAL (kuromoji.js), BACKGROUND_SERVICE_WORKER_IGNORED
 npm run build                   # unsigned .xpi in web-ext-artifacts/
 npm run build:chrome            # .zip and unpacked folder web-ext-artifacts/chrome/ for Chrome 148+ (not published yet)
@@ -36,7 +36,7 @@ To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → lo
 
 ```
 node eval-aozora.cjs --model --names --sense aozora/pairs/dev/*      # 95 works; prints TP/FP/WRONG/FN, precision, recall
-node train/eval-kana.cjs data/kana-words.jsonl.gz --model --names --sense      # 30,000 words of the same works, rewritten in kana
+node train/eval-kana.cjs data/kana-words.jsonl.gz --model --names --sense      # 30,000 words from 15 of the same works, rewritten in kana
 node train/hand-kana.cjs --model --names --sense     # hand-made modern sentences with kana homophones
 node train/hand-kyuji.cjs                            # hand-made sentences for 旧字体
 ```
@@ -55,7 +55,7 @@ Counts of 0.12.0 with the default settings (right / wrong change / wrong form / 
 
 A fresh clone plus `npm install` is enough for the rules, tables, `content.js`, the settings and the web version, and for all tests above. Also:
 
-- Node 20 or later (26 is in use), Python 3.9 or later (standard library only), Firefox 140+ and/or Chrome 148+ on the PATH (or in `$FIREFOX` / `$CHROME`).
+- Node 20 or later (26 is in use), Python 3.9 or later (standard library only), `unzip` (for `build:chrome`), Firefox 140+ and/or Chrome 148+ on the PATH (or in `$FIREFOX` / `$CHROME`).
 - **Set the git identity of the clone before the first commit** to the one in `git log -1 --format='%an <%ae>'` (`git config user.name …`, `git config user.email …`); the repository is public.
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
 - Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`) and `names-table.js` (`node train/names.cjs`), so retrain on the main PC.
@@ -66,11 +66,11 @@ Work on a branch `0.13.0-dev`; `main` is the published web version. Planned them
 
 - `train/synth.py` already converts old spelling to modern for the training data, but with MeCab and a UniDic for old texts (CC BY-NC-SA, cannot be shipped). IPADIC in the browser knows only modern spelling, so tokenizing old text is the main open question.
 - `HIST_MARK` in `convert.js` finds sentences that already use old spelling (`keep`); it is made to be cautious, not to find mistakes.
-- A checker can compare a text with `SK.convert` of its modern form. `aozora/pairs/{dev,test}/*/hist.txt` and `modern.txt` are aligned test material for both directions.
+- A checker can compare a text with `SK.convert` of its modern form. `aozora/pairs/dev/*/hist.txt` and `modern.txt` (`test` for the final check only) are test material for both directions, but they are two different editions, not aligned: `eval-aozora.cjs` aligns them character by character and scores only kana against kana. Reuse that.
 - `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
 - Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
 
-Known mistakes of 0.12.0: とてもくらい部屋 → くらゐ (暗い after an adverb), ほうほうの体 → ほうはう (should be はふはふ), 湧泉 ゆうせん → いうせん, 為体（ていたらく） → てゐたらく; missed: 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. The page case `rx7` in `browser-test`.
+Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい部屋, 外はくらいので), ほうほうの体 → ほうはう (should be はふはふ), ゆうせん (湧泉, in kana or in 《》) → いうせん, 為体（ていたらく） → てゐたらく; missed: 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
 
 ## Architecture
 
@@ -124,4 +124,4 @@ The training pipelines need large downloads that are not in the repository; READ
 - **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`. The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
 - **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` in the root already are).
 - **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.
-- **Release:** raise the version in `manifest.json`, `package.json` and the script addresses in `index.html` (`?0.12.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release. `npm run sign` often ends with "fetch failed" although Mozilla has signed the version: check with `node amo-status.cjs` before uploading again (a version number is accepted only once). README「リリース」 has the full order.
+- **Release:** raise the version in `manifest.json`, `package.json`, `package-lock.json` (`npm install --package-lock-only`) and the script addresses in `index.html` (`?0.12.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release. `npm run sign` often ends with "fetch failed" although Mozilla has signed the version: check with `node amo-status.cjs` before uploading again (a version number is accepted only once). README「リリース」 has the full order.
