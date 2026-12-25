@@ -39,7 +39,7 @@ for (let i = 0; i < args.length; i++) {
 }
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
-for (const f of ["ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js"]) if (fs.existsSync(path.join(opt.engine, f))) require(path.join(opt.engine, f));   // 括弧の中の読みと、昔の本に多い綴り
+for (const f of ["ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "lone-table.js", "lone.js"]) if (fs.existsSync(path.join(opt.engine, f))) require(path.join(opt.engine, f));   // 括弧の中の読みと、昔の本に多い綴り
 if (opt.model) { require(opt.modelJs || path.join(opt.engine, "context-model.js")); require(path.join(opt.engine, "context.js")); }
 if (opt.sense) {
   // 重みは engine/sense-model.json・.bin。--sense-js に .js のファイル(export OUT.js)か、.json・.bin の頭の名前を渡せば別の重みで試せる

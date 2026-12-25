@@ -32,7 +32,7 @@ for (let i = 0; i < args.length; i++) {
 }
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path.join(opt.engine, f));
-for (const f of ["ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js"]) if (fs.existsSync(path.join(opt.engine, f))) require(path.join(opt.engine, f));   // 括弧の中の読みと、昔の本に多い綴り
+for (const f of ["ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "lone-table.js", "lone.js"]) if (fs.existsSync(path.join(opt.engine, f))) require(path.join(opt.engine, f));   // 括弧の中の読みと、昔の本に多い綴り
 {
   const co = { over: SK_OVER, unc: SK_UNC, back: SK_BACK, gap: SK_GAP };
   for (const k of Object.keys(co)) if (co[k] === undefined) delete co[k];

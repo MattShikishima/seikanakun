@@ -18,6 +18,8 @@ importScripts(
   "engine/common-table.js",
   "engine/names-table.js",
   "engine/names.js",
+  "engine/lone-table.js",
+  "engine/lone.js",
   "engine/kata-table.js",
   "engine/kata.js",
   "engine/oldwords-table.js",

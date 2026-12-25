@@ -10,7 +10,7 @@ function seikanaExplain() {                           // start.js が、content.
   const NAME = "seikana-kun";
   const RULES = {
     particle: "助詞の規則", aux: "助動詞の規則", word: "語の表", okuri: "送り仮名の表", fallback: "仮名で書く和語の表", phrase: "語句の規則",
-    reading: "漢字（かな）の読み", model: "前後の文からの推定", name: "名前の表", common: "昔の本に多い綴り", kyuji: "旧字体", oldword: "戦前の表記の語", kata: "片仮名の語の表", style: "変体仮名・合略仮名の設定"
+    reading: "漢字（かな）の読み", model: "前後の文からの推定", lone: "綴りが一つに決まる漢語の表", name: "名前の表", common: "昔の本に多い綴り", kyuji: "旧字体", oldword: "戦前の表記の語", kata: "片仮名の語の表", style: "変体仮名・合略仮名の設定"
   };
   let on = false, byNode = new Map(), seq = 0, card = null, shown = null, hideTimer = 0, timer = 0, busy = false, again = false, took = 0;
 

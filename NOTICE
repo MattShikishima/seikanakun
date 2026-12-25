@@ -62,6 +62,10 @@ This add-on bundles and/or derives from the following works:
      historical spelling is the same for every way of writing them in kanji.
      The names and their readings come from the IPADIC dictionary (item 2),
      the spellings from the table above.
+   - lone-table.js (train/lone.cjs, since 0.13.0) lists Sino-Japanese words
+     whose reading allows only one historical spelling. The words and their
+     readings come from the IPADIC dictionary (item 2), the spellings from the
+     table above.
    - As derivatives of Wiktionary content, these tables are made available
      under CC BY-SA 4.0, like the data of item 3.
 
@@ -120,7 +124,7 @@ available under CC BY-SA 4.0.
 The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in
 src/engine/dict.js, data/wikt.json, src/engine/ruby-table.js,
-src/engine/common-table.js, src/engine/names-table.js,
+src/engine/common-table.js, src/engine/names-table.js, src/engine/lone-table.js,
 src/engine/kata-table.js, src/engine/oldwords-table.js,
 data/words-fix.tsv, data/kana-words.jsonl.gz and the list of
 readings in src/engine/sense-model.json, which are combined with the code as an

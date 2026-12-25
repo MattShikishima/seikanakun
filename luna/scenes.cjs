@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // scenes.cjs — ノベルゲーム風の場面(scenes.txt、600 行)を変換して、正しい綴りとくらべる。
-//   node luna/scenes.cjs [luna/talk.txt] [--show]     talk.txt は、ふつうの会話 2,107 行
+//   node luna/scenes.cjs [luna/talk.txt] [--show]     talk.txt は、ふつうの会話や物語 5,733 行
 // 文の片仮名はそのまま、名前の一覧には場面の名前を入れる(「いつも」は使わない)。数えるのは変わるべき所と変わった所で、行の数ではない。
 "use strict";
 const fs = require("fs"), path = require("path"), { load } = require("./engine.cjs"), { convertLine } = require("./convert-line.cjs");

@@ -212,7 +212,7 @@ globalThis.SK = globalThis.SK || {};
       if (!ap && s === "いる" && needPaused(tokens, i)) { t.skNeed = t.skFix = true; return hold(t); }
       if (ap && (sf(nx) !== "た" || ap[0][ap[1] - 1].pos === "名詞" || (sf(ap[0][ap[1] - 1]) === "に" && /^(が|の|ん|から|けど|よ|ね|な|って|ぞ|わ|時|時分|頃|ころ|とき|人|奴|やつ|はず)$/.test(sf(tokens[i + 2]))))) return (s === "いる" && /(?:には|[何に]かが)$/.test(before(...ap)) && (t.skHold = t.skFix = true)) || iruOk(ap[0], ap[1]);
     }
-    if (s === "い" && nx && nx.basic_form === "ます" && pv && (pv.pos === "助詞" || pv.pos === "記号") && /^いま(?:したくし|した[いか](?!っ)|してる|せんたくし|すぐ)/.test(rest(tokens, i))) return hold(t);
+    if (s === "い" && nx && nx.basic_form === "ます" && pv && (pv.pos === "助詞" || pv.pos === "記号") && /^いま(?:したくし|したい(?!た)|してる|せんたくし|すぐ)/.test(rest(tokens, i))) return hold(t);
     if (!pv || pv.pos === "記号") return s === "い" && !!nx && nx.pos === "助動詞" && (/^(ます|ない|ぬ)$/.test(nx.basic_form) || (nx.basic_form === "た" && itaOk(tokens, i) && (t.skHold = t.skFix = true)));   // 文脈モデルに戻させない
     // 40人近くいます・3人以上いた。２週間ほどいた|だく は別
     if (s === "い" && aux0(nx) && /^(以上|以下|近く|ほど|程度|あまり|余り|前後|も)$/.test(pv.surface_form) && counted(tokens, i - 2) && !(sf(nx) === "た" && /^(だ|[いきくけこ])/.test(sf(tokens[i + 2])))) return true;
@@ -976,10 +976,11 @@ globalThis.SK = globalThis.SK || {};
     const pv = tokens[i - 1], pp = tokens[i - 2], p = sf(pv), after = following(tokens, i);
     if (!pv) return false;
     const { all, said } = sameVoice(tokens, i), elder = ELDER.test(all), child = CHILD_TALK.test(all);
+    if (/(?:くれ|もらえ)[んぬ]か$/.test(before(tokens, ka ? i + 1 : i).replace(/のう$/, ""))) return true;                     // 預かってくれぬかのう
     if (/^[？?]/.test(after)) {
       const w = ka ? pv : p === "か" ? pp : null;                                                           // 飯はまだかのう？・元気にしておるかのう？
       if (/(?:くれ|もらえ)[んぬ]か?$/.test(before(tokens, i))) return true;                                     // 手伝ってくれんかのう？
-      return !!w && (sf(w) === "まだ" || (/^(動詞|形容詞|助動詞)$/.test(w.pos) && w.conjugated_form === "基本形" && elder));
+      return !!w && (sf(w) === "まだ" || (elder && w.pos === "名詞" && !/^(サ変接続|接尾|数)$/.test(w.pos_detail_1)) || (/^(動詞|形容詞|助動詞)$/.test(w.pos) && w.conjugated_form === "基本形" && elder));
     }
     if (!NOU_END.test(after)) return false;
     if (/^(うて|ええ|すまん|すみません|すんません|いかん|あかん|ならん|けしからん|ほんに|まことに|なるほど|もんじゃ|もんぢゃ|けえ|だから|じゃから)$/.test(p)) return true;
@@ -1246,7 +1247,7 @@ globalThis.SK = globalThis.SK || {};
         if (!any && pieces[a].start !== i) continue;
         if (any && ((any.includes("旧") && MODERN_KANA.test(sentenceAt(text, i))) || (any.includes("地") && inSpeech(text, i)))) continue;
         if (conv && inReading(text, i)) continue;
-        if (pieces[a].t.skNeed && /^ゐる/.test(conv)) continue;       // 保証人いるの・飴ちゃんいる？(要る)
+        if (pieces[a].t.skNeed && /^ゐる/.test(conv) && !(any && any.includes("居"))) continue;       // 保証人いるの・飴ちゃんいる？(要る)
         let ok = true;
         for (let k = a; k <= b; k++) if (pieces[k].keep || pieces[k].conv.length !== pieces[k].L) ok = false;
         if (!ok) continue;
@@ -1434,6 +1435,8 @@ globalThis.SK = globalThis.SK || {};
     if (model && SK.contextApply) SK.contextApply(text, pieces, model === true ? 0 : model, SK.CONTEXT_OPTS);
     // 仮名で書いた語の見分け(任意): 同音の語のある読み・長さの変はる綴り(sense.js)
     if (sense && SK.senseApply) SK.senseApply(text, pieces, Object.assign({ names: !!names }, sense === true ? null : sense));
+    // 綴りが 1 つに決まる漢語(lone.js)
+    if (SK.loneApply) SK.loneApply(text, pieces);
     if (SK.commonApply) SK.commonApply(text, pieces, !!common);
     if (names && SK.namesApply) SK.namesApply(text, pieces);
     if (text !== plain) restoreEmphasis(plain, text, pieces);
