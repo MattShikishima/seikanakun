@@ -61,9 +61,11 @@ A fresh clone plus `npm install` is enough for the rules, tables, `content.js`, 
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
 - Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`) and `names-table.js` (`node train/names.cjs`), so retrain on the main PC.
 
-## Next version (0.13.0)
+## This version (0.13.0) and the next (0.14.0)
 
-Work on a branch `0.13.0-dev`; `main` is the published web version. Planned theme: a checker for text written in 歴史的仮名遣い, and the reverse conversion (歴史的 → 現代). Nothing of it exists yet. Useful starting points:
+0.13.0 is made on the branch `0.13.0-dev`; `main` is the published web version. Theme: visual novels through LunaTranslator (`luna/`, stays 試験中 until several engines have been tried in real games), better conversion of dialogue, and the extension inside embedded frames.
+
+0.14.0 is planned to bring a checker for text written in 歴史的仮名遣い, and the reverse conversion (歴史的 → 現代). Nothing of it exists yet. Useful starting points:
 
 - `train/synth.py` already converts old spelling to modern for the training data, but with MeCab and a UniDic for old texts (CC BY-NC-SA, cannot be shipped). IPADIC in the browser knows only modern spelling, so tokenizing old text is the main open question.
 - `HIST_MARK` in `convert.js` finds sentences that already use old spelling (`keep`); it is made to be cautious, not to find mistakes.
@@ -83,7 +85,7 @@ Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい�
 
 **Web version:** `index.html` + `web/app.js` + `web/worker.js` load the same `src/engine/` and `dict/` files. GitHub Pages serves the root of `main`, so **pushing to `main` publishes the web version**.
 
-**LunaTranslator bridge (`luna/`, experimental, not in the package):** `server.cjs` converts lines of visual novels for LunaTranslator's embedded translation; `selfbuild.py` is the plugin that calls it. `engine.cjs` takes the engine files from `background.scripts` in `manifest.json` and the bundled kuromoji, whose `fetch` it replaces while the dictionary loads. `convert-line.cjs` handles the games' markup, line breaks, name labels and Shift-JIS. `vn-cases.cjs` holds example sentences; `GAPS` lists those the engine does not get right yet, and `npm test` says when one of them changes. `luna/README.md` has the reasons for all this.
+**LunaTranslator bridge (`luna/`, experimental, not in the package):** `server.cjs` converts lines of visual novels for LunaTranslator's embedded translation; `selfbuild.py` is the plugin that calls it. `engine.cjs` takes the engine files from `background.scripts` in `manifest.json` and the bundled kuromoji, whose `fetch` it replaces while the dictionary loads. `convert-line.cjs` handles the games' markup, line breaks, name labels and Shift-JIS. `vn-cases.cjs` holds example sentences; `GAPS` lists those the engine does not get right yet, and `npm test` says when one of them changes. `names.cjs` finds the names the player listed for a game and keeps them as written; its hard rule is that an ordinary word (しずかな夜, あおい空) must never be taken for a name, so after changes check that the 95 dev works convert the same with and without a long name list. `page.html` is the status page (UI texts, so historical kana); `store.cjs` keeps settings, names and 「違ふ」 lines outside the repository, because game text is copyrighted. The server refuses requests from other sites (`foreign` in `server.cjs`); keep that for every new route. `selfbuild.py` answers "" for unchanged lines so that LunaTranslator's hook does not cache them; bump its `VERSION` when it changes, the page then asks the player to copy it again. `luna/README.md` has the reasons for all this.
 
 **Engine (`src/engine/`):** plain scripts that attach to a global `SK` object, so load order matters. `SK.convert` (one string), `SK.convertRun` (several nodes) and `SK.convertRuby` (furigana, looked up by its base kanji) are the entry points. The first two go through these steps, in this order:
 
