@@ -10,7 +10,7 @@
   @media (prefers-color-scheme: dark) { :root { --bg: #262626; --fg: #e8e6e3; --muted: #a8a49e; --line: #45413c; --soft: #313030; --accent: #e0675e; --accent-fg: #1d1d1d; --good: #7fbf8c; --mark: #59302c; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.65 sans-serif; }
-  main { max-width: 1080px; margin: 0 auto; padding: 20px 20px 60px; }
+  samp.asis { display: block; font: inherit; } main { max-width: 1080px; margin: 0 auto; padding: 20px 20px 60px; }
   h1 { font-size: 20px; margin: 0; } h1 small { color: var(--muted); font-weight: normal; font-size: 13px; margin-left: 8px; }
   h2 { font-size: 16px; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
   p { margin: 6px 0; } .muted { color: var(--muted); font-size: 13px; } [hidden] { display: none !important; }
@@ -33,7 +33,8 @@
 </style>
 </head>
 <body>
-<main>
+<!-- samp: 正仮名くんの拡張機能は、この中を変換しない(src/content.js の SKIP_TAGS)。無いと、名前や変換した文がもう一度変換されて見える -->
+<samp class="asis"><main>
   <h1>正仮名くん<small id="ver"></small></h1>
   <div id="state" role="status"></div>
   <ul id="advice"></ul>
@@ -41,7 +42,7 @@
   <section id="gamebox" hidden>
     <h2>ゲーム</h2>
     <p id="game"></p>
-    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">押してゐる間、ゲームの文がすべて「<span id="probeline"></span>」になります。出ない字や化ける字が一目で分かります。</span></div>
+    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">もう一度押すまで、ゲームの文がすべて「<span id="probeline"></span>」になります。出ない字や化ける字が一目で分かります。</span></div>
     <p class="muted" id="probenote" hidden>試験の後は、もう一度押して止め、ゲームを起動し直してください（出た文はゲームが覚えてゐます）。</p>
     <details><summary>動く・動かないの表に足す行を作る</summary>
       <div class="cols" id="checks"></div>
@@ -61,17 +62,18 @@
   <section>
     <h2>設定</h2>
     <div class="cols" id="settings"></div>
+    <p class="muted" id="seterror" role="status" hidden>残せませんでした。サーバーの出した知らせを見てください。</p>
     <p class="muted">次に出る文から変はります。ゲームがもう出した文は、ゲームを起動し直すまで前のままです。</p>
   </section>
 
   <section>
     <h2>最近の文</h2>
     <div class="row"><label><input type="checkbox" id="only">変へた文だけ</label><button id="forget">消す</button></div>
-    <p class="muted">色の付いた語を押すと、変へた訳が出ます。「違ふ」を押した文だけを、このパソコンの中に控へます<span id="where"></span>。ほかの文は残しません。</p>
+    <p class="muted">色の付いた語を押すと、変へた訳が出ます。<span id="where"></span></p>
     <ul id="lines"></ul>
     <p class="muted" id="none">まだ文が届いてゐません。</p>
   </section>
-</main>
+</main></samp>
 <script nonce="{{nonce}}">
 "use strict";
 const FACTS = {{facts}};
@@ -88,6 +90,7 @@ async function call(path, body) {
   return res.json();
 }
 const act = (what, more) => call("/do", { what, ...more }).then(poll);
+const change = (what, more) => act(what, more).then(() => { $("seterror").hidden = true; }, () => { $("seterror").hidden = dead; poll(); });
 
 function status(kind, text) { const s = $("state"); if (s.className !== kind) s.className = kind; if (s.textContent !== text) s.textContent = text; }
 function showState() {
@@ -96,7 +99,9 @@ function showState() {
   const bad = view.old || (view.info && view.info.plugin < FACTS.plugin);
   if (bad) return status("bad", "LunaTranslator の側の selfbuild.py が古い物です。luna/selfbuild.py を写し直してください。");
   if (view.probe) return status("bad", "試験の字を出してゐます。");
-  const when = ago < 60 ? "たつた今" : ago < 3600 ? Math.round(ago / 60) + " 分前" : Math.round(ago / 3600) + " 時間前";
+  const quiet = ago > 300 && "最後の文は" + (ago < 3600 ? Math.round(ago / 60) + " 分前" : Math.round(ago / 3600) + " 時間前") + "です。";
+  if (quiet) return status("", quiet + "ゲームを進めても届かない時は、カスタム翻訳と「組み込み」がオンか、原文言語が「自動」か、オートモードがオンか、「ゲーム内のテキストをクリア」がオフかを見てください。");
+  const when = ago < 60 ? "たつた今" : Math.round(ago / 60) + " 分前";
   status("good", `つながつてゐます。最後の文は${when}。届いた文 ${c.all}・変へた文 ${c.changed}` + (c.own ? `・送り返されて来た文 ${c.own}` : "") + (c.failed ? `・失敗 ${c.failed}` : "") + `・最も遅い変換 ${Math.ceil(c.slowest)} ミリ秒`);
 }
 function showAdvice() {
@@ -106,7 +111,12 @@ function showAdvice() {
   $("advice").replaceChildren(...view.advice.map((a) => el("li", { className: a.level }, el("b", { textContent: a.text }), a.fix)));
 }
 
+let shown = null;   // 頁に出してゐるゲーム
 function showGame() {
+  if (shown !== view.game.id) {   // 別のゲームに移つたら、前のゲームを見た結果を残さない
+    if (shown) { for (const s of $("checks").querySelectorAll("select")) s.value = "？"; $("copyrow").value = ""; $("copied").textContent = ""; $("probenote").hidden = true; $("nameerror").textContent = ""; order = []; }
+    shown = view.game.id;
+  }
   $("gamebox").hidden = !view.info && !view.game.id;
   const i = view.info || {}, sets = [...new Set(view.hooks.map((h) => h.charset).filter(Boolean))].join("・");
   $("game").textContent = [view.game.title || "（題名なし）", i.engine && "エンジン " + i.engine, sets && "文字コード " + sets, view.hooks.length && "組み込みの行 " + view.hooks.length].filter(Boolean).join("　");
@@ -114,30 +124,41 @@ function showGame() {
   if (view.probe) $("probenote").hidden = false;
 }
 
+let order = [];   // 候補のボタンの並び。遊んでゐる間に回数で並べ替へると、押す所がずれる
 function showNames() {
   $("namebox").hidden = !view.game.id;
-  const key = JSON.stringify([view.game.names, view.game.candidates]);
+  showCandidates();
+  const key = JSON.stringify(view.game.names);
   if ($("names").dataset.key === key) return;
   $("names").dataset.key = key;
+  const focus = $("names").contains(document.activeElement) && [document.activeElement.tagName, document.activeElement.closest("li").dataset.name];
   $("names").replaceChildren(...view.game.names.map((n) => {
-    const li = el("li", {}, el("b", { textContent: n.name }));
-    if (n.common) li.append(el("span", { className: "muted", textContent: "よく使ふ語と同じ形なので、さん・ちゃんの前や、呼ぶ所など、名前と分かる所だけ残します。" }));
+    const li = el("li", {}, el("b", { textContent: n.name })); li.dataset.name = n.name;
+    if (n.common) li.append(el("span", { className: "muted", textContent: "よく使ふ語と同じ形なので、さん・ちやんの前や、呼ぶ所など、名前と分かる所だけ残します。" }));
     else if (n.words.length) {
       const pick = el("select", {}, el("option", { value: "", textContent: "名前と分かる所だけ残す" }), el("option", { value: "1", textContent: "いつも残す" }));
       pick.value = n.always ? "1" : ""; pick.setAttribute("aria-label", n.name + " を残す所");
-      pick.addEventListener("change", () => act("name", { name: n.name, always: !!pick.value }).catch(() => {}));
-      li.append(pick, el("span", { className: "muted", textContent: (n.words[0] === n.name ? "ほかの語と同じ形です。" : "「" + n.words.join("・") + "」とも読めます。") + (n.always ? "その語も変へずに残ることがあります。" : "さん・ちゃんの前や、呼ぶ所などで残します。") }));
+      pick.addEventListener("change", () => change("name", { name: n.name, always: !!pick.value }));
+      li.append(pick, el("span", { className: "muted", textContent: (n.words[0] === n.name ? "ほかの語と同じ形です。" : "「" + n.words.join("・") + "」とも読めます。") + (n.always ? "その語も変へずに残ることがあります。" : "さん・ちやんの前や、呼ぶ所などで残します。") }));
     }
-    const del = el("button", { textContent: "外す" }); del.addEventListener("click", () => act("name", { name: n.name, remove: true }).catch(() => {}));
+    const del = el("button", { textContent: "外す" }); del.addEventListener("click", () => change("name", { name: n.name, remove: true }));
     li.append(del); return li;
   }));
-  const box = $("candidates"); box.hidden = !view.game.candidates.length;
-  while (box.children.length > 1) box.lastChild.remove();
-  for (const c of view.game.candidates) { const b = el("button", { textContent: "＋ " + c }); b.addEventListener("click", () => act("name", { name: c }).catch(() => {})); box.append(b); }
+  if (focus) { const li = [...$("names").children].find((x) => x.dataset.name === focus[1]); if (li) li.querySelector(focus[0].toLowerCase())?.focus(); }
+}
+function showCandidates() {
+  const now = view.game.candidates, box = $("candidates"), next = [...order.filter((c) => now.includes(c)), ...now.filter((c) => !order.includes(c))];
+  box.hidden = !now.length;
+  if (JSON.stringify(next) === JSON.stringify(order) && box.children.length === next.length + 1) return;
+  order = next;
+  for (const b of [...box.querySelectorAll("button")]) if (!next.includes(b.value)) b.remove();
+  for (const c of next) if (![...box.querySelectorAll("button")].some((b) => b.value === c)) { const b = el("button", { value: c, textContent: "＋ " + c }); b.addEventListener("click", () => change("name", { name: c })); box.append(b); }
 }
 $("addname").addEventListener("submit", (e) => {
   e.preventDefault(); const name = $("newname").value.trim(); if (!name) return;
-  act("name", { name }).then(() => { $("newname").value = ""; $("nameerror").textContent = ""; }, () => { $("nameerror").textContent = "2〜20 字の仮名か漢字で入れてください。"; });
+  act("name", { name }).then(() => { $("newname").value = ""; $("nameerror").textContent = ""; }, (e) => {
+    $("nameerror").textContent = e.message !== "400" ? "足せませんでした。サーバーの出した知らせを見てください。" : view.game.names.length >= 200 ? "名前は 200 までです。" : "2〜20 字の仮名か漢字で入れてください。";
+  });
 });
 
 const CHECKS = [["甲", "甲 ゐゑヰヱ"], ["乙", "乙 旧字体"], ["丙", "丙 Shift-JIS に無い字"], ["丁", "丁（最後の字）"], ["text", "せりふ・地の文"], ["name", "名前の欄"], ["choice", "選択肢"], ["log", "履歴"], ["ruby", "ルビ"], ["save", "セーブとロード"]];
@@ -152,20 +173,27 @@ $("copy").addEventListener("click", async () => {
   $("copyrow").value = makeRow(); $("copyrow").select();
   try { await navigator.clipboard.writeText($("copyrow").value); $("copied").textContent = "写しました"; } catch { $("copied").textContent = "下の行を写してください"; }
 });
-$("probe").addEventListener("click", () => act("probe", { value: !view.probe }));
+$("probe").addEventListener("click", () => change("probe", { value: !view.probe }));
 
 for (const [k, label] of Object.entries(LABELS)) {
   const box = el("input", { type: "checkbox", id: "s-" + k });
-  box.addEventListener("change", () => act("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked }).catch(() => {}));
+  box.addEventListener("change", () => change("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked }));
   $("settings").append(el("label", {}, box, label));
 }
 function showSettings() { for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; } }
 
 const reason = (m) => m.rules.map((r) => (r === "verb" || r === "adj" ? (r === "verb" ? "動詞" : "形容詞") + "「" + m.base + "」の規則" : r === "sense" ? "同じ読みの語の見分け" + (m.p ? "（確信 " + Math.floor(m.p * 100) + "%）" : "") : FACTS.rules[r] || r)).join("・") || "語の表";
 function whyBox(l, m) {
-  const want = el("input", { type: "text", placeholder: "正しい形（無くてもよい）" }), btn = el("button", { textContent: "違ふ" });
-  btn.addEventListener("click", async () => { btn.disabled = true; try { await call("/do", { what: "wrong", id: l.id, at: m.at, want: want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; } catch { btn.disabled = false; } });
-  return el("div", { className: "why" }, el("span", {}, m.from + " → " + m.to), el("span", { className: "muted" }, reason(m)), want, btn);
+  const want = el("input", { type: "text", placeholder: "正しい形（無くてもよい）" }), btn = el("button", { textContent: "違ふ" }), note = el("span", { className: "muted" });
+  note.setAttribute("role", "status");
+  const form = el("form", { className: "why" }, el("span", {}, m.from + " → " + m.to), el("span", { className: "muted" }, reason(m)), want, btn, note);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); if (btn.disabled) return;
+    btn.disabled = true; note.textContent = "";
+    try { await call("/do", { what: "wrong", id: l.id, at: m.at, want: want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; }
+    catch { btn.disabled = false; note.textContent = "控へられませんでした。"; }
+  });
+  return form;
 }
 function lineItem(l) {
   const out = el("div", { className: "out" });
@@ -174,10 +202,11 @@ function lineItem(l) {
     if (m.at < at) continue;
     const mark = el("mark", { textContent: l.out.substr(m.at, m.len), tabIndex: 0 });
     mark.setAttribute("role", "button"); mark.setAttribute("aria-expanded", "false");
+    let box = null;   // 閉ぢても、書きかけの字を残す
     const toggle = () => {
       const was = open && open.mark === mark;
       if (open) { open.box.remove(); open.mark.setAttribute("aria-expanded", "false"); open = null; }
-      if (!was) { const box = whyBox(l, m); out.after(box); mark.setAttribute("aria-expanded", "true"); open = { mark, box }; }
+      if (!was) { box = box || whyBox(l, m); out.after(box); mark.setAttribute("aria-expanded", "true"); open = { mark, box }; }
     };
     mark.addEventListener("click", toggle); mark.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     out.append(l.out.slice(at, m.at), mark); at = m.at + m.len;
@@ -185,27 +214,33 @@ function lineItem(l) {
   out.append(l.out.slice(at));
   const item = el("li", {}, out);
   if (l.kind === "changed") item.append(el("div", { className: "src", textContent: l.src }));
-  else { item.dataset.plain = "1"; item.append(el("div", { className: "src", textContent: { same: "変へる所なし", own: "前に変へた文が送り返されて来た", probe: "試験の字", failed: "変換に失敗した（元の文のまま）" }[l.kind] })); }
+  else { item.dataset.plain = "1"; item.append(el("div", { className: "src", textContent: { same: "変へる所なし", own: "前に変へた文が送り返されて来た", long: "変へると長くなり、ゲームを壊すおそれがあるので、元の文のまま", probe: "試験の字", failed: "変換に失敗した（元の文のまま）" }[l.kind] })); }
   return item;
 }
 function showLines(fresh) {
   for (const l of fresh) { const li = lineItem(l); li.hidden = $("only").checked && !!li.dataset.plain; $("lines").prepend(li); }
-  while ($("lines").children.length > 200) $("lines").lastChild.remove();
-  $("none").hidden = $("lines").children.length > 0;
+  while ($("lines").children.length > 200 && !(open && $("lines").lastChild.contains(open.box))) $("lines").lastChild.remove();
+  showNone();
 }
-$("only").addEventListener("change", () => { for (const li of $("lines").children) li.hidden = $("only").checked && !!li.dataset.plain; });
-$("forget").addEventListener("click", () => act("forget").then(() => { open = null; $("lines").replaceChildren(); $("none").hidden = false; }));
+function showNone() {
+  const all = [...$("lines").children];
+  $("none").hidden = all.some((li) => !li.hidden); $("none").textContent = all.length ? "変へた文はまだありません。" : "まだ文が届いてゐません。";
+}
+$("only").addEventListener("change", () => { for (const li of $("lines").children) li.hidden = $("only").checked && !!li.dataset.plain; showNone(); });
+$("forget").addEventListener("click", () => act("forget").then(() => { open = null; $("lines").replaceChildren(); showNone(); }, () => {}));
 
 let polling = null;
 function poll() { return polling = polling || (async () => {
   try {
-    view = await call("/state?since=" + seen);
-    if (view.lines.length) seen = view.lines[view.lines.length - 1].id;
-    showState(); showAdvice(); showGame(); showNames(); showSettings(); showLines(view.lines);
+    do {   // 多い時は小分けに届く(その間にゲームの文を待たせない)
+      view = await call("/state?since=" + seen);
+      if (view.lines.length) seen = view.lines[view.lines.length - 1].id;
+      showState(); showAdvice(); showGame(); showNames(); showSettings(); showLines(view.lines);
+    } while (view.more);
   } catch (e) { if (!dead) status("bad", "サーバーが止まつてゐます。"); }
   finally { polling = null; }
 })(); }
-$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("where").textContent = FACTS.data ? "（" + FACTS.data + "）" : "";
+$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("where").textContent = FACTS.data ? "「違ふ」を押した文だけを、このパソコンの中に控へます（" + FACTS.data + "）。ほかの文は残しません。" : "何も残さない設定（--no-save）なので、「違ふ」を押した文も控へません。";
 poll(); setInterval(() => { if (!dead && !document.hidden) poll(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !dead) poll(); });
 </script>

@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { load, ROOT } = require("./engine.cjs");
 const { convertLine, sameMarks, sjisChars } = require("./convert-line.cjs");
-const { createServer, parseArgs, known, ruleNames, DEFAULTS, PROBE } = require("./server.cjs");
+const { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE } = require("./server.cjs");
 const { openStore, defaultDir } = require("./store.cjs");
 const { advice, hookKind } = require("./advice.cjs");
 const http = require("http");
@@ -200,10 +200,37 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check(`いつも残す: ${src}`, conv(src, NAMES.list.map((name) => ({ name, always: true }))), want);
       check(`分かる所だけなら変える: ${src}`, conv(src, NAMES.list.map((name) => ({ name }))), conv(src, []));
     }
+    for (const [always, sets] of [[false, NAMES.sets], [true, NAMES.alwaysSets]]) for (const [names, kept, words] of sets) {
+      const list = names.split(" ").map((name) => ({ name, always })), mode = names + (always ? "・いつも" : "");
+      for (const src of kept) { const out = conv(src, list); check(`名前(${mode})を残す: ${src} → ${out}`, list.every(({ name }) => out.split(name).length === src.split(name).length), true); }
+      for (const src of words) check(`名前(${mode})と見ない: ${src}`, conv(src, list), conv(src, []));
+    }
+    const long = "しずか　あおい　かおり　ひまり　いおり　".repeat(25), t0 = Date.now();
+    conv(long, NAMES.list.map((name) => ({ name })));
+    check("名前の多い長い文も 1 秒以内", Date.now() - t0 < 1000, true);
     const why = [];
     convertLine("ひまりがいなければ、{願/ねが}いはかなわない。", engine, { ...base, nameList: [{ name: "ひまり" }] }, why);
     check("名前のある文の訳の位置", why.map((m) => m.from + "→" + m.to), ["い→ゐ", "願い→願ひ", "かなわ→かなは"]);
   }
+
+  // 自分の変換した文: 名札・括弧・記号・折り返しが変わって送り返されても、もう一度は変えない
+  {
+    const echo = (first, again, between) => { const b = createBridge(engine, base); for (const f of [first].flat()) b.convert(f, { game: "g" }); if (between) { b.state.current = "g"; between(b); } return b.convert(again, { game: "g" }); };
+    for (const [first, again] of [
+      ["「ずっと待ってた」", "【かおり】「ずつと待つてた」"], ["「ずっと待ってた」", "かおり「ずつと待つてた」"], ["「ずっと待ってた」", "かおり\n「ずつと待つてた」"],
+      ["「\\C[1]ずっと\\C[0]待ってた」", "「ずつと待つてた」"], ["かおり「ずっと待ってた」", "「ずつと待つてた」"], ["「ずっと待ってた」", "ずつと待つてた"],
+      ["「ずっと待ってた。[r]猫がじゃれてる」", "「ずつと待つてた。\n猫がじやれてる」"], ["「ずっと待ってた。\n猫がじゃれてる」", "「ずつと待つてた。猫がじやれてる」"],
+      [["「ずっと待ってた」", "花だ。"], "「ずつと待つてた」\n花だ。"], [["「ずっと待ってた」", "「猫がじゃれてる」"], "「ずつと待つてた」「猫がじやれてる」"]
+    ]) check(`送り返された文 ${JSON.stringify(first)}`, echo(first, again), again);
+    for (const f of [(b) => b.act({ what: "name", name: "ひまり" }), (b) => b.act({ what: "set", key: "kyuji", value: true })]) check("名前や設定を変えた後も", echo("ずっと待ってた。猫がじゃれてる", "ずつと待つてた。猫がじやれてる", f), "ずつと待つてた。猫がじやれてる");
+    check("設定を変えたら、元の文は新しい設定で変わる", echo("学校へ行こう", "学校へ行こう", (b) => b.act({ what: "set", key: "kyuji", value: true })), "學校へ行かう");
+    check("新しい文が付いていれば、そこだけ変える", echo("「ずっと待ってた」", "「ずつと待つてた」\n「そうだろう」"), "「ずつと待つてた」\n「さうだらう」");
+    const b = createBridge(engine, base);
+    for (let i = 0; i < 200; i++) b.convert(`${i}人いると言う。`, { game: "g" });
+    const v = b.view(0), t0 = Date.now(); b.view(v.lines.at(-1).id);
+    check("頁への返事は小分けにする", [v.lines.length <= 20, v.more, v.lines[0].id, Date.now() - t0 < 200], [true, true, 1, true]);
+  }
+  check("頁の中身は、正仮名くんの拡張機能に変換させない", /<body>[^]{0,300}<samp class="asis"><main>/.test(fs.readFileSync(path.join(__dirname, "page.html"), "utf8")) && /SKIP_TAGS[^;]*SAMP/.test(fs.readFileSync(path.join(ROOT, "src/content.js"), "utf8")), true);
 
   // LunaTranslator の知らせと、頁
   check("フックの符号", ["EHQX-4@1:a.exe", "EDHS@1", "EOHV@1", "EDOHS@1", "EXHW@1", "UserHook"].map((c) => Object.values(hookKind(c))),
@@ -217,7 +244,10 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     check("組み込みがオフ", about({}, []), 1);
     check("ゲームがまだ無い", advice({ game: "", hooks: [], settings: good }, base).map((x) => x.level), ["note"]);
     check("文を外へ送る翻訳", advice({ game: "g", hooks: [["EHQ@1", 1]], settings: { ...good, online: 1 } }, base).map((x) => x.level), ["note"]);
-    check("Shift-JIS のゲームで --unicode", [about({}, [["EDHS@1", 1]], { ...base, charset: "unicode" }), about({ font: "MS Gothic" }, [["EDHS@1", 1]], { ...base, charset: "unicode" })], [1, 0]);
+    const uni = { ...base, charset: "unicode", kyuji: true }, F = { font: "MS Gothic" };
+    check("Shift-JIS のゲームで --unicode", [about({}, [["EDHS@1", 1]], uni), about(F, [["EDHS@1", 1]], uni), about(F, [["ENHS@1", 1]], uni), about({}, [["EDHS@1", 1]], { ...uni, kyuji: false })], [1, 0, 1, 0]);
+    const by = (engine, code, s = {}) => advice({ game: "g", engine, hooks: [[code, 1]], settings: { ...good, ...s } }, uni).filter((x) => x.level === "bad").length;
+    check("エンジンごとの字", [by("Artemis", "ENHSX4@1D786:game.exe"), by("Pal", "EXHSXN8@1:g.exe", F), by("QLIE", "EXHS@1", F), hookKind("EHS65001#@1").charset], [0, 1, 0, "UTF-8"]);
   }
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "luna-test-"));
@@ -233,7 +263,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
         });
         const html = await ask("GET", "/", undefined, { Accept: "text/html" }), token = /"token":"([^"]+)"/.exec(html.text)[1];
         const page = { "X-Token": token, "Sec-Fetch-Site": "same-origin", Origin: `http://127.0.0.1:${port}` };
-        return { server, port, ask, html, page, conv: async (text, game = "g1") => (await ask("POST", "/convert", { text, game, plugin: 2 })).json(), state: async (since = 0) => (await ask("GET", "/state?since=" + since, undefined, page)).json(), act: async (b) => (await ask("POST", "/do", b, page)).status, stop: () => { server.closeAllConnections(); server.close(); } };
+        return { server, port, ask, html, page, conv: async (text, game = "g1") => (await ask("POST", "/convert", { text, game, plugin: 2 })).json(), state: async (since = 0) => { const lines = []; let v; do { v = (await ask("GET", "/state?since=" + (lines.length ? lines.at(-1).id : since), undefined, page)).json(); lines.push(...v.lines); } while (v.more); return { ...v, lines }; }, act: async (b) => (await ask("POST", "/do", b, page)).status, stop: () => { server.closeAllConnections(); server.close(); } };
       };
       const a = await start();
       const csp = a.html.headers["content-security-policy"], nonce = /'nonce-([^']+)'/.exec(csp)[1];
@@ -251,6 +281,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       const v = await a.state();
       check("頁に出す数", [v.game.title, v.info.engine, v.info.names, v.info.hooks, v.hooks[0].charset, v.counts.all, v.counts.changed, v.counts.own, v.counts.same, v.old], ["試しのゲーム", "KiriKiri", ["かおり"], [["EHQ@1", 1]], "UTF-16", 7, 4, 2, 1, false]);
       check("頁に出す訳", v.lines[0].why.map((m) => v.lines[0].out.substr(m.at, m.len)), ["さう", "だら"]);
+      check("頁には設定の中身を出さない", Object.hasOwn(v.lines[0], "opts"), false);
       check("続きだけ", (await a.state(v.lines.at(-1).id)).lines, []);
       await a.ask("POST", "/convert", { text: "そう", game: "g1" });
       check("古い selfbuild.py", (await a.state()).old, true);
@@ -278,6 +309,12 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("頁に出す名前と候補", [g.names, g.candidates], [[{ name: "しずか", always: true, words: ["静か"], common: false }], ["ひまり", "かおり"]]);
       for (const b of [{ name: "" }, { name: "あ" }, { name: "<b>" }, { name: "な\nお" }, { name: 3 }, { name: "いおり", remove: true }, { name: "さえ", always: true }]) check(`おかしな名前 ${JSON.stringify(b)}`, await a.act({ what: "name", ...b }), 400);
 
+      check("「いつも残す」は、同じ名前を足しても変わらない", [await a.act({ what: "name", name: "しずか" }), (await a.state()).game.names[0].always], [200, true]);
+      await a.conv("{思/おも}い出した。");
+      const w = (await a.state()).lines.at(-1);
+      await a.act({ what: "wrong", id: w.id, at: w.why[0].at });
+      check("変えられない {…} から始まる語の控え", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8").trim().split("\n").at(-1)).s, "【思い出し】た。");
+
       // XUnity.AutoTranslator: 番地に文を入れて送り、返事の全体を訳と見る
       const x = async (p, h) => { const r = await a.ask("GET", p, undefined, h); return [r.status, r.text, r.headers["content-type"]]; }, plain = "text/plain; charset=utf-8";
       check("XUnity", await x("/xunity/" + encodeURIComponent("あの日") + "?from=ja&to=ja-hist&text=" + encodeURIComponent("そうだろう？\n<b>言う</b>{{A}}&+")), [200, "さうだらう？\n<b>言ふ</b>{{A}}&+", plain]);
@@ -289,7 +326,10 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
 
       check("試験の字", [await a.act({ what: "probe", value: true }), (await a.conv("{思/おも}い出[l]そうだ", "g1")).text, (await a.conv("Hello", "g1")).text], [200, PROBE + "[l]{思/おも}", PROBE]);
       await a.ask("POST", "/hello", { plugin: 2, game: "w", hooks: [["EOHV@1", 0]] });
-      check("元の文の上に書くフックでは、試験の字も長くしない", (await a.conv("そうだ[l]", "w")).text, PROBE.slice(0, 3) + "[l]");
+      check("元の文の上に書くフックでは、試験の字も長くしない", [(await a.conv("そうだ[l]", "w")).text, (await a.conv("HP100/MP20", "w")).text], [PROBE.slice(0, 3) + "[l]", PROBE.slice(0, 3)]);
+      await a.act({ what: "probe", value: false });
+      check("元の文の上に書くフックでは、長くなる文を変えない", [(await a.conv("かじになった。", "w")).text, (await a.conv("そうだろう。", "w")).text, (await a.conv("かじになった。", "g2")).text], ["かじになった。", "さうだらう。", "くわじになつた。"]);
+      check("深い入れ子の知らせでも止まらない", [(await a.ask("POST", "/hello", { plugin: 2, game: "w", settings: { x: JSON.parse("[".repeat(1000) + "]".repeat(1000)), wait: 2 } })).status, (await a.state()).info.settings], [200, { wait: 2 }]);
       a.stop();
 
       const b = await start({ ...base, ...known(openStore(dir).settings()) });
@@ -300,6 +340,19 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       b.stop();
       fs.writeFileSync(path.join(dir, "settings.json"), "{");
       const log = console.error; console.error = () => {};
+      {
+        const x = openStore(dir), y = openStore(dir), names = () => openStore(dir).game("t").names.map((n) => n.name);
+        x.game("t"); y.game("t");
+        x.changeGame("t", (g) => { g.names.push({ name: "かおり" }); }); y.changeGame("t", (g) => { g.names.push({ name: "あおい" }); });
+        check("2 つのサーバーが同じ場所を使っても、名前が消えない", names(), ["かおり", "あおい"]);
+        fs.appendFileSync(path.join(dir, "wrong.jsonl"), '{"s":"書きか'); x.addWrong({ s: "次" });
+        check("書きかけの行に続けない", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8").trim().split("\n").at(-1)), { s: "次" });
+        const bad = path.join(dir, "bad"); fs.mkdirSync(bad); fs.writeFileSync(path.join(bad, "games"), "");   // games がフォルダーでない
+        const z = openStore(bad), bridge = createBridge(engine, base, z);
+        check("ゲームの設定が読めなくても、変換と頁は動く", [bridge.convert("そうだろう。", { game: "g" }), bridge.view(0).lines.length], ["さうだらう。", 1]);
+        let failed = false; try { bridge.act({ what: "name", name: "かおり" }); } catch { failed = true; }
+        check("残せなかった名前は、足したように見せない", [failed, bridge.view(0).game.names], [true, []]);
+      }
       check("壊れた設定は名前を変えて残す", [openStore(dir).settings(), fs.existsSync(path.join(dir, "settings.json.broken"))], [{}, true]);
       console.error = log;
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }

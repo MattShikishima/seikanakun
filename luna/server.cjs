@@ -18,7 +18,7 @@ const http = require("http");
 const path = require("path");
 const { load, ROOT } = require("./engine.cjs");
 const { convertLine, nameFinder, parse, LUNA_MARKS } = require("./convert-line.cjs");
-const { openStore, defaultDir } = require("./store.cjs");
+const { openStore, defaultDir, NAME } = require("./store.cjs");
 const { advice, hookKind } = require("./advice.cjs");
 
 const PORT = 17871;            // selfbuild.py の URL と合わせる
@@ -27,9 +27,9 @@ const MAX_BODY = 64 * 1024;
 // LunaTranslator が埋め込むのは 1000 バイトまでなので、これで足りる
 const MAX_CHARS = 2000;
 const KEEP_LINES = 200;        // 頁に出す最近の文
+const PER_VIEW = 20, VIEW_MS = 40;   // 頁への 1 度の返事に入れる文の数と時間。訳を調べる間もゲームの文は待つので、小分けにする
 const KEEP_OUTPUTS = 5000;     // 自分の変換した文を覚えておく数
 const MAX_NAMES = 200;         // 1 つのゲームの名前の数
-const NAME = /^[ぁ-ゖァ-ヺー一-鿿㐀-䶿々〆ヶ・＝]{2,20}$|^[一-鿿㐀-䶿]$/;
 const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 
 // 既定は拡張機能(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。
@@ -86,17 +86,24 @@ function createBridge(engine, opts, store = openStore(null)) {
   const count = (id) => { if (!state.counts.has(id)) state.counts.set(id, { all: 0, changed: 0, same: 0, own: 0, failed: 0, slowest: 0 }); return state.counts.get(id); };
   const optsFor = (id) => { const g = store.game(id); return { ...state.opts, ...(g.charset ? { charset: g.charset } : {}), nameList: g.names }; };
 
-  // 履歴では行ごとに送り返されることもあるので、変わった行も 1 つずつ覚える
+  // 履歴では、行ごとに送られたり、名札が付いたり、括弧・記号・折り返しが変わったりする。本文だけを、行と閉じ括弧で分けて覚える
+  const bare = (s) => parse(s).map((it) => (it.type === "text" ? it.raw : it.type === "context" ? it.base : "")).join("").replace(/[\s　「」『』（）]/g, "");
+  const split = (s) => s.split(/(\r\n?|\n|\\n(?![A-Za-z[])|<br\s*\/?>|\[(?:r|lr|br|n|p)\])|(?<=[」』）])/i).filter(Boolean), pieces = (s) => split(s).filter((x) => bare(x));
   const remember = (src, out) => {
-    const a = src.split("\n"), b = out.split("\n");
-    for (const l of new Set([out, ...(a.length === b.length ? b.filter((x, i) => x !== a[i]) : [])])) {
-      const k = l.trim();
+    const a = pieces(src), b = pieces(out);
+    for (const k of new Set([out, ...(a.length === b.length ? b.filter((x, i) => x !== a[i]) : [])].map(bare))) {
       if (k.length < 2) continue;
       state.outputs.delete(k); state.outputs.set(k, true);
     }
     while (state.outputs.size > KEEP_OUTPUTS) state.outputs.delete(state.outputs.keys().next().value);
   };
-  const own = (s) => state.outputs.has(s.trim());
+  // 自分の変換した文なら、変えなくてよい文(覚えた行と新しい行が混じっていれば、新しい行だけを変えた文)。そうでなければ null。
+  // 設定や名前を変えても忘れない(元の今の仮名遣いの文は、新しい設定で変わる。覚えているのは変えた後の文だけ)
+  const own = (s, o) => {
+    if (state.outputs.has(bare(s))) return s;
+    const mine = (x) => state.outputs.has(bare(x)), all = split(s);
+    return all.some(mine) ? all.map((x) => (mine(x) ? x : convertLine(x, engine, o))).join("") : null;
+  };
 
   function noteLabels(text, id) {
     if (!state.labels.has(id)) state.labels.set(id, new Map());
@@ -112,11 +119,18 @@ function createBridge(engine, opts, store = openStore(null)) {
     return [...new Set([...[...seen].sort((a, b) => b[1] - a[1]).map(([n]) => n), ...fromLuna])].filter((n) => KANA_NAME.test(n) && !have.has(n)).slice(0, 40);
   }
 
+  // 元の文の上に書くフックでは、バイト数が増えるとゲームのほかの所を壊す(かじ → くわじ)
+  const BYTES = { "UTF-16": (s) => s.length * 2, "UTF-32": (s) => [...s].length * 4, "UTF-8": (s) => Buffer.byteLength(s) };
+  const sjisBytes = (s) => [...s].reduce((n, c) => n + (/[\x00-\x7f｡-ﾟ]/.test(c) ? 1 : 2), 0);
+  const tooLong = (from, to, id) => {
+    const info = state.infos.get(id);
+    return !!info && info.hooks.some(([code]) => { const k = hookKind(code, info.engine), size = BYTES[k.charset] || sjisBytes; return k.overwrite && size(to) > size(from); });
+  };
   function probeLine(text, id) {
-    const marks = LUNA_MARKS.flatMap((re) => text.match(re) || []).join(""), info = state.infos.get(id);
-    // 元の文の上に書くフックでは、長くするとゲームのほかの所を壊す
-    const over = !!info && (info.hooks || []).some(([code]) => hookKind(code).overwrite);
-    return (over ? PROBE.slice(0, Math.max(0, text.length - marks.length)) : PROBE) + marks;
+    const marks = LUNA_MARKS.flatMap((re) => text.match(re) || []).join("");
+    let p = PROBE;
+    while (p && tooLong(text, p + marks, id)) p = p.slice(0, -1);
+    return p + marks;
   }
 
   function convert(text, { game = "", title = "", plugin } = {}) {
@@ -124,27 +138,32 @@ function createBridge(engine, opts, store = openStore(null)) {
     const c = count(game), t0 = process.hrtime.bigint();
     state.last = Date.now(); state.old = plugin === undefined;
     if (game) state.current = game;
+    const o = optsFor(game);
     let out, kind;
     try {
       if (state.probe) { out = probeLine(text, game); kind = "probe"; }
-      else if (own(text)) { out = text; kind = "own"; }
-      else { out = convertLine(text, engine, optsFor(game)); kind = out === text ? "same" : "changed"; if (kind === "changed") remember(text, out); }
+      else if ((out = own(text, o)) === text) kind = "own";
+      else {
+        out = out === null ? convertLine(text, engine, o) : out; kind = out === text ? "same" : "changed";
+        if (kind === "changed" && tooLong(text, out, game)) { out = text; kind = "long"; }
+        if (kind === "changed") remember(text, out);
+      }
     } catch (e) { out = null; kind = "failed"; console.error("[正仮名くん] 変換に失敗しました:", e); }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     if (kind === "same" || kind === "changed") noteLabels(text, game);
-    c.all++; if (kind !== "probe") c[kind]++; c.slowest = Math.max(c.slowest, ms);
-    state.lines.push({ id: state.next++, game, src: text, out: out === null ? text : out, kind, ms: Math.round(ms * 10) / 10 });
+    c.all++; if (Object.hasOwn(c, kind)) c[kind]++; c.slowest = Math.max(c.slowest, ms);
+    state.lines.push({ id: state.next++, game, src: text, out: out === null ? text : out, kind, ms: Math.round(ms * 10) / 10, opts: o });
     if (state.lines.length > KEEP_LINES) state.lines.shift();
     return out;
   }
 
-  // 頁に出す時に初めて、変えた所の訳を調べる
+  // 頁に出す時に初めて、変えた所の訳を調べる。opts: その文を変えた時の設定
   function explained(l) {
     if (l.why) return l;
     l.why = [];
     if (l.kind === "changed") {
       const why = [];
-      if (convertLine(l.src, engine, optsFor(l.game), why) === l.out) l.why = why.map(({ at, len, from, to, rules, base, p, word }) => ({ at, len, from, to, rules, base, p, word }));
+      if (convertLine(l.src, engine, l.opts, why) === l.out) l.why = why.map(({ at, len, from, to, rules, base, p, word }) => ({ at, len, from, to, rules, base, p, word }));
     }
     return l;
   }
@@ -155,21 +174,21 @@ function createBridge(engine, opts, store = openStore(null)) {
       plugin: Number(info.plugin) || 0, game: text(info.game), title: text(info.title), engine: text(info.engine, 80), luna: text(info.luna, 40),
       hooks: (Array.isArray(info.hooks) ? info.hooks : []).slice(0, 50).filter((h) => Array.isArray(h) && typeof h[0] === "string").map((h) => [h[0].slice(0, 300), Number(h[1]) || 0]),
       names: (Array.isArray(info.names) ? info.names : []).slice(0, 300).filter((n) => typeof n === "string" && n.length <= 30),
-      settings: info.settings && typeof info.settings === "object" ? info.settings : {}
+      settings: Object.fromEntries(Object.entries(info.settings && typeof info.settings === "object" ? info.settings : {}).filter(([, v]) => ["boolean", "number", "string"].includes(typeof v)))
     };
     state.infos.set(clean.game, clean);
     if (clean.game) state.current = clean.game;
-    const g = store.game(clean.game);
-    if (clean.title) g.title = clean.title;
+    if (clean.title) store.game(clean.game).title = clean.title;
   }
 
   function view(since) {
-    const id = state.current, info = state.infos.get(id) || null, g = store.game(id);
+    const id = state.current, info = state.infos.get(id) || null, g = store.game(id), lines = [], t0 = Date.now(), fresh = state.lines.filter((l) => l.id > since);
+    while (lines.length < fresh.length && lines.length < PER_VIEW && (!lines.length || Date.now() - t0 < VIEW_MS)) { const { opts: _, ...l } = explained(fresh[lines.length]); lines.push(l); }
     return {
       settings: optsFor(id), probe: state.probe, last: state.last, old: state.old, saves: !!store.dir,
       game: { id, title: g.title, names: g.names.map((n) => ({ ...n, words: finder().words(n.name), common: finder().common(n.name) })), candidates: candidates(id) }, info,
-      advice: advice(info, optsFor(id)), hooks: info ? info.hooks.map(([code, role]) => ({ code, role, ...hookKind(code) })) : [],
-      counts: count(id), lines: state.lines.filter((l) => l.id > since).map(explained)
+      advice: advice(info, optsFor(id)), hooks: info ? info.hooks.map(([code, role]) => ({ code, role, ...hookKind(code, info.engine) })) : [],
+      counts: count(id), lines, more: lines.length < fresh.length
     };
   }
 
@@ -179,23 +198,22 @@ function createBridge(engine, opts, store = openStore(null)) {
     name({ name, always, remove }) {
       if (typeof name !== "string" || !NAME.test(name)) return false;
       if (always && finder().common(name)) return false;
-      const g = store.game(state.current), i = g.names.findIndex((n) => n.name === name);
-      if (remove) { if (i < 0) return false; g.names.splice(i, 1); }
-      else if (i >= 0) g.names[i].always = !!always;
-      else if (g.names.length < MAX_NAMES) g.names.push({ name, always: !!always });
-      else return false;
-      store.saveGame(g);
-      state.outputs.clear();
-      return true;
+      return store.changeGame(state.current, (g) => {
+        const i = g.names.findIndex((n) => n.name === name);
+        if (remove) { if (i < 0) return false; g.names.splice(i, 1); }
+        else if (i >= 0) { if (typeof always === "boolean") g.names[i].always = always; }
+        else if (g.names.length < MAX_NAMES) g.names.push({ name, always: !!always });
+        else return false;
+      });
     },
     set({ key, value }) {
       if (key === "charset" && (value === "sjis" || value === "unicode")) {   // 字の種類はゲームで決まる
-        if (state.current) { const g = store.game(state.current); g.charset = value; store.saveGame(g); } else state.opts.charset = value;
+        if (state.current) return store.changeGame(state.current, (g) => { g.charset = value; });
+        state.opts.charset = value;
       } else if (Object.hasOwn(DEFAULTS, key) && typeof value === "boolean") {
-        state.opts[key] = value;
         store.saveSettings({ ...known(store.settings()), [key]: value });
+        state.opts[key] = value;
       } else return false;
-      state.outputs.clear();   // 前の設定で変えた文も、新しい設定で変えられるように
       return true;
     },
     probe({ value }) { state.probe = !!value; return true; },
@@ -204,7 +222,9 @@ function createBridge(engine, opts, store = openStore(null)) {
       if (!l || (at !== undefined && !m)) return false;
       // 拡張機能の控え(explain.js の note)と同じ形
       const parts = m ? l.why.filter((x) => x.word === m.word) : [], end = m && parts.at(-1);   // 制御記号で割れた語(思\C[1]い)は、記号を除いて 1 つにする
-      const s = m ? l.out.slice(0, parts[0].at) + "【" + m.from + "】" + l.out.slice(end.at + end.len) : l.src;
+      // {思/おも}い出し は 思い出し で 1 語。変えられない {…} から始まる語なら、そこから置き換える
+      const inside = m && parts.reduce((n, x) => n + x.len, 0) < m.to.length && /[{[][^\]}]+[\]}]$/.exec(l.out.slice(0, parts[0].at)), from = m ? parts[0].at - (inside ? inside[0].length : 0) : 0;
+      const s = m ? l.out.slice(0, from) + "【" + m.from + "】" + l.out.slice(end.at + end.len) : l.src;
       store.addWrong({ s, to: m ? m.to : l.out, rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? want.slice(0, 300) : "", v: engine.version, game: store.game(l.game).title });
       return true;
     },
@@ -241,7 +261,8 @@ function createServer(engine, opts, { store } = {}) {
     }
     if (key === "GET /state") {
       if (!secret()) return send(403, { error: "reload" });
-      return send(200, bridge.view(Number(new URL(req.url, "http://x").searchParams.get("since")) || 0));
+      try { return send(200, bridge.view(Number(new URL(req.url, "http://x").searchParams.get("since")) || 0)); }
+      catch (e) { console.error("[正仮名くん]", e); return send(500, { error: "failed" }); }
     }
     if (req.method === "GET" && /^\/xunity(?:\/|$)/.test(url)) {
       let title = "", text = null;
@@ -293,7 +314,7 @@ async function main() {
   convertLine("準備の変換をしている。", engine, opts);   // 表の展開を先に済ませ、最初の文を待たせない
   const server = createServer(engine, opts, { store });
   server.on("error", (e) => {
-    console.error(e.code === "EADDRINUSE" ? `ポート ${port} は使われています。もう動いているか、--port で別の番号にしてください(selfbuild.py の URL も合わせる)` : String(e));
+    console.error(e.code === "EADDRINUSE" ? `ポート ${port} は使われています。もう動いているか、--port で別の番号にしてください(selfbuild.py の URL も合わせる。luna/start.sh --port なら自動で合う)` : String(e));
     process.exit(1);
   });
   if (args.idle) {   // selfbuild.py が始めた時。何も頼まれなくなったら終わる(頁を開いている間は頼まれ続ける)
@@ -303,7 +324,7 @@ async function main() {
   }
   server.listen(port, "127.0.0.1", () => {
     const on = Object.keys(DEFAULTS).filter((k) => opts[k]).join("・");
-    console.log(`正仮名くん ${engine.version} http://127.0.0.1:${server.address().port}/  設定: ${on} / 文字: ${opts.charset}  (終わる時は Ctrl+C)`);
+    console.log(`正仮名くん ${engine.version} http://127.0.0.1:${server.address().port}/  設定: ${on} / 文字: ${opts.charset}` + (process.env.SEIKANAKUN_START ? "" : "  (終わる時は Ctrl+C)"));
     console.log("ブラウザで上の番地を開くと、つながり具合・設定・最近の文が見られます。");
   });
 }

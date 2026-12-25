@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import types
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,7 +41,10 @@ class Session:
         receive = timeout[1] if isinstance(timeout, tuple) else None
         data = globals()["json"].dumps(json).encode("utf-8")
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return Response(opener.open(urllib.request.Request(url, data=data), timeout=receive))
+        try:
+            return Response(opener.open(urllib.request.Request(url, data=data), timeout=receive))
+        except urllib.error.HTTPError as e:  # requests は、413 などでも返事として返す
+            return Response(e)
 
 
 class basetrans:
@@ -196,6 +200,26 @@ def main():
         hooks = luna.games["g1"].pop("embedablehook")
         assert ts.translate("雪。") == "雪。", "LunaTranslator の窓に出すだけなら、変わらない文も返す"
         luna.games["g1"]["embedablehook"] = hooks
+
+        # サーバーが受け取らない文の後も、次の文は待たせない
+        assert ts.translate("思い出" * 667) == "" and ts.translate("そうだろう。") == "さうだらう。", "長すぎる文"
+        # はじめからオンの「JSON翻訳ファイル」は、ほかの翻訳に数えない
+        top, others = luna.globalconfig["toppest_translator"], dict(luna.base.translators)
+        luna.globalconfig["toppest_translator"] = ""
+        luna.base.translators.clear()
+        luna.base.translators.update(selfbuild=1, rengong=1)
+        assert plugin.sole() and plugin.rivals("pre", "offline", "other") == 0
+        luna.base.translators["sakura"] = 1
+        assert not plugin.sole() and plugin.rivals("pre", "offline", "other") == 0, "手元で動く翻訳は、外へは送らないが、訳はゲームに出うる"
+        luna.base.translators.clear()
+        luna.base.translators.update(others)
+        luna.globalconfig["toppest_translator"] = top
+        # 毎こま描き直すフック: 文が多くて 1 こまに 1 秒かかっても、3 こま目から覚えさせる
+        texts, now = ["花%d。" % i for i in range(300)], time.time()
+        for frame in range(3):
+            got = [ts.repeated(t, now + frame * 1.2) for t in texts]
+            assert all(got) if frame == 2 else not any(got), frame
+        assert not ts.repeated(texts[0], now + 60), "時々出るだけの文は覚えさせない"
 
         for host in other_addresses():
             with socket.socket() as s:

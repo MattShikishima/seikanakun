@@ -163,7 +163,7 @@ function convertItems(items, engine, opts, why) {
         if (a >= b) continue;
         if (a > p) res.push({ item: s.item, raw: s.raw.slice(p - start, a - start), plain: s.plain.slice(p - start, a - start), keep: false });
         // 記号で割れた名前(か\C[1]おり)は、初めの切れ端だけを人の名と読む
-        res.push({ item: s.item, raw: s.raw.slice(a - start, b - start), plain: !person ? s.plain.slice(a - start, b - start) : a === f.at ? PERSON : "", keep: true });
+        res.push({ item: s.item, raw: s.raw.slice(a - start, b - start), plain: !person || f.as ? s.plain.slice(a - start, b - start) : a === f.at ? PERSON : "", keep: true });
         p = b;
       }
       if (p < end) res.push({ item: s.item, raw: s.raw.slice(p - start), plain: s.plain.slice(p - start), keep: false });
@@ -173,13 +173,25 @@ function convertItems(items, engine, opts, why) {
   let group = [];
   const flush = () => {
     if (group.some((i) => items[i].type === "text")) {
-      const list = opts.nameList && opts.nameList.length, found = list ? nameFinder(engine).find(group.map((i) => plain(items[i])).join(""), opts.nameList) : [];
+      const list = opts.nameList && opts.nameList.length, text = list ? group.map((i) => plain(items[i])).join("") : "";
+      const found = list ? nameFinder(engine).find(text, opts.nameList, !items.slice(0, group[0]).some((it) => plain(it).trim())) : [];
       let segs = null, all = null;
       if (found.length && found.every((f) => f.cut)) {
         segs = cut(group, found, false); all = run(segs);
         if (segs.some((s, k) => s.keep && all.res[k] !== s.plain)) segs = null;
       }
-      if (!segs) { segs = cut(group, found, true); all = run(segs); }
+      if (!segs) {
+        // PERSON と読むと、同じ文にあって名前とは決められなかった名前まで形が変わることがある(ゆうきがひまりに → ゆふきが)。
+        // 一覧が無くても変わらない所なら、そのまま残す(小さい仮名は必ず変わる。訳には出ない)
+        const over = (a, n, f) => a < f.at + f.name.length && f.at < a + n, more = [];
+        for (const { name } of found.length ? opts.nameList : []) if (!/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/.test(name)) for (let a = text.indexOf(name); a >= 0; a = text.indexOf(name, a + 1)) if (![...found, ...more].some((f) => over(a, name.length, f))) more.push({ at: a, name, as: true });
+        if (more.length) {
+          const { marks } = SK.explainRun([text], tokenizer, opts.odoriji, true, opts);
+          found.push(...more.filter((f) => !marks.some((m) => over(m.start, m.from.length, f))));
+          found.sort((a, b) => a.at - b.at);
+        }
+        segs = cut(group, found, true); all = run(segs);
+      }
       const done = segs.map((s) => s.raw), notes = [];
       const take = (part, first, { res, marks }) => {
         part.forEach((s, k) => { if (!s.keep) done[first + k] = res[k]; });
@@ -211,6 +223,7 @@ function convertItems(items, engine, opts, why) {
   items.forEach((it, i) => {
     if (it.type === "text" || it.type === "context") group.push(i);
     else if (it.type === "reading") {
+      if (opts.nameList && opts.nameList.some((n) => n.name === it.raw)) return;   // 香織《かおり》
       out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
       if (why && out[i] !== it.raw) why.push({ item: i, at: 0, len: out[i].length, from: it.raw, to: out[i], rules: ["reading"], word: "r" + i });
     }

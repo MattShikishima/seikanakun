@@ -13,7 +13,7 @@ import time
 
 from translator.basetranslator import basetrans
 
-VERSION = 3
+VERSION = 4
 URL = "http://127.0.0.1:17871/"
 
 # サーバーが動いていなければ、ここから始める(Linux の Wine だけ)。luna/start.sh が書き入れる。空なら始めない。
@@ -50,13 +50,19 @@ def textsource():
     return gobject.base.textsource
 
 
+def rivals(*harmless):
+    """ほかにオンの翻訳のうち、harmless の種類でない物の数。"""
+    import gobject
+
+    kinds = config().get("fanyi", {})
+    return len([k for k in list(gobject.base.translators) if k != "selfbuild" and kinds.get(k, {}).get("type") not in harmless])
+
+
 def sole():
-    """これが優先(または唯一)の翻訳か。"""
+    """これが優先(または唯一)の翻訳か。種類 pre は手元の訳を先に出すだけの物で、「JSON翻訳ファイル」ははじめからオン。"""
 
     def get():
-        import gobject
-
-        return config().get("toppest_translator") == "selfbuild" or set(gobject.base.translators) == {"selfbuild"}
+        return config().get("toppest_translator") == "selfbuild" or rivals("pre") == 0
 
     return quiet(get, False)
 
@@ -84,7 +90,7 @@ def boot():
     node = "Z:" + NODE.replace("/", "\\") if os.name == "nt" else NODE
     try:
         subprocess.Popen(
-            [node, SERVER, "--idle", str(IDLE)],
+            [node, SERVER, "--idle", str(IDLE), "--port", URL.rsplit(":", 1)[1].strip("/")],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -103,7 +109,7 @@ def report(trans):
     def names():
         from myutils.config import savehook_new_data
 
-        return [str(x["key"]) for x in savehook_new_data[game()].get("namemap2", []) if x.get("key")][:300]
+        return [str(x["key"]) for x in savehook_new_data[game()].get("namemap2", []) if 0 < len(str(x.get("key") or "")) <= 30][:300]
 
     def normalize():
         from myutils.config import postprocessconfig, savehook_new_data
@@ -111,12 +117,6 @@ def report(trans):
         own = savehook_new_data.get(game(), {})  # テキスト処理は、ゲームごとの設定にもできる
         conf = postprocessconfig if own.get("textproc_follow_default", True) else own["save_text_process_info"]["postprocessconfig"]
         return bool(conf["fulltohalf"]["use"] and conf["fulltohalf"].get("isExUse"))
-
-    def online():  # 文を外へ送る翻訳の数。JSON翻訳ファイル(はじめからオン)や、手元で動く翻訳は数えない
-        import gobject
-
-        kinds = config()["fanyi"]
-        return len([k for k in gobject.base.translators if k != "selfbuild" and kinds.get(k, {}).get("type") not in ("pre", "offline", "other")])
 
     def version():
         import NativeUtils
@@ -136,7 +136,7 @@ def report(trans):
         "names": quiet(names, []),
         "settings": {
             "preferred": sole(),
-            "online": quiet(online),
+            "online": quiet(lambda: rivals("pre", "offline", "other")),  # 文を外へ送る翻訳
             "autorun": quiet(lambda: bool(config().get("autorun", True))),
             "samelang": quiet(lambda: str(trans.srclang_1) == str(trans.tgtlang_1)),
             "normalize": quiet(normalize),
@@ -148,6 +148,10 @@ def report(trans):
             "wait": quiet(lambda: float(embed.get("timeout_translate", 2))),
         },
     }
+
+
+class Refused(Exception):
+    """サーバーは動いているが、この文は受け取らなかった(長すぎる・変換にしくじった)。"""
 
 
 class TS(basetrans):
@@ -166,6 +170,8 @@ class TS(basetrans):
 
     def post(self, path, data):
         res = self.proxysession.post(URL + path, json=data, timeout=TIMEOUT)
+        if res.status_code in (413, 500):
+            raise Refused("正仮名くんのサーバーが、この文を変換できませんでした")
         res.raise_for_status()
         return res.json()
 
@@ -185,6 +191,10 @@ class TS(basetrans):
         try:
             res = self.post("convert", {"text": content, "game": game(), "plugin": VERSION})
             text, same = res["text"], res["text"] == content
+        except Refused:
+            if only:
+                return ""  # この文だけの事なので、次の文は待たずに頼む
+            raise
         except Exception:
             quiet(boot)
             # 元の文を返してはいけない(フックが覚えて、ゲームを終えるまで変わらなくなる)
@@ -201,10 +211,11 @@ class TS(basetrans):
         return text
 
     def repeated(self, content, now):
-        """同じ文を 1 秒に 3 回きかれたら、毎こま描き直すフック。その時だけは覚えさせる。"""
+        """同じ文を 30 秒に 3 回きかれたら、毎こま描き直すフック。その時だけは覚えさせる。
+        文の多い画面では、きかれる間ゲームが止まって 1 こまが 1 秒を超えることもあるので、短い時間では数えられない。"""
         asked = STATE["asked"]
-        times = [t for t in asked.get(content, []) if now - t < 1] + [now]
-        if len(asked) > 200:
+        times = [t for t in asked.get(content, []) if now - t < 30] + [now]
+        if len(asked) > 5000:
             asked.clear()
         asked[content] = times
         return len(times) >= 3

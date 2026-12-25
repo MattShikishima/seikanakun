@@ -11,6 +11,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
+const NAME = /^[ぁ-ゖァ-ヺー一-鿿㐀-䶿々〆ヶ・＝]{2,20}$|^[一-鿿㐀-䶿]$/;   // 名前として受け取る形
+
 function defaultDir(env = process.env, platform = process.platform) {
   const base = platform === "win32" ? env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
     : platform === "darwin" ? path.join(os.homedir(), "Library", "Application Support")
@@ -33,25 +35,41 @@ function openStore(dir) {
     fs.writeFileSync(f + ".new", JSON.stringify(data, null, 1) + "\n", { mode: 0o600 });
     fs.renameSync(f + ".new", f);
   };
+  const load = (id) => {
+    const g = { title: "", ...(dir && id ? read(file(id), {}) : {}), id };
+    g.names = (Array.isArray(g.names) ? g.names : []).filter((n) => n && typeof n.name === "string" && NAME.test(n.name)).map((n) => ({ name: n.name, always: !!n.always }));
+    return g;
+  };
   return {
     dir,
     settings: () => (dir ? read(path.join(dir, "settings.json"), {}) : {}),
     saveSettings: (s) => { if (dir) write(path.join(dir, "settings.json"), s); },
     game(id) {
       if (!memory.has(id)) {
-        const g = { title: "", ...(dir && id ? read(file(id), {}) : {}), id };
-        g.names = (Array.isArray(g.names) ? g.names : []).filter((n) => n && typeof n.name === "string" && n.name).map((n) => ({ name: n.name, always: !!n.always }));
+        let g;
+        try { g = load(id); }   // 読めなくても(権限・壊れたディスク)、文の変換は続ける
+        catch (e) { console.error(`このゲームの設定と名前を読めません: ${file(id)} (${e.code || e.message})`); g = { title: "", names: [], id }; }
         memory.set(id, g);
       }
       return memory.get(id);
     },
-    saveGame(g) { memory.set(g.id, g); if (dir && g.id) write(file(g.id), g); },
+    // change(g) が false を返さなければ残す。ファイルを読み直してから変えるので、同じ場所を使うもう 1 つのサーバーの分も消えない。
+    // 読めない・書けない時は例外になり、ファイルも覚えている物も変わらない。g は作り直すので、前に渡した物は変わらない
+    changeGame(id, change) {
+      const now = this.game(id), g = dir && id ? load(id) : { ...now, names: now.names.map((n) => ({ ...n })) };
+      if (now.title) g.title = now.title;
+      if (change(g) === false) return false;
+      if (dir && id) write(file(id), g);
+      memory.set(id, g);
+      return true;
+    },
     addWrong(w) {
       if (!dir) return;
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      fs.appendFileSync(path.join(dir, "wrong.jsonl"), JSON.stringify(w) + "\n", { mode: 0o600 });
+      const f = path.join(dir, "wrong.jsonl"), old = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0);   // 書きかけで終わった行(ディスクが一杯だった)には続けない
+      fs.appendFileSync(f, (old.length && old.at(-1) !== 10 ? "\n" : "") + JSON.stringify(w) + "\n", { mode: 0o600 });
     }
   };
 }
 
-module.exports = { openStore, defaultDir };
+module.exports = { openStore, defaultDir, NAME };
