@@ -3,7 +3,7 @@
 //   engine: 使うエンジンの置き場(…/src/engine)。隣に vendor/kuromoji.js があればそれを使うので、--engine で前の版を測る時は、
 //   解析器もその版になる。無い時(エンジンだけの写し)と null の時は、この版の kuromoji。
 //
-//   npm の kuromoji をそのまま使うと、同梱の方に掛けたパッチ(README「kuromoji 同梱のメモ」)の分だけ、拡張機能と違う解析になる。
+//   npm の kuromoji をそのまま使うと、同梱の方に掛けたパッチ(docs/development.md「kuromoji 同梱のメモ」)の分だけ、拡張機能と違う解析になる。
 "use strict";
 const fs = require("fs");
 const path = require("path");

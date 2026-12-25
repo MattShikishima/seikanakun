@@ -52,7 +52,7 @@ function convertLine(line, tokenizer, od, fb, style) {
 
 let tokenizer = null;
 const ready = new Promise((resolve) => {
-  // kuromoji は dicPath + ファイル名 を単純連結する(README「kuromoji 同梱のメモ」)ので末尾スラッシュ必須
+  // kuromoji は dicPath + ファイル名 を単純連結する(docs/development.md「kuromoji 同梱のメモ」)ので末尾スラッシュ必須
   kuromoji.builder({ dicPath: new URL("../dict/", self.location.href).href }).build((err, tok) => {
     if (err) {
       // 拡張機能と同じく、辞書が読めない時は辞書のみの最長一致で動かす

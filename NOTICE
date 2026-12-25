@@ -4,7 +4,7 @@
 This add-on bundles and/or derives from the following works:
 
 1. kuromoji.js
-   - Files: src/vendor/kuromoji.js (patched; see README「kuromoji 同梱のメモ」)
+   - Files: src/vendor/kuromoji.js (patched; see docs/development.md「kuromoji 同梱のメモ」)
    - License: Apache License 2.0
    - https://github.com/takuyaa/kuromoji.js
 

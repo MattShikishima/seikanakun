@@ -1,0 +1,130 @@
+# 拡張機能のしくみ
+
+[README](../README.md) の続き。埋め込みの枠、変換の訳、ファイルの構成。ノードの集め方と書き戻し方は [engine.md の「処理の流れ」](engine.md#処理の流れ)。
+
+## 枠（iframe）の中
+
+ページに埋め込まれた枠の中の字も変換する（0.13.0 から）。ブラウザで遊ぶノベルゲーム（TyranoScript など）は、別の番地の枠の中で動いていることが多い。
+`content.js` と `explain.js` は枠ごとに一つずつ動き（`manifest.json` の `all_frames`）、変換は一つの背景が受け持つ。番地を持たない枠
+（`about:blank`・`srcdoc`・`blob:`・`data:`）と `sandbox` の枠にも入る（`match_origin_as_fallback`）。新しいタブの `about:blank` のように、枠でない所では動かない。
+
+* **入り切りと「このサイトでは変換しない」は、見ているページ（一番外）に従う。** 枠の番地は見ない。同じサイトの枠では外のページの名前を直に読み、
+  よそのサイトの枠では `location.ancestorOrigins` の最後で知る。どちらでも分からない時（`sandbox` のページ、`referrerpolicy=no-referrer` の枠、
+  `ancestorOrigins` の無いブラウザ）だけ背景に尋ね、背景は一番外のページの `top.js` に答えてもらう。初めから `top.js` に頼らないのは、
+  Chrome が、拡張機能を更新しても、開いているページには新しいスクリプトを入れないため。`tab.url` を読むには Chrome で権限が要り、
+  権限を足すと更新の時に許可を求められるので、使わない。背景は何も覚えないので、止められた後でも同じに働く。
+  `top.js` だけをページの読み始めに入れるのは、中の枠の方が外のページより先に読み終わることがあるため。一覧が空なら、サイトの名前は要らないので待たない。
+  拡張機能の入れないページの中の枠は、サイトごとには切れない（全体のスイッチでは切れる）。ページの開いた番地の無い窓（`about:blank` の小窓）は、
+  窓の字は変換せず、その中の枠は、窓を開いたページのサイトに従う（切り替えの欄は、開いた元のページで出す）。
+* **見える日本語の字の無い枠では何もしない。** 広告などの枠が何十もあるページがあるので、`start.js` が、枠に日本語の字が出るまで待つ。それまでは設定も読まず、背景も起こさない。
+  `<script>` や書体の名（`font-family: メイリオ`）、題にだけある日本語は数えない。大きさの無い枠（`display:none` など）も、見えるようになるまで待つ。
+  そういう枠で送信の返事を受け取り、中の字（ファイルの名など）を読んで使うページがあり、変えると返事が変わってしまう。
+* **編集欄の枠には手を出さない。** ブログやメールの編集欄は、枠で出来ているものが多く、変えた字はそのまま保存されてしまう。編集できる枠は変換せず、
+  変換した後で編集欄に変わった枠は元の字に戻す。**一度でも編集欄だった枠は、編集を止めた後も、読み直すまで変換しない**（`editor`）。保存の間だけ
+  読み取り専用にするページがあり、そこで変換すると、編集部品がその字を本文として返す（TinyMCE 6.8.5 と CKEditor 4.22.1 で確かめた）。
+  初めから読むだけの編集欄も、`<body contenteditable="false">` を目印に、同じに扱う。枠の中の一部だけの編集欄では、その要素だけを同じに扱う（`EDITED`）。
+  `designMode` には知らせが無いので、変換した少し後と、枠に入った時に確かめる。変換してから 1 秒より後に、枠に入らずに `designMode` を入れて読むページでは、変換した字が渡る。
+* **枠へ写した字を、もう一度変換しない。** ページは、変換した後の字を枠へ写したり（一部だけの印刷・試し見）、枠から写したりする。二度変換しても
+  ほとんどの文は変わらないが、変わる文がある（会ひたいだけ → 会ひたひだけ）。それで、同じ番地の枠は、変換した字と元の字の控え（`COPIES`）を
+  一番外のページと一緒に使う（`pool`）。枠ごとの `content.js` は互いの変数を見られないので、その窓に出す知らせ（`CustomEvent`、字だけ）でその場でやり取りする。
+  よそのサイトの枠とは、できない。
+* **長い枠に、外のページを待たせない。** 枠の方が先に変換を頼むことが多いので、背景は、枠の変換を 30 ミリ秒ごとに休んで、間に来た変換を通す（`each`）。
+  10 万字の枠のあるページで、外の 1 行が変わるまでは、休まないと 1.9 秒、休むと 0.15 秒（枠を変換しない 0.12.0 では 0.1 秒。Ryzen 5 7530U、Firefox 153）。
+* 更新の時に開いていた枠は、ページと同じで、読み直すまで何もしない。前の変換が残っているかは小さい仮名の割合で見分けるので、
+  数える字の無い短い枠（ゲームの 1 行のセリフなど）は、残っているものとして扱う（`reinjected`）。
+* 設定画面は、設定を変えた知らせをタブの全部の枠に送り、サイトの名前などは一番外のページにだけ尋ねる。
+* 「変換の訳を見る」の色は、どの枠にも付く（後から出来た枠にも）。札は枠の中に収まる所に出る。字の上に、押す所を広げる透明な層のあるゲームでも出る。
+
+## 変換の訳を見る
+
+設定画面の「変換の訳を見る」を押すと、開いているページで変わった語に色が付き、指す（触れる）と、元の字・変えた規則・見分けのモデルの確信が
+札に出る。もう一度押すか、ページを読み直すと消える。促音・拗音の大書きだけの所と、ルビの読みには印を付けない。ウェブ版には無い。
+
+* 札の「違ふ」を押すと、その文と変え方を**このブラウザの中にだけ**控える（`storage.local` の `wrong`。どこにも送らない）。
+  設定画面の「写す」で、1 行に 1 件（元の文・変えた後・規則・版をタブで区切ったもの）をクリップボードに写せるので、誤りの報告や回帰テストの材料に使える。
+* エンジンの `SK.explainRun` が、`convertRun` と同じ変換をしながら、どの字がどの語から来たかを数えて印の位置を返す。
+  出力が `convertRun` と同じことは `npm test` で確かめる。
+* 色は CSS Custom Highlight API、札は `body` の外に置く要素で出すので、ページの要素は変えず、`content.js` の監視にも掛からない。
+  この API の無いブラウザではボタンを出さない。
+
+## 構成
+
+```
+manifest.json            拡張機能の定義(MV3。Firefox と Chrome で同じもの)
+index.html, web/         ウェブ版(GitHub Pages)。web/app.js が画面、web/worker.js が変換(拡張機能と同じエンジンと辞書を読む)
+updates.json             自動更新の案内(GitHub Pages から Firefox が読む。make-updates.cjs で作る)
+icons/                   アイコン(make-icons.py で生成。Noto Serif CJK JP の ゑ)
+dict/*.dat.gz            kuromoji の辞書(IPADIC, 約18MB)。起動時に読み込む
+src/
+  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 3 箇所。docs/development.md「kuromoji 同梱のメモ」)
+  background.js          kuromoji の初期化と変換(重い処理は全部ここ)
+  service-worker.js      Chrome 用の背景。同じファイルを同じ順に読み込むだけ(docs/development.md「Chrome に読み込む」)
+  start.js               content.js と explain.js を動かし始める。枠(iframe)では、日本語の字が出るまで待つ
+  top.js                 一番外のページで、中の枠の問い合わせに答える(サイトの名前・変換の訳を見ているか)
+  content.js             DOM の走査・置き換え・MutationObserver・元に戻す機能
+  explain.js / .css      変換の訳を見る(変わった語の色と札。「違ふ」の控え)
+  popup.html / popup.js  設定の画面
+  presets.js             設定の名前と「書き方」の組み合わせ(ウェブ版も読む)
+  models.html / .js      大きいモデルの取り込みの画面。modelstore.js がその置き場(IndexedDB)
+  engine/                ★ = 自動生成。手で直さない
+    kana.js              仮名の道具(大書き・片仮名 → 平仮名・文字種・踊り字)
+    convert.js           変換の本体。活用語尾の規則、誤解析の歯止め、語句の規則、長さの変わる置き換え(SK.spanReplace)
+    lexicon.js           手で書く表: 上書き(LEXICON)・仮名書き和語の補正(FALLBACK)・語句の規則(PHRASE)
+    dict.js            ★ 語ごとの歴史的表記の表(build-dict.cjs, 約130KB)
+    context.js           文脈モデルの推論
+    context-model.js   ★ その重み(train/winmodel.py export, 約2.8MB)
+    sense.js             仮名で書いた語の見分け
+    sense-model.json   ★ その表と重みの目録(train/sensemodel.py export, 約0.7MB)
+    sense-model.bin    ★ その重み(約7.2MB。設定が入っている時だけ読み込む)
+    bert.js              取り込んだ大きいモデルの読み込みと字句の切り分け(docs/models.md「モデルのファイル」)
+    bert.wasm            その行列の計算(源は bert.c。約5KB)
+    ruby.js              ルビの読みを親文字(漢字)と突き合わせて変換する。昔の本に多い綴りもここ
+    ruby-table.js      ★ 漢字の語の歴史的仮名の読みの表(train/rubytable.py, 約1.4MB)
+    common-table.js    ★ 昔の本に多い綴りの表(train/common.py, 約10KB)
+    lone.js              仮名で書いた漢語のうち、綴りが一つに決まるものの変換
+    lone-table.js      ★ その表(train/lone.cjs, 約5,500 語, 約190KB)
+    names.js             仮名で書いた名前の変換
+    names-table.js     ★ どの漢字で書いても綴りの同じ名前の表(train/names.cjs, 約100KB)
+    kata.js              片仮名の変換
+    kata-table.js      ★ ヂ・ヅ・ヰ・ヱ で書いた片仮名の語の表(train/katakana.py, 69 語)
+    kyuji.js             旧字体への変換
+    kyuji-table.js     ★ 旧字体の表(train/kyuji.py js, 約5KB)
+    kyuji-model.js     ★ 弁・予・余 の分類器の重み(train/kanjimodel.py export, 約360KB)
+    oldwords.js          戦前の表記の語に戻す
+    oldwords-table.js  ★ その語の表(train/oldwords.py, 約 340 語)
+data/wikt.json           dict.js の材料(tools_extract2.py の出力, 約3MB)
+data/words-fix.tsv       語の表(train/lexicon.py の出力)に重ねる直し 2,397 件
+data/kana-words.jsonl.gz 調整用の作品の漢字の語を仮名書きにした 3 万行と答え(train/eval-kana.cjs の試験)
+data/test-words.json     回帰テストの語の一覧。data/test-model.* は大きいモデルの計算の試験用の小さいモデル
+docs/                    詳しい説明: engine.md(変換)・models.md(モデル)・extension.md(この文書)・evaluation.md(評価)・development.md(開発)
+aozora/                  評価用の並行コーパス(fetch-aozora-pairs.py で取得)
+
+build-dict.cjs           data/wikt.json + IPADIC → src/engine/dict.js(手動の表もここ)
+tools_extract2.py        Wiktextract の JSONL → data/wikt.json
+test-engine.cjs          回帰テスト(期待値つき)
+check-docs.cjs           文書どうしのリンクと、コードの注釈が指す節が、本当にあるかを確かめる(npm test)
+eval-aozora.cjs          並行コーパスで誤変換・変換漏れを数える
+measure.cjs              精度の数字をまとめて測る(npm run accuracy)
+browser-test/            本物の Firefox と Chrome で確かめる(npm run test:browser)。run.py が本体、browsers.py が操作、www/ が試験のページ
+convert-file.cjs         プレーンテキストの一括変換
+tokenizer.cjs            同梱の kuromoji を Node で読み込む。上のテスト・採点と、build-dict.cjs・train/・luna/ が共用する
+luna/                    ノベルゲームの文を変換するサーバーと LunaTranslator のプラグイン(試験中。luna/README.md)
+compare-aozora.py        1 作品を URL 2 つから取得して文字一致率を見る簡易版
+make-updates.cjs         署名済みの .xpi から updates.json を作る
+amo-status.cjs           Mozilla に送った版の状態を見る・署名済みの .xpi を取る
+web-ext-config.mjs       npm run lint / build / sign の設定(配布物に入れるファイル)
+train/                   モデルと表の作成・採点
+  fetch-oldkana.py       青空文庫の旧仮名の作品(著作権切れ)の本文を取得(注記つきの本文も残す)
+  aozora.py              青空文庫の本文の読み取り(ルビ・外字の注記・前付け)
+  synth.py               旧仮名の本文 → 新仮名の本文と文字ごとの対応。--kana で漢字の語を仮名書きに
+  ruby.py, lexicon.py    漢字の語の歴史的仮名の読みの表(本文のルビ・Wiktionary・字音から)
+  addengine.cjs          学習例の各行に、規則エンジンの出力と kuromoji のトークンを付ける
+  winmodel.py            文脈モデル(PyTorch)
+  sensedata.py, sensemodel.py   仮名で書いた語の見分けの学習例とモデル
+  sensespots.cjs, sensetune.py  そのモデルの仕上げ(今のウェブの文の割合・大きいモデルの答え・札)
+  bigmodel.py, bertexport.py    大きなモデルの学習と、取り込めるファイルへの書き出し
+  kyuji.py, kanjimodel.py       旧字体の表と、弁・予・余 の分類器
+  rubytable.py, common.py, names.cjs, katakana.py, oldwords.py   表の作成
+  rubypairs.py, katapairs.py    採点用の語の組
+  eval-*.cjs, hand-*.cjs/.txt   採点(eval = 並行版から作った組、hand = 手作りの文)
+```

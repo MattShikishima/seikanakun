@@ -2,7 +2,7 @@
 export default {
   artifactsDir: "web-ext-artifacts",
   ignoreFiles: [
-    "aozora", "backup-0.6.0", "browser-test", "data", "luna", "train", "web", "web-ext-artifacts", "index.html", "updates.json", ".nojekyll",
+    "aozora", "backup-0.6.0", "browser-test", "data", "docs", "luna", "train", "web", "web-ext-artifacts", "index.html", "updates.json", ".nojekyll",
     "src/engine/bert.c", "*.cjs", "*.py", "*.mjs", "*.md", "*.tar.gz", "package.json", "package-lock.json",
   ],
   build: { filename: "seikanakun-{version}.xpi", overwriteDest: true },

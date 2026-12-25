@@ -1,5 +1,5 @@
 // bert.js — 利用者が取り込んだ大きなモデル(ModernBERT)で、仮名で書いた語の選択肢ごとの確率を出す。
-//   行列の計算は bert.wasm(源は bert.c)、字句の切り分け(Unigram)はここ。モデルのファイルの形は README「モデルのファイル」。
+//   行列の計算は bert.wasm(源は bert.c)、字句の切り分け(Unigram)はここ。モデルのファイルの形は docs/models.md「モデルのファイル」。
 //   使ふのは sense.js だけ: 同梱の小さいモデルが「語らしい」と見た所のうち、綴りの割れる読みをこのモデルに尋ねる。
 "use strict";
 (function () {

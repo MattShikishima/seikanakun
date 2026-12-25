@@ -8,7 +8,7 @@
   readings = 読み\\t綴り\\t綴り… の行。cls・bias は読みの順に、「語ではない」「表に無い別の語」、綴り… の分だけ並ぶ。
   sha256 は見出しの最後の値。その 64 字を 0 にしたファイル全体の SHA-256
   tok.text(\\0 で区切つた字句)・tok.score(点)・tok.id(網の番号。-1 = 語彙から落としたので 1 字ずつに分ける)
-読む側は src/engine/bert.js。README「モデルのファイル」"""
+読む側は src/engine/bert.js。docs/models.md「モデルのファイル」"""
 import sys, os, json, hashlib, numpy as np
 
 def write(out, sd, cfg, voc, ids, special, byte, readings, meta):
