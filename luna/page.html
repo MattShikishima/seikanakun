@@ -195,6 +195,19 @@ function whyBox(l, m) {
   });
   return form;
 }
+// 変へ残し: 印の付かない所は押せないので、文ごと控へる。欄には今の文を入れておき、直して貰ふ
+function missedBox(l) {
+  const want = el("input", { type: "text", value: l.out, size: 50 }), btn = el("button", { textContent: "控へる" }), note = el("span", { className: "muted" });
+  want.setAttribute("aria-label", "正しい文"); note.setAttribute("role", "status");
+  const form = el("form", { className: "why" }, el("span", {}, "正しい文に直す（そのままでもよい）"), want, btn, note);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); if (btn.disabled) return;
+    btn.disabled = true; note.textContent = "";
+    try { await call("/do", { what: "wrong", id: l.id, want: want.value === l.out ? "" : want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; }
+    catch { btn.disabled = false; note.textContent = "控へられませんでした。"; }
+  });
+  return form;
+}
 function lineItem(l) {
   const out = el("div", { className: "out" });
   let at = 0;
@@ -213,8 +226,17 @@ function lineItem(l) {
   }
   out.append(l.out.slice(at));
   const item = el("li", {}, out);
+  const missed = el("button", { type: "button", className: "missed", textContent: "変へ残し" });
+  missed.setAttribute("aria-expanded", "false");
+  let missedForm = null;
+  missed.addEventListener("click", () => {
+    const was = open && open.mark === missed;
+    if (open) { open.box.remove(); open.mark.setAttribute("aria-expanded", "false"); open = null; }
+    if (!was) { missedForm = missedForm || missedBox(l); item.append(missedForm); missed.setAttribute("aria-expanded", "true"); open = { mark: missed, box: missedForm }; }
+  });
   if (l.kind === "changed") item.append(el("div", { className: "src", textContent: l.src }));
   else { item.dataset.plain = "1"; item.append(el("div", { className: "src", textContent: { same: "変へる所なし", own: "前に変へた文が送り返されて来た", long: "変へると長くなり、ゲームを壊すおそれがあるので、元の文のまま", probe: "試験の字", failed: "変換に失敗した（元の文のまま）" }[l.kind] })); }
+  if (l.kind !== "probe") item.lastChild.append(" ", missed);
   return item;
 }
 function showLines(fresh) {

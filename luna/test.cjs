@@ -295,6 +295,8 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       const l = (await a.state()).lines.at(-1);
       check("違ふ", await a.act({ what: "wrong", id: l.id, at: l.why[0].at, want: "そう" }), 200);
       check("違ふの控え", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8")), { s: l.out.slice(0, l.why[0].at) + "【" + l.why[0].from + "】" + l.out.slice(l.why[0].at + l.why[0].len), to: l.why[0].to, rules: l.why[0].rules.join("+"), want: "そう", v: engine.version, game: "試しのゲーム" });
+      await a.act({ what: "wrong", id: l.id, want: "直した文" });   // 変へ残し: 所を言わずに文ごと
+      check("変え残しの控え", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8").trim().split("\n").at(-1)), { s: l.src, to: l.out, rules: "", want: "直した文", v: engine.version, game: "試しのゲーム" });
       await a.conv("思\\C[1]い\\C[0]出した");
       const c = (await a.state()).lines.at(-1);
       await a.act({ what: "wrong", id: c.id, at: c.why[1].at });

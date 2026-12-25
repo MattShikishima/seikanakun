@@ -46,8 +46,9 @@ LunaTranslator 12.1.4.11 と、吉里吉里と BGI のゲーム 1 本ずつで�
   ここに入れた名前は、ゲームの書いたとおりに残る。ゲームごとに覚える（下の「変えない所」）。
 * **設定**：下の引数と同じ物を、動かしたまま変えられる。
 * **最近の文**：変えた所を押すと、訳（どの規則で変えたか）が出る。「違ふ」を押すと、その文を控える。
+  変わるはずの所が変わっていない時は、文の下の「変へ残し」を押し、正しい文に直して「控へる」を押す（直さずに控えてもよい）。
 
-名前・設定・「違ふ」を押した文は、`~/.local/state/seikanakun-luna/`（`$XDG_STATE_HOME` があればその中。Windows では
+名前・設定と、「違ふ」「変へ残し」で控えた文は、`~/.local/state/seikanakun-luna/`（`$XDG_STATE_HOME` があればその中。Windows では
 `%LOCALAPPDATA%\seikanakun-luna`、macOS では `~/Library/Application Support/seikanakun-luna`。頁にも出る）に残す。ほかの文は書き残さない。
 `--data フォルダー` で場所を変え、`--no-save` で何も残さない。
 
