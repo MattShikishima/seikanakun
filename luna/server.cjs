@@ -5,6 +5,7 @@
 //
 //   POST /convert  {"text": "…", "game"?, "plugin"?} → {"text": "…", "hello"?}   selfbuild.py から。hello: 設定を知らせてほしい
 //   POST /hello    LunaTranslator の設定とゲームの知らせ(selfbuild.py の report)
+//   GET  /xunity[/題名]?text=…   XUnity.AutoTranslator(Unity)から。返事は変換した文だけ
 //   GET  /         ブラウザには頁(page.html)、ほかには版数と設定
 //   GET  /state, POST /do   頁からだけ(合い言葉が要る)
 //
@@ -115,7 +116,8 @@ function createBridge(engine, opts, store = openStore(null)) {
     return (over ? PROBE.slice(0, Math.max(0, text.length - marks.length)) : PROBE) + marks;
   }
 
-  function convert(text, { game = "", plugin } = {}) {
+  function convert(text, { game = "", title = "", plugin } = {}) {
+    if (title && !store.game(game).title) store.game(game).title = title;
     const c = count(game), t0 = process.hrtime.bigint();
     state.last = Date.now(); state.old = plugin === undefined;
     if (game) state.current = game;
@@ -215,7 +217,8 @@ function createServer(engine, opts, { store } = {}) {
   const page = fs.readFileSync(path.join(__dirname, "page.html"), "utf8");
   const facts = { version: engine.version, probe: PROBE, plugin: pluginVersion, rules: ruleNames(), token, data: bridge.store.dir };
 
-  const server = http.createServer((req, res) => {
+  // maxHeaderSize: /xunity は文を番地に入れて送る(仮名 1 字が 9 バイト)
+  const server = http.createServer({ maxHeaderSize: MAX_BODY }, (req, res) => {
     const send = (status, body, type = "application/json; charset=utf-8", more = {}) => {
       const buf = Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
       res.writeHead(status, { "Content-Type": type, "Content-Length": buf.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...more });
@@ -236,6 +239,14 @@ function createServer(engine, opts, { store } = {}) {
     if (key === "GET /state") {
       if (!secret()) return send(403, { error: "reload" });
       return send(200, bridge.view(Number(new URL(req.url, "http://x").searchParams.get("since")) || 0));
+    }
+    if (req.method === "GET" && /^\/xunity(?:\/|$)/.test(url)) {
+      let title = "", text = null;
+      try { title = decodeURIComponent(url.slice(8)).slice(0, 100); text = new URL(req.url, "http://x").searchParams.get("text"); } catch { /* 下で 400 */ }
+      if (text === null) return send(400, "?text=", "text/plain; charset=utf-8");
+      if (text.length > MAX_CHARS) return send(413, "too long", "text/plain; charset=utf-8");
+      const out = bridge.convert(text, { game: "xunity/" + title, title, plugin: 0 });
+      return out === null ? send(500, "conversion failed", "text/plain; charset=utf-8") : send(200, out, "text/plain; charset=utf-8");
     }
     if (key !== "POST /convert" && key !== "POST /hello" && key !== "POST /do") return send(404, { error: "not found" });
 

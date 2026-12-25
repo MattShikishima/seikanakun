@@ -276,6 +276,15 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("頁に出す名前と候補", [g.names, g.candidates], [[{ name: "しずか", always: true, words: ["静か"], common: false }], ["ひまり", "かおり"]]);
       for (const b of [{ name: "" }, { name: "あ" }, { name: "<b>" }, { name: "な\nお" }, { name: 3 }, { name: "いおり", remove: true }, { name: "さえ", always: true }]) check(`おかしな名前 ${JSON.stringify(b)}`, await a.act({ what: "name", ...b }), 400);
 
+      // XUnity.AutoTranslator: 番地に文を入れて送り、返事の全体を訳と見る
+      const x = async (p, h) => { const r = await a.ask("GET", p, undefined, h); return [r.status, r.text, r.headers["content-type"]]; }, plain = "text/plain; charset=utf-8";
+      check("XUnity", await x("/xunity/" + encodeURIComponent("あの日") + "?from=ja&to=ja-hist&text=" + encodeURIComponent("そうだろう？\n<b>言う</b>{{A}}&+")), [200, "さうだらう？\n<b>言ふ</b>{{A}}&+", plain]);
+      check("XUnity: 頁に出る題名", [(await a.state()).game.title, (await a.state()).old], ["あの日", false]);
+      check("XUnity: 長い文", (await x("/xunity?text=" + encodeURIComponent("そう".repeat(1000))))[1] === "さう".repeat(1000), true);
+      check("XUnity: 文が無い・長すぎる・番地がおかしい", [(await x("/xunity"))[0], (await x("/xunity?text=" + "a".repeat(2001)))[0], (await x("/xunity/%zz?text=a"))[0], (await x("/xunityx?text=a"))[0]], [400, 413, 400, 404]);
+      check("XUnity: よそのサイトから", (await x("/xunity?text=a", { "Sec-Fetch-Site": "cross-site" }))[0], 403);
+      await a.conv("花。", "g1");
+
       check("試験の字", [await a.act({ what: "probe", value: true }), (await a.conv("{思/おも}い出[l]そうだ", "g1")).text, (await a.conv("Hello", "g1")).text], [200, PROBE + "[l]{思/おも}", PROBE]);
       await a.ask("POST", "/hello", { plugin: 2, game: "w", hooks: [["EOHV@1", 0]] });
       check("元の文の上に書くフックでは、試験の字も長くしない", (await a.conv("そうだ[l]", "w")).text, PROBE.slice(0, 3) + "[l]");
