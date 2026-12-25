@@ -4,6 +4,8 @@
   "description": "現代仮名遣いを歴史的仮名遣ひに変換する Firefox 拡張機能とウェブ版",
   "scripts": {
     "test": "node test-engine.cjs",
+    "test:browser": "python3 browser-test/run.py",
+    "accuracy": "node measure.cjs",
     "lint": "web-ext lint --self-hosted",
     "build": "web-ext build",
     "build:chrome": "web-ext build --filename=seikanakun-{version}-chrome.zip && node -e \"fs.rmSync('web-ext-artifacts/chrome', { recursive: true, force: true })\" && unzip -q web-ext-artifacts/seikanakun-$npm_package_version-chrome.zip -d web-ext-artifacts/chrome",

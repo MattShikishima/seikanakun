@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // eval-kana.cjs — 漢字の語を 1 つ仮名書きにした行(train/synth.py --kana-all の出力に addengine.cjs を通したもの)で、
 // その語がどう変換されるかを数える。調整用の作品(aozora/pairs/dev)から作った行で使う。
-//   node train/eval-kana.cjs LINES.jsonl [--model [しきい値]] [--model-js FILE] [--over X] [--unc X] [--top N] [--max N]
+//   node train/eval-kana.cjs LINES [--engine DIR] [--model [しきい値]] [--model-js FILE] [--sense] [--names] [--over X] [--unc X] [--top N] [--max N] [--part I/N]
+//   LINES は、上の出力(.jsonl)か、そこから要る所だけを抜いた data/kana-words.jsonl.gz(1 行 = [文, 語の始まる位置, 1 字ずつの正解, 長さの変わる語の正解])。
+//   --pack OUT.jsonl.gz は、採点せずに LINES をその小さい形にして書く
+//   --part 0/3 は 3 つに分けた 1 つ目だけ(並べて走らせる時。npm run accuracy)
 //   正 = 期待どおりに変えた / 残 = 変えるべき語を変えなかった / 誤 = 違う形にした / 保 = 変えない語を変えなかった
 "use strict";
 const fs = require("fs");
@@ -30,6 +33,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--gap") opt.co.gap = Number(args[++i]);
   else if (a === "--top") opt.top = +args[++i];
   else if (a === "--max") opt.max = +args[++i];
+  else if (a === "--pack") opt.pack = args[++i];
+  else if (a === "--part") opt.part = args[++i].split("/").map(Number);
   else opt.file = a;
 }
 globalThis.SK = {};
@@ -48,14 +53,24 @@ if (Object.keys(opt.co).length) SK.CONTEXT_OPTS = opt.co;
 const NA = "\u0001", LC = "\u0002";
 const norm = (s) => SK.fullSizeKana(s);
 
+if (opt.pack) {
+  const rows = fs.readFileSync(opt.file, "utf8").split("\n").filter(Boolean).map((l) => {
+    const d = JSON.parse(l), a = [...d.g].findIndex((c) => c !== NA), g = d.g.slice(a, d.g.lastIndexOf(d.g.replaceAll(NA, "").slice(-1)) + 1);
+    if (a < 0 || g.includes(NA) || d.m !== SK.fullSizeKana(d.r)) throw new Error("この形にできない行: " + d.m);
+    return JSON.stringify(d.h ? [d.r, a, g, d.h] : [d.r, a, g]);
+  });
+  fs.writeFileSync(opt.pack, require("zlib").gzipSync(rows.join("\n") + "\n", { level: 9 })); console.log(rows.length, "行 →", opt.pack); process.exit(0);
+}
+
 kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build(async (err, tok) => {
   if (err) throw err;
   const cnt = { 正: 0, 残: 0, 誤: 0, 保: 0 }, wrong = new Map();
-  let n = 0;
-  const rl = readline.createInterface({ input: fs.createReadStream(opt.file), crlfDelay: Infinity });
+  let n = 0, no = 0;
+  const raw = fs.createReadStream(opt.file), rl = readline.createInterface({ input: opt.file.endsWith(".gz") ? raw.pipe(require("zlib").createGunzip()) : raw, crlfDelay: Infinity });
   for await (const line of rl) {
-    if (!line) continue;
-    const d = JSON.parse(line);
+    if (!line || (opt.part && no++ % opt.part[1] !== opt.part[0])) continue;
+    let d = JSON.parse(line);
+    if (Array.isArray(d)) d = { r: d[0], m: SK.fullSizeKana(d[0]), g: NA.repeat(d[1]) + d[2] + NA.repeat(d[0].length - d[1] - d[2].length), h: d[3] };
     if (opt.max && n >= opt.max) break;
     n++;
     const pieces = SK.analyze(d.r, tok, true, opt.model, opt.sense, opt.common, opt.names);

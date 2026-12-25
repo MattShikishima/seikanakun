@@ -11,6 +11,8 @@ README.md, CHANGELOG.md, NOTICE, code comments, commit messages and the UI are i
 ```
 npm install                     # once; tests and tools read the kuromoji dictionary from node_modules
 npm test                        # regression tests (node test-engine.cjs), about 2 s
+npm run accuracy                # all accuracy counts at once (node measure.cjs), about 50 s on 8 threads
+npm run test:browser            # the extension in real headless Firefox and Chrome (python3 browser-test/run.py), about 4 minutes on 4 cores
 npm run lint                    # web-ext lint; two warnings are expected: DANGEROUS_EVAL (kuromoji.js), BACKGROUND_SERVICE_WORKER_IGNORED
 npm run build                   # unsigned .xpi in web-ext-artifacts/
 npm run build:chrome            # .zip and unpacked folder web-ext-artifacts/chrome/ for Chrome 148+ (not published yet)
@@ -30,16 +32,45 @@ To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → lo
 
 ### Measuring accuracy
 
+`npm run accuracy` runs all of these in parallel, with the homophone setting on and off. Run it before and after every change to rules, tables or models, and compare the counts; passing the regression tests is not enough. For a version from another branch: `git worktree add ../old v0.12.0`, then `npm run accuracy -- --engine ../old/src/engine`.
+
 ```
-node eval-aozora.cjs --model --names aozora/pairs/dev/*      # 95 works, about 50 s; prints TP/FP/WRONG/FN, precision, recall
-node train/hand-kana.cjs --model --sense             # hand-made modern sentences with kana homophones
+node eval-aozora.cjs --model --names --sense aozora/pairs/dev/*      # 95 works; prints TP/FP/WRONG/FN, precision, recall
+node train/eval-kana.cjs data/kana-words.jsonl.gz --model --names --sense      # 30,000 words of the same works, rewritten in kana
+node train/hand-kana.cjs --model --names --sense     # hand-made modern sentences with kana homophones
 node train/hand-kyuji.cjs                            # hand-made sentences for 旧字体
 ```
 
+Counts of 0.12.0 with the default settings (right / wrong change / wrong form / missed): dev works 30,752 / 628 / 169 / 1,771. Right / missed / wrong / rightly kept: kana words 14,436 / 2,217 / 480 / 12,867; hand-made 105 / 19 / 2 / 41.
+
 - `aozora/pairs/dev` is for tuning. `aozora/pairs/test` is for the final check only: never tune rules, tables or thresholds on it. The training data also leaves out every author in it.
-- To save time, split the dev works over four processes (about 25 s); the counts on the 合計 lines add up exactly.
-- The dev works hardly contain common words written in kana. Before a release, also run `train/eval-kana.cjs` (words of the dev works rewritten in kana) and compare with the last version; in 0.11.0 it was the only test that showed おとこ → をとこ had been lost.
-- Passing the regression tests is not enough for a change to rules or tables. Compare the dev counts before and after, too.
+- The dev works hardly contain common words written in kana; the 30,000 kana words cover those. In 0.11.0 they were the only test that showed おとこ → をとこ had been lost.
+- All of these sets, `aozora/pairs/test` included, have been read or used for decisions. They are good for before/after comparisons; an unbiased number for a new version needs new text that nobody has looked at (how 0.12.0 did it: README「今のウェブの文」).
+
+### Browser tests
+
+`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh. Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js` or `convertRun`; `--only basic|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. `basic` and `cases` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
+
+## Another computer
+
+A fresh clone plus `npm install` is enough for the rules, tables, `content.js`, the settings and the web version, and for all tests above. Also:
+
+- Node 20 or later (26 is in use), Python 3.9 or later (standard library only), Firefox 140+ and/or Chrome 148+ on the PATH (or in `$FIREFOX` / `$CHROME`).
+- **Set the git identity of the clone before the first commit** to the one in `git log -1 --format='%an <%ae>'` (`git config user.name …`, `git config user.email …`); the repository is public.
+- Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
+- Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`) and `names-table.js` (`node train/names.cjs`), so retrain on the main PC.
+
+## Next version (0.13.0)
+
+Work on a branch `0.13.0-dev`; `main` is the published web version. Planned theme: a checker for text written in 歴史的仮名遣い, and the reverse conversion (歴史的 → 現代). Nothing of it exists yet. Useful starting points:
+
+- `train/synth.py` already converts old spelling to modern for the training data, but with MeCab and a UniDic for old texts (CC BY-NC-SA, cannot be shipped). IPADIC in the browser knows only modern spelling, so tokenizing old text is the main open question.
+- `HIST_MARK` in `convert.js` finds sentences that already use old spelling (`keep`); it is made to be cautious, not to find mistakes.
+- A checker can compare a text with `SK.convert` of its modern form. `aozora/pairs/{dev,test}/*/hist.txt` and `modern.txt` are aligned test material for both directions.
+- `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
+- Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
+
+Known mistakes of 0.12.0: とてもくらい部屋 → くらゐ (暗い after an adverb), ほうほうの体 → ほうはう (should be はふはふ), 湧泉 ゆうせん → いうせん, 為体（ていたらく） → てゐたらく; missed: 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. The page case `rx7` in `browser-test`.
 
 ## Architecture
 
@@ -91,6 +122,6 @@ The training pipelines need large downloads that are not in the repository; READ
 
 - **New engine file:** add it to the script lists in `manifest.json`, `src/service-worker.js`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
 - **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`. The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
-- **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` already are).
+- **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` in the root already are).
 - **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.
-- **Release:** raise the version in `manifest.json`, `package.json` and the script addresses in `index.html` (`?0.12.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release.
+- **Release:** raise the version in `manifest.json`, `package.json` and the script addresses in `index.html` (`?0.12.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release. `npm run sign` often ends with "fetch failed" although Mozilla has signed the version: check with `node amo-status.cjs` before uploading again (a version number is accepted only once). README「リリース」 has the full order.

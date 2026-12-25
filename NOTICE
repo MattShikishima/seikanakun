@@ -109,6 +109,11 @@ This add-on bundles and/or derives from the following works:
      that table. Its list of readings that are also personal names comes from
      the IPADIC dictionary (item 2).
 
+The test file data/kana-words.jsonl.gz (in the repository only, not in the
+released packages) consists of lines from public-domain Aozora Bunko texts
+with one word rewritten in kana; the expected spellings come from the word
+table of item 7. It is made available under CC BY-SA 4.0.
+
 The add-on's own source code (everything except the above) is licensed under
 the MIT License; see LICENSE. CC BY-SA applies only to the dictionary data in
 src/engine/dict.js, data/wikt.json, src/engine/ruby-table.js,

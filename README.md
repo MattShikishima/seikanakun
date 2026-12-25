@@ -205,15 +205,20 @@ src/
     oldwords-table.js  ★ その語の表(train/oldwords.py, 約 340 語)
 data/wikt.json           dict.js の材料(tools_extract2.py の出力, 約3MB)
 data/words-fix.tsv       語の表(train/lexicon.py の出力)に重ねる直し 2,397 件
+data/kana-words.jsonl.gz 調整用の作品の漢字の語を仮名書きにした 3 万行と答え(train/eval-kana.cjs の試験)
+data/test-words.json     回帰テストの語の一覧。data/test-model.* は大きいモデルの計算の試験用の小さいモデル
 aozora/                  評価用の並行コーパス(fetch-aozora-pairs.py で取得)
 
 build-dict.cjs           data/wikt.json + IPADIC → src/engine/dict.js(手動の表もここ)
 tools_extract2.py        Wiktextract の JSONL → data/wikt.json
 test-engine.cjs          回帰テスト(期待値つき)
 eval-aozora.cjs          並行コーパスで誤変換・変換漏れを数える
+measure.cjs              精度の数字をまとめて測る(npm run accuracy)
+browser-test/            本物の Firefox と Chrome で確かめる(npm run test:browser)。run.py が本体、browsers.py が操作、www/ が試験のページ
 convert-file.cjs         プレーンテキストの一括変換
 compare-aozora.py        1 作品を URL 2 つから取得して文字一致率を見る簡易版
 make-updates.cjs         署名済みの .xpi から updates.json を作る
+amo-status.cjs           Mozilla に送った版の状態を見る・署名済みの .xpi を取る
 web-ext-config.mjs       npm run lint / build / sign の設定(配布物に入れるファイル)
 train/                   モデルと表の作成・採点
   fetch-oldkana.py       青空文庫の旧仮名の作品(著作権切れ)の本文を取得(注記つきの本文も残す)
@@ -984,7 +989,7 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 
 * **手で作った現代文の 167 語**（`train/hand-kana.txt`）。じしん・こうえん のような難しい語を多めに入れてある。学習には使っていないが、
   しきい値とモデルを選ぶ時に見ている。
-* **調整用の作品の漢字の語を仮名書きにした 3 万語**。答えは、0.11.0 で直した語の表の綴り。
+* **調整用の作品の漢字の語を仮名書きにした 3 万語**（`data/kana-words.jsonl.gz`）。答えは、語の表の綴り（0.12.0 で 171 行直した）。
 
 | | | 正しく変えた | 変えるべきだが変えなかった | 誤って変えた | 変えない語を変えなかった |
 |---|---|---|---|---|---|
@@ -1008,7 +1013,7 @@ node eval-aozora.cjs --json out.json --dump tokens.jsonl aozora/pairs/dev/*   # 
 3 万語の方は、0.11.0 が 0.10.0 よりわずかに悪い。漢字によって綴りの変わる名前を変えなくしたこと、辞書の綴りに合わせたこと
 （つくゑ → つくえ）、ふつうの文での誤りを減らすために珍しい読みを外したことによる。
 
-この試験は、規則や歯止めを変えた後に必ず走らせる。0.11.0 で おとこ → をとこ が変わらなくなったのは、並行コーパスにも手作りの文にも
+この試験は、規則や歯止めを変えた後に必ず走らせる（`npm run accuracy` に入っている）。0.11.0 で おとこ → をとこ が変わらなくなったのは、並行コーパスにも手作りの文にも
 現れず、これで初めて分かった。
 
 ### 既に旧仮名の文と実機
@@ -1149,6 +1154,8 @@ Ryzen 5 7500F で 3,500 字、GPU で 1.5 万字）。正仮名くんは 27MB、
 ```
 npm install                  # 初回のみ(kuromoji・web-ext)
 npm test                     # 回帰テスト(node test-engine.cjs)
+npm run accuracy             # 精度の数字をまとめて測る(node measure.cjs、8 スレッドで 50 秒ほど)。規則や表を変える前と後に走らせて比べる
+npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、4 分ほど)
 npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リリース」を参照)
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
@@ -1156,7 +1163,12 @@ python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
 echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names --sense    # 既定の設定で 1 文だけ試す
 ```
 
-`convert-file.cjs` には、ほかの設定に当たる `--kyuji --oldwords --odoriji --common` もある。
+`convert-file.cjs` には、ほかの設定に当たる `--kyuji --oldwords --odoriji --common` もある。`npm run accuracy -- --engine DIR` で、前の版の
+`src/engine` の写しを同じように測れる。`npm run test:browser -- --only cases` のように、ブラウザの試験の一部だけを走らせることもできる
+（使い方は `browser-test/run.py` の頭）。ページの字を書き換える `content.js` を直した時は、必ず走らせる。
+
+要る物は Node（20 以降。26 で確かめている）と、Firefox 140 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）。
+モデルや表を作り直す時だけ、各節に書いた大きなデータと PyTorch などが要る。
 
 ### Firefox に読み込む
 
@@ -1198,7 +1210,9 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 ### リリース
 
 1. 版数を `manifest.json` と `package.json` の両方で上げ、`CHANGELOG.md` と、この README の頭の「状態」を直す。
-2. `npm run sign` で Mozilla に送って署名する（AMO 非掲載）。署名済みの `.xpi` は `web-ext-artifacts/` に出る。
+2. `npm run sign` で Mozilla に送って署名する（AMO 非掲載）。署名済みの `.xpi` は `web-ext-artifacts/` に出る。「fetch failed」で終わっても、
+   署名は済んでいることが多い。**送り直す前に** `node amo-status.cjs` で見て、済んでいれば `node amo-status.cjs <版> OUT.xpi` で取る
+   （同じ版数は二度と送れない）。
 3. `main` を push し（ウェブ版もこれで新しくなる）、署名済みの `.xpi` を `seikanakun-<版>.xpi` の名前で GitHub の Release に添付する。
 4. **その後で**、自動更新の案内を作って push する: `node make-updates.cjs 署名済みの.xpi > updates.json`。版数・置き場所・sha256 が入る。
    先に出すと、Firefox が無いファイルを取りに行く。Firefox は sha256 が合わないファイルを入れない。
@@ -1207,6 +1221,7 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 
 * `npm run sign` は AMO の API キーを環境変数 `WEB_EXT_API_KEY`・`WEB_EXT_API_SECRET` から読む
   （<https://addons.mozilla.org/developers/addon/api/key/>）。
+* 配布物は約 24MB ある。上りが遅い（200 KB/s ほどを下回る）と、AMO の側が 2 分ほどで切って「Upload failed: 503」になる。先に速さを測る。
 * `web-ext lint` の警告 `BACKGROUND_SERVICE_WORKER_IGNORED` は、Chrome 用の `service_worker` を Firefox が読まないという知らせで、そのままでよい。
 * `web-ext lint` の警告 `DANGEROUS_EVAL` は `kuromoji.js` に同梱された lodash の
   `Function('return this')()`（大域オブジェクトの検出。ブラウザでは実行されない）。
@@ -1217,13 +1232,15 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 
 ## ロードマップ
 
-1. **まだ変わらない同音語**：じしん（地震／自信）・せいじ（政治）のように、前後 32 字の文字の並びだけでは決まらない語。手作りの文では
+1. **正仮名の校正**（0.13.0 の予定）：歴史的仮名遣いで書いた文を読み、綴りの誤り（言う・ゐぬ・あるひは）を指して直しの案を出す。
+2. **逆変換**（0.13.0 の予定）：歴史的仮名遣いの文を、現代仮名遣いで読めるようにする。
+3. **まだ変わらない同音語**：じしん（地震／自信）・せいじ（政治）のように、前後 32 字の文字の並びだけでは決まらない語。手作りの文では
    124 語中 105 語まで来た（[古猶今 v11](#古猶今-v11-との比較) は 108 語）。
-2. **大きなモデル**：配布できるほど良い `.skm` を学習し、ウェブ版でも読み込めるようにする（取り込みの仕組みは 0.12.0 で入れた）。
-3. **辞書強化**：近代文語UniDic（NINJAL, BSD 可）等で Wiktionary に無い語を補う。
-4. **片仮名**：語ごとの綴り（ヂ・ヰ・ヱ）を、借用元の綴りからもっと広く決める（今は di → ヂ の 43 語だけ）。
-5. **ルビ**：表に無い当て字・人名・熟字訓。
-6. **変体仮名を当時の使い分けで書く**：いまの「助詞を変体仮名で書く（は・に）」を、明治 10〜20 年代の活字本にならって、
+4. **大きなモデル**：配布できるほど良い `.skm` を学習し、ウェブ版でも読み込めるようにする（取り込みの仕組みは 0.12.0 で入れた）。
+5. **辞書強化**：近代文語UniDic（NINJAL, BSD 可）等で Wiktionary に無い語を補う。
+6. **片仮名**：語ごとの綴り（ヂ・ヰ・ヱ）を、借用元の綴りからもっと広く決める（今は di → ヂ の 43 語だけ）。
+7. **ルビ**：表に無い当て字・人名・熟字訓。
+8. **変体仮名を当時の使い分けで書く**：いまの「助詞を変体仮名で書く（は・に）」を、明治 10〜20 年代の活字本にならって、
    文節の中の位置と助詞で字体を選ぶ設定に置き換える（銭谷真人の字体調査などの集計をもとにする）。語ごとに最も多い字体を
    選ぶ方法は採らない。印刷された字体まで記録して配布されている本文が見つからず、明治初期の新聞では同じ語でも字体が揺れるため。
 
@@ -1259,7 +1276,7 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
   AI（Anthropic の Claude）が付けた答えと、ModernBERT-ja 30M（SB Intuitions、MIT）を学習し直したモデルの答えも使った。解析には unidic-lite と
   旧仮名口語UniDic を使った。本文そのものは同梱も再配布もしていない。重みは文脈モデルと同じ考え方で MIT で配布し、
   出典を表示する（`NOTICE`）。`sense-model.json` に入っている読みと綴りの一覧は、ルビの読みの表から取ったもので CC BY-SA 4.0。
-* **`aozora/`（評価用コーパス）**：青空文庫の著作権切れ作品の本文。配布パッケージには含めない。
+* **`aozora/`・`data/kana-words.jsonl.gz`（評価用コーパス）**：青空文庫の著作権切れ作品の本文と、そこから作った行（答えの綴りは上の語の表から。CC BY-SA 4.0）。配布パッケージには含めない。
 * **使わないもの**：市販の国語辞典（広辞苑・大辞林等）は、綴りを確かめるために引くだけで、そのデータは入れない（著作権上できない）。
   出所の分からない変換辞書も使わない。
 * **配布パッケージ**には拡張機能の実行に要るものだけを入れる（`web-ext-config.mjs`）。
