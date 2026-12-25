@@ -192,7 +192,7 @@ LunaTranslator が文を書き戻せるかは、エンジンごと、さらに�
 | `advice.cjs` | LunaTranslator の設定のうち、直した方がよい物 |
 | `store.cjs` | 設定・名前・「違ふ」の控えを、リポジトリーの外に残す |
 | `start.sh` | Linux で、サーバーと LunaTranslator を一緒に始める。`selfbuild.py` にサーバーの場所を書き入れる |
-| `engine.cjs` | `manifest.json` の一覧からエンジンを読み込む |
+| `engine.cjs` | `manifest.json` の一覧からエンジンを読み込む。解析器と辞書は、一つ上のフォルダーの `tokenizer.cjs` で読む |
 | `convert-line.cjs` | 制御記号・ルビ・改行・名札の扱いと、Shift-JIS で表せない字の扱い |
 | `names.cjs` | 「このゲームの名前」を文の中から見つける |
 | `selfbuild.py` | LunaTranslator から呼ばれるプラグイン。場所が書いてあれば、サーバーも始める |

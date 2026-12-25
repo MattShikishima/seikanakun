@@ -10,7 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("../tokenizer.cjs");
 const opt = { engine: path.join(__dirname, "../src/engine"), model: false, modelJs: null, top: 0, max: 0, file: null, co: {} };
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
@@ -62,7 +62,7 @@ if (opt.pack) {
   fs.writeFileSync(opt.pack, require("zlib").gzipSync(rows.join("\n") + "\n", { level: 9 })); console.log(rows.length, "行 →", opt.pack); process.exit(0);
 }
 
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build(async (err, tok) => {
+loadTokenizer(opt.engine, async (err, tok) => {
   if (err) throw err;
   const cnt = { 正: 0, 残: 0, 誤: 0, 保: 0 }, wrong = new Map();
   let n = 0, no = 0;

@@ -4,7 +4,7 @@
 //   「読みだけ」= 0.9.0 までの動作(読みを単独で変換)、「親文字つき」= SK.convertRuby。
 //   正 = 底本どおりに変えた / 残 = 変えるべき読みを変えなかった / 誤 = 底本と違う形にした(変えない読みを変えた場合も) / 保 = 変えない読みを変えなかった
 "use strict";
-const fs = require("fs"), path = require("path"), kuromoji = require("kuromoji");
+const fs = require("fs"), path = require("path"), loadTokenizer = require("../tokenizer.cjs");
 const args = process.argv.slice(2);
 let engine = path.join(__dirname, "../src/engine"), show = 0, file = null;
 for (let i = 0; i < args.length; i++) {
@@ -14,7 +14,7 @@ for (let i = 0; i < args.length; i++) {
 }
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "ruby-table.js", "ruby.js", "common-table.js"]) { const p = path.join(engine, f); if (fs.existsSync(p)) require(p); }
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tokenizer) => {
+loadTokenizer(engine, (err, tokenizer) => {
   if (err) throw err;
   const big = (s) => SK.fullSizeKana(s);
   const rows = fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => l.split("\t"));

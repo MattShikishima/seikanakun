@@ -8805,9 +8805,12 @@ ViterbiBuilder.prototype.build = function (sentence_str) {
         var head_char_class = this.unknown_dictionary.lookup(head_char.toString());
         if (vocabulary == null || vocabulary.length === 0 || head_char_class.is_always_invoke === 1) {
             // Process unknown word
+            // 正仮名くんのパッチ: 平仮名の未知語は、続く平仮名を全部つなげた 1 語ではなく、3 字まで・2 字・1 字の 3 通りにする。
+            // 全部つなげると、辞書に無い語の後ろの文節まで飲み込む(おにいち|ゃんのまねばかりしています)。
+            var hiragana_max = head_char_class.class_name === "HIRAGANA" ? 3 : 0;
             key = head_char;
             if (head_char_class.is_grouping === 1 && 1 < surrogate_aware_tail.length) {
-                for (var k = 1; k < surrogate_aware_tail.length; k++) {
+                for (var k = 1; k < surrogate_aware_tail.length && k !== hiragana_max; k++) {
                     var next_char = surrogate_aware_tail.charAt(k);
                     var next_char_class = this.unknown_dictionary.lookup(next_char);
                     if (head_char_class.class_name !== next_char_class.class_name) {
@@ -8827,6 +8830,9 @@ ViterbiBuilder.prototype.build = function (sentence_str) {
 
                 // node_name, cost, start_index, length, type, left_id, right_id, surface_form
                 lattice.append(new ViterbiNode(unk_id, word_cost, pos + 1, key.length, "UNKNOWN", left_id, right_id, key.toString()));
+                for (var m = 1; hiragana_max && m < key.length; m++) {
+                    lattice.append(new ViterbiNode(unk_id, word_cost, pos + 1, m, "UNKNOWN", left_id, right_id, key.slice(0, m)));
+                }
             }
         }
     }

@@ -17,7 +17,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("./tokenizer.cjs");
 
 const argOf = (name) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null;
 const auditPath = argOf("--audit");                                             // 採否の理由を TSV で書き出す(棚卸し用)
@@ -273,7 +273,7 @@ function histSurface(S, R, H) {
   return out;
 }
 
-kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }).build((err, tok) => {
+loadTokenizer(null, (err, tok) => {
   if (err) throw err;
 
   // ---- IPADIC の見出しを集める -----------------------------------------------------

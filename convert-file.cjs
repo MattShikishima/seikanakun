@@ -2,7 +2,7 @@
 // convert-file.cjs — プレーンテキストを現代仮名→歴史的仮名に変換(Aozora 等の評価用)
 //   node convert-file.cjs [--odoriji] [--no-fallback] [--model] [--model-js FILE] [--kyuji] [--kata] [--oldwords] [--sense] [--common] [--names] input.txt > out.txt   /   cat input.txt | node convert-file.cjs
 const fs = require("fs");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("./tokenizer.cjs");
 globalThis.SK = {};
 require("./src/engine/kana.js");
 require("./src/engine/lexicon.js");
@@ -20,7 +20,7 @@ const useFallback = !args.includes("--no-fallback"); // 仮名書き和語の補
 const style = { model: args.includes("--model"), kyuji: args.includes("--kyuji"), kata: args.includes("--kata"), oldwords: args.includes("--oldwords"), sense: args.includes("--sense"), common: args.includes("--common"), names: args.includes("--names") }; // 文脈モデル・旧字体(拡張機能の設定と同じ)
 const file = args.find((a) => !a.startsWith("--"));
 const input = file ? fs.readFileSync(file, "utf8") : fs.readFileSync(0, "utf8");
-kuromoji.builder({ dicPath: "node_modules/kuromoji/dict" }).build((err, tok) => {
+loadTokenizer(null, (err, tok) => {
   if (err) { console.error(err); process.exit(1); }
   // 行単位で変換(改行・空行は保持)
   const out = input.split("\n").map((line) => SK.convert(line, tok, useOdoriji, useFallback, style)).join("\n");

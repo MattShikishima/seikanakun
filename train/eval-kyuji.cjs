@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("../tokenizer.cjs");
 const opt = { engine: path.join(__dirname, "../src/engine"), modelJs: null, tau: undefined, top: 0, files: [], kanji: null, minOld: 2 };
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
@@ -31,7 +31,7 @@ if (opt.era) for (let i = 0; i + 1 < SK.KYUJI.era.length; i += 2) olds.get(SK.KY
 for (const [n, v] of Object.entries(SK.KYUJI.multi)) olds.set(n, new Set(v));
 const special = new Set(opt.kanji ? [...opt.kanji] : [...Object.keys(SK.KYUJI.multi), ...Object.keys((SK.KYUJI_MODEL || {}).cls || {})]);
 
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tok) => {
+loadTokenizer(opt.engine, (err, tok) => {
   if (err) throw err;
   const lines = [];
   for (const f of opt.files) for (const l of fs.readFileSync(f, "utf8").split("\n")) if (l) lines.push(JSON.parse(l));

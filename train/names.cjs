@@ -11,7 +11,7 @@
 //   ・印 1 = その読みで綴りの違うふつうの語が IPADIC に無い(やおや は 八百屋 やほや もある)。解析器が知らずに割った並び(お|が|わ)にも使ってよい
 //   ・地名は、解析器が平仮名で持っているものと、都道府県・大きな市だけ(字の名まで入れると表が大きくなるだけなので)
 "use strict";
-const fs = require("fs"), path = require("path"), kuromoji = require("kuromoji");
+const fs = require("fs"), path = require("path"), loadTokenizer = require("../tokenizer.cjs");
 const E = path.join(__dirname, "../src/engine");
 globalThis.SK = {};
 for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "ruby-table.js", "ruby.js"]) require(path.join(E, f));
@@ -47,7 +47,7 @@ const HAND = { "みずほ": ["*", "みづほ"], "しずく": ["名", "しづく"
 const VARY = /^(ゆう|こう|りょう|よう|しょう|きょう|そう|とう|どう|ちょう|じょう|ひょう|みょう|ごう|りゅう|しゅう|きゅう|じゅう)/;
 const PLACES = ("とうきょう きょうと おおさか ほっかいどう あおもり いわて しずおか ふくおか おかやま おきなわ かながわ かがわ ひょうご こうべ こうち おおいた おおみや かわさき かわぐち きゅうしゅう いわき おおつ いずも いず おわり おうみ").split(" ");
 
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tok) => {
+loadTokenizer(null, (err, tok) => {
   if (err) throw err;
   const d = tok.token_info_dictionary, T = new Map(), known = new Set(), plain = new Map();     // plain: ふつうの語の読み → その綴り("?" = 分からない)
   for (const k of Object.keys(d.target_map)) for (const id of d.target_map[k]) {

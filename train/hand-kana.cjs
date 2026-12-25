@@ -6,7 +6,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("../tokenizer.cjs");
 const opt = { engine: path.join(__dirname, "../src/engine"), model: false, modelJs: null, file: path.join(__dirname, "hand-kana.txt"), v: false };
 const args = process.argv.slice(2);
 let SK_OVER, SK_UNC, SK_BACK, SK_GAP;
@@ -49,7 +49,7 @@ if (opt.sense) {
 }
 const norm = (s) => SK.fullSizeKana(s);
 
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tok) => {
+loadTokenizer(opt.engine, (err, tok) => {
   if (err) throw err;
   const cnt = { 正: 0, 残: 0, 誤: 0, 保: 0 };
   const rows = [];

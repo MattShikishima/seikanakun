@@ -16,7 +16,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("./tokenizer.cjs");
 
 const args = process.argv.slice(2);
 const opt = { engine: path.join(__dirname, "src/engine"), fallback: true, model: false, modelJs: null, over: undefined, unc: undefined, back: undefined, top: 40, json: null, dump: null, lines: null, dirs: [] };
@@ -304,7 +304,7 @@ function evalCorpus(dir, tok) {
   return { st, groups };
 }
 
-kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }).build((err, tok) => {
+loadTokenizer(opt.engine, (err, tok) => {
   if (err) { console.error(err); process.exit(1); }
   const total = { chars: 0, scored: 0, TP: 0, FP: 0, WRONG: 0, FN: 0, goldChanged: 0, LTP: 0, LFP: 0, LWRONG: 0, LFN: 0, LUNK: 0 };
   const all = { FP: new Map(), WRONG: new Map(), FN: new Map(), TP: new Map(), LTP: new Map(), LFP: new Map(), LWRONG: new Map(), LFN: new Map(), LUNK: new Map() };

@@ -5,7 +5,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("../tokenizer.cjs");
 const opt = { engine: path.join(__dirname, "../src/engine"), modelJs: null, file: path.join(__dirname, "hand-kyuji.txt"), v: false, tau: undefined };
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
@@ -24,7 +24,7 @@ if (opt.tau !== undefined) { SK.KYUJI_MODEL.tau = opt.tau; SK.KYUJI_MODEL.tauOf 
 const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆]|[\ud840-\ud87f][\udc00-\udfff]/g;
 const kan = (s) => s.match(KANJI) || [];
 
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build((err, tok) => {
+loadTokenizer(opt.engine, (err, tok) => {
   if (err) throw err;
   const cnt = { 正: 0, 残: 0, 誤: 0, 保: 0 }, bad = [];
   let group = "";

@@ -172,7 +172,7 @@ updates.json             自動更新の案内(GitHub Pages から Firefox が�
 icons/                   アイコン(make-icons.py で生成。Noto Serif CJK JP の ゑ)
 dict/*.dat.gz            kuromoji の辞書(IPADIC, 約18MB)。起動時に読み込む
 src/
-  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 2 箇所。「kuromoji 同梱のメモ」)
+  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 3 箇所。「kuromoji 同梱のメモ」)
   background.js          kuromoji の初期化と変換(重い処理は全部ここ)
   service-worker.js      Chrome 用の背景。同じファイルを同じ順に読み込むだけ(「Chrome に読み込む」)
   content.js             DOM の走査・置き換え・MutationObserver・元に戻す機能
@@ -217,6 +217,7 @@ eval-aozora.cjs          並行コーパスで誤変換・変換漏れを数え�
 measure.cjs              精度の数字をまとめて測る(npm run accuracy)
 browser-test/            本物の Firefox と Chrome で確かめる(npm run test:browser)。run.py が本体、browsers.py が操作、www/ が試験のページ
 convert-file.cjs         プレーンテキストの一括変換
+tokenizer.cjs            同梱の kuromoji を Node で読み込む。上のテスト・採点と、build-dict.cjs・train/・luna/ が共用する
 luna/                    ノベルゲームの文を変換するサーバーと LunaTranslator のプラグイン(試験中。luna/README.md)
 compare-aozora.py        1 作品を URL 2 つから取得して文字一致率を見る簡易版
 make-updates.cjs         署名済みの .xpi から updates.json を作る
@@ -1160,7 +1161,7 @@ Ryzen 5 7500F で 3,500 字、GPU で 1.5 万字）。正仮名くんは 27MB、
 ### コマンド
 
 ```
-npm install                  # 初回のみ(kuromoji・web-ext)
+npm install                  # 初回のみ(web-ext。テストと採点は、無くても同梱の kuromoji と辞書で動く)
 npm test                     # 回帰テスト(node test-engine.cjs と node luna/test.cjs)
 npm run accuracy             # 精度の数字をまとめて測る(node measure.cjs、8 スレッドで 50 秒ほど)。規則や表を変える前と後に走らせて比べる
 npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 4 分、4 スレッドで 8 分ほど)
@@ -1172,7 +1173,7 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --model -
 ```
 
 `convert-file.cjs` には、ほかの設定に当たる `--kyuji --oldwords --odoriji --common` もある。`npm run accuracy -- --engine DIR` で、前の版の
-`src/engine` の写しを同じように測れる。`npm run test:browser -- --only cases` のように、ブラウザの試験の一部だけを走らせることもできる
+`src/engine` の写しを同じように測れる（隣に `vendor/kuromoji.js` があれば、解析器もその版のものを使う）。`npm run test:browser -- --only cases` のように、ブラウザの試験の一部だけを走らせることもできる
 （使い方は `browser-test/run.py` の頭）。ページの字を書き換える `content.js` を直した時は、必ず走らせる。
 
 要る物は Node（20 以降。26 で確かめている）と、Firefox 140 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）、`build:chrome` に `unzip`。
@@ -1205,15 +1206,41 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 
 ### kuromoji 同梱のメモ
 
-* `src/vendor/kuromoji.js` は npm の `kuromoji@0.1.2` の build を置き、**2 箇所だけパッチ**してある:
+* `src/vendor/kuromoji.js` は npm の `kuromoji@0.1.2` の build を置き、**3 箇所だけパッチ**してある:
   1. 辞書 URL 生成を `path.join(dic_path, file)` から `dic_path + file`（単純連結）へ変更。`path.join` は `moz-extension://…` の
      `//` を潰して URL を壊すため。`dicPath` には `runtime.getURL("dict/")`（末尾スラッシュ）を渡す。
   2. 辞書の読み込み（`BrowserDictionaryLoader.prototype.loadArrayBuffer`）を `XMLHttpRequest` から `fetch` へ変更。Chrome の Service Worker には
      `XMLHttpRequest` が無いため。gzip の展開もブラウザの `DecompressionStream` に任せ、無い時だけ同梱の zlibjs を使う。
      Node で測ると、辞書の読み込みは 1.1 秒 → 0.6 秒になった。
+  3. 平仮名の**未知語の長さ**（`ViterbiBuilder.prototype.build`、0.13.0）。元は、辞書の語が 1 つも始まらない所では、続く平仮名を全部つなげた
+     1 語だけを候補にする。知らない語の後ろの文節まで飲み込むので、そこがまるごと変わらずに残っていた（おにいち\|ゃんのまねばかりしています）。
+     候補を「3 字まで」「2 字」「1 字」の 3 つにした。IPADIC の `char.def` は平仮名に 1 字と 2 字の未知語も作るように書いてあるが、
+     kuromoji.js はその指定を読むだけで使っていない。
 * 辞書 `dict/*.dat.gz` は拡張自身の背景が読む。web_accessible_resources は不要。
 * 再取得: `npm install` 後、`node_modules/kuromoji/build/kuromoji.js` を
   `src/vendor/` へコピーし直し、上記パッチを再適用すること。
+* テスト・採点・表の作成・`luna/` も、`tokenizer.cjs` で同じファイルを読む。0.12.0 までは npm の kuromoji をそのまま使っていた
+  （2 つ目までのパッチは解析の結果を変えないので、それでよかった）。3 つ目からは、npm の方で測ると拡張機能と違う数になる。
+
+未知語の長さを変えて測った数（ほかは同じ。既定の設定。調整用の作品は 正しい / 誤変換 / 別の綴り / 変換漏れ、3 万語は 正 / 残 / 誤 / 保）:
+
+| 未知語の長さ | 調整用の 95 作品 | 仮名書きの 3 万語 |
+|---|---|---|
+| 全部つなげる（元のまま） | 30,754 / 628 / 169 / 1,769 | 14,436 / 2,217 / 480 / 12,867 |
+| 1・2 字 | 30,794 / 628 / 164 / 1,758 | 14,430 / 2,225 / 478 / 12,867 |
+| **1・2・3 字まで（採用）** | 30,798 / 628 / 164 / 1,754 | 14,434 / 2,219 / 479 / 12,868 |
+| 1・2・4 字まで | 30,793 / 629 / 165 / 1,758 | 14,427 / 2,229 / 477 / 12,867 |
+| 1・2 字と全部（MeCab と同じ） | 30,756 / 628 / 168 / 1,769 | 14,429 / 2,226 / 478 / 12,867 |
+
+* 3 万語の試験は、仮名にした語だけを数える。その周りの字も 87 か所変わり、読むと全部よくなっていた（そんざい**していない** → そんざいしてゐない）。
+* 効くのは仮名の多い文。調整用の作品の漢字の語を全部仮名にした 27,633 文（答えは、漢字の文の変換と読みの表から自動で付けたもの）では、
+  変え残しが 10,923 → 6,653 と 4 割減り、正しく変えた語は 41,060 → 45,246、誤りは 1,909 → 2,079 になった（下の規則を足した後）。
+  誤りの数は増えるが、変えた語のうちの正しい割合は 95.6% のまま。増えた誤りの多くは、仮名の漢語の取り違え。
+* 切れるようになって目立った取り違えには、語句の規則を足した（いちまい・ないようを・たっしゃなおとこ・おしょうさん・敷石づたい。`SK.PHRASE`）。
+  解析器が知らない漢字の動詞（蒼\|ざめて\|いた・蹲\|って\|いる）の いる は、`iruOk` が 居る と見る。
+* 文脈モデルと語の見分けのモデルは、元の切り方で学んだもの。詩作**じょう**の・**にょうぼう**の などは、切り方が変わって確信が下がり、変わらなくなった
+  所がある（語の見分けを切った時の 3 万語で、正しい語が 9,675 → 9,662）。次に学び直す時に、`train/addengine.cjs` から新しい切り方になる。
+* 速さとメモリは変わらない。知らない平仮名が 3,000 字続くような文だけは、0.8 秒 → 0.1 秒と速くなった。
 
 ### リリース
 

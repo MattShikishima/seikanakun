@@ -140,6 +140,8 @@ globalThis.SK = globalThis.SK || {};
     if (s === "い" && sf(nx) === "た" && sf(tokens[i + 2]) === "だけ" && tokens[i + 3] && /^(ます|ない|ぬ)$/.test(tokens[i + 3].basic_form || "")) return hold(t);
     // 正直いない・友達とかいない・ほとんどいない
     if (s === "い" && pv && nx && nx.basic_form === "ない" && (pv.pos === "副詞" || /^(など|とか|なんか|なんて|正直|あまり|あんまり|ほぼ|全然|まったく|全く|実際|普通|現在|そんなに)$/.test(pv.surface_form))) return true;
+    // 蒼|ざめて|いた・蹲|って|いる: 解析器が知らない漢字の動詞の、送り仮名ごと 1 語になった て
+    if (pv && pv.word_type === "UNKNOWN" && /^[ぁ-ゖ]+て$/.test(pv.surface_form) && /[一-鿿々]$/.test(sf(tokens[i - 2]))) return true;
     if (t.pos_detail_1 === "非自立") return !!pv && pv.pos === "助詞"; // 〜て いる / 〜ては いない
     // 「居て いる」とは言わない。靴は|い|て|い|て は 履いて いて(吐いて・掃いて も同じ)
     if (s === "い" && sf(nx) === "て" && tokens[i + 2] && tokens[i + 2].basic_form === "いる" && tokens[i + 2].pos_detail_1 === "非自立") return hold(t);

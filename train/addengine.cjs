@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
-const kuromoji = require("kuromoji");
+const loadTokenizer = require("../tokenizer.cjs");
 
 const argv = process.argv.slice(2), ei = argv.indexOf("--engine");
 const engine = ei >= 0 ? path.resolve(argv.splice(ei, 2)[1]) : path.join(__dirname, "../src/engine");
@@ -17,7 +17,7 @@ for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js"]) require(path
 const NA = "\u0001";
 const norm = (s) => SK.fullSizeKana(s);
 
-kuromoji.builder({ dicPath: path.join(__dirname, "../node_modules/kuromoji/dict") }).build(async (err, tok) => {
+loadTokenizer(engine, async (err, tok) => {
   if (err) throw err;
   const out = fs.openSync(outPath, "w");
   const rl = readline.createInterface({ input: fs.createReadStream(inPath), crlfDelay: Infinity });
