@@ -145,11 +145,11 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームでは表示できない
     const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
     check("既定の設定が src/content.js と同じ", sorted(DEFAULTS), sorted(ext));
-    check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null });
+    check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null, idle: 0 });
     check("残した設定のうち知っているものだけ", known({ kyuji: true, names: "x", charset: "ebcdic", constructor: true }), { kyuji: true });
     check("書く場所", [defaultDir({ XDG_STATE_HOME: "/s" }, "linux"), defaultDir({ XDG_STATE_HOME: "s" }, "linux") === path.join(os.homedir(), ".local/state/seikanakun-luna")], [path.join("/s", "seikanakun-luna"), true]);
     check("規則の名前(src/explain.js の RULES)", ["particle", "phrase", "kyuji"].every((k) => ruleNames()[k]), true);
-    for (const a of [["--kyuuji"], ["--port", "x"], ["--port"], ["--data"]]) { let e = null; try { parseArgs(a); } catch (x) { e = x; } check(`引数の誤り ${a}`, e !== null, true); }
+    for (const a of [["--kyuuji"], ["--port", "x"], ["--port"], ["--data"], ["--idle"], ["--idle", "x"]]) { let e = null; try { parseArgs(a); } catch (x) { e = x; } check(`引数の誤り ${a}`, e !== null, true); }
   }
 
   // サーバー
@@ -209,12 +209,14 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
   check("フックの符号", ["EHQX-4@1:a.exe", "EDHS@1", "EOHV@1", "EDOHS@1", "EXHW@1", "UserHook"].map((c) => Object.values(hookKind(c))),
     [["UTF-16", false, false], ["Shift-JIS", true, false], ["UTF-8", false, true], ["Shift-JIS", true, true], ["UTF-16", false, false], ["", false, false]]);
   {
-    const good = { preferred: true, others: 0, autorun: true, samelang: false, normalize: false, displaymode: 0, cleartext: false, kanji: false, limit: false, font: "", wait: 2 };
-    const about = (s, hooks = [["EHQ@1", 1]], o = base) => advice({ hooks, settings: { ...good, ...s } }, o).filter((a) => a.level === "bad").length;
-    check("正しい設定には何も言わない", advice({ hooks: [["EHQ@1", 1]], settings: good }, base), []);
-    check("読めない設定には何も言わない", advice({ hooks: [["EHQ@1", 1]], settings: Object.fromEntries(Object.keys(good).map((k) => [k, null])) }, base), []);
-    for (const s of [{ preferred: false, others: 1 }, { autorun: false }, { normalize: true }, { displaymode: 3 }, { cleartext: true }, { kanji: true }, { limit: true }, { wait: 0.5 }]) check(`設定の間違い ${JSON.stringify(s)}`, about(s), 1);
+    const good = { preferred: true, online: 0, autorun: true, samelang: false, normalize: false, displaymode: 0, cleartext: false, kanji: false, limit: false, font: "", wait: 2 };
+    const about = (s, hooks = [["EHQ@1", 1]], o = base) => advice({ game: "g", hooks, settings: { ...good, ...s } }, o).filter((a) => a.level === "bad").length;
+    check("正しい設定には何も言わない", advice({ game: "g", hooks: [["EHQ@1", 1]], settings: good }, base), []);
+    check("読めない設定には何も言わない", advice({ game: "g", hooks: [["EHQ@1", 1]], settings: Object.fromEntries(Object.keys(good).map((k) => [k, null])) }, base), []);
+    for (const s of [{ preferred: false }, { autorun: false }, { normalize: true }, { displaymode: 3 }, { cleartext: true }, { kanji: true }, { limit: true }, { wait: 0.5 }]) check(`設定の間違い ${JSON.stringify(s)}`, about(s), 1);
     check("組み込みがオフ", about({}, []), 1);
+    check("ゲームがまだ無い", advice({ game: "", hooks: [], settings: good }, base).map((x) => x.level), ["note"]);
+    check("文を外へ送る翻訳", advice({ game: "g", hooks: [["EHQ@1", 1]], settings: { ...good, online: 1 } }, base).map((x) => x.level), ["note"]);
     check("Shift-JIS のゲームで --unicode", [about({}, [["EDHS@1", 1]], { ...base, charset: "unicode" }), about({ font: "MS Gothic" }, [["EDHS@1", 1]], { ...base, charset: "unicode" })], [1, 0]);
   }
   {
@@ -242,7 +244,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("localhost でもよい", (await a.ask("GET", "/", undefined, { Host: `localhost:${a.port}` })).status, 200);
 
       check("初めは設定を尋ねる", await a.conv("そうだろう"), { text: "さうだらう", hello: true });
-      await a.ask("POST", "/hello", { plugin: 2, game: "g1", title: "試しのゲーム", engine: "KiriKiri", hooks: [["EHQ@1", 1], "x", [3]], names: ["かおり", 5], settings: { preferred: true, others: 0 } });
+      await a.ask("POST", "/hello", { plugin: 2, game: "g1", title: "試しのゲーム", engine: "KiriKiri", hooks: [["EHQ@1", 1], "x", [3]], names: ["かおり", 5], settings: { preferred: true, online: 0 } });
       check("知らせの後は尋ねない", await a.conv("そうだろう"), { text: "さうだらう" });
       check("自分の変換した文は、送り返されても変えない", [(await a.conv("ずっと待ってた。")).text, (await a.conv("ずつと待つてた。")).text, (await a.conv("「はいろうよ」\n「行こう」")).text, (await a.conv("「はひらうよ」")).text], ["ずつと待つてた。", "ずつと待つてた。", "「はひらうよ」\n「行かう」", "「はひらうよ」"]);
       await a.conv("笑顔だ。");

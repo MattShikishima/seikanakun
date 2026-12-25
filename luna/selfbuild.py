@@ -7,19 +7,27 @@
 #     ""     ゲームは待たずに元の文を出す。何も覚えない。変えなくてよい文と、サーバーが止まっている時に使う。
 #            変わらない文まで覚えさせると、まれに別の文と取り違えられる(覚える鍵が弱い)。模擬では取り違えの 9 割が消えた
 #   "" を返すと、ほかの翻訳もオンの時はそちらの訳がゲームに出てしまう。だから、これが優先(または唯一)の時だけ使う。
+import os
+import subprocess
 import time
 
 from translator.basetranslator import basetrans
 
-VERSION = 2
+VERSION = 3
 URL = "http://127.0.0.1:17871/"
+
+# サーバーが動いていなければ、ここから始める(Linux の Wine だけ)。luna/start.sh が書き入れる。空なら始めない。
+# 始めたサーバーは、IDLE 分のあいだ何も頼まれなければ自分で終わる
+NODE = ""
+SERVER = ""
+IDLE = 30
 
 # (接続, 返事) の秒数。LunaTranslator の requests は数を 1 つだけ渡すと返事を待つ時間が無制限になるので、必ず 2 つ書く。
 # ゲームは「翻訳待ち時間」(既定 2 秒)まで止まって待つので、合わせてそれより短くする。
 TIMEOUT = (0.4, 1.0)
 
 # クラスは作り直されることがあるので、覚えておくことはモジュールに置く
-STATE = {"wait": 0, "until": 0, "sent": None, "asked": {}, "luna": None}
+STATE = {"wait": 0, "until": 0, "sent": None, "asked": {}, "luna": None, "boot": False, "seen": time.time()}
 
 
 def quiet(get, other=None):
@@ -68,6 +76,22 @@ def game():
     return str(uid) if uid else ""
 
 
+def boot():
+    """サーバーを始める。LunaTranslator を起動してから 1 度だけ(人が止めたサーバーを、また始めない)。"""
+    if STATE["boot"] or not (NODE and SERVER):
+        return
+    STATE["boot"] = True
+    node = "Z:" + NODE.replace("/", "\\") if os.name == "nt" else NODE
+    try:
+        subprocess.Popen(
+            [node, SERVER, "--idle", str(IDLE)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except OSError:
+        pass  # Wine では、始まっていても「ハンドルが正しくありません」になる(Linux のプログラムには Windows のハンドルが無い)
+
+
 def report(trans):
     """設定の間違いをサーバーの頁(http://127.0.0.1:17871/)に出すための知らせ。文は入れない。"""
 
@@ -88,16 +112,16 @@ def report(trans):
         conf = postprocessconfig if own.get("textproc_follow_default", True) else own["save_text_process_info"]["postprocessconfig"]
         return bool(conf["fulltohalf"]["use"] and conf["fulltohalf"].get("isExUse"))
 
-    def others():
+    def online():  # 文を外へ送る翻訳の数。JSON翻訳ファイル(はじめからオン)や、手元で動く翻訳は数えない
         import gobject
 
-        return len([k for k in gobject.base.translators if k != "selfbuild"])
+        kinds = config()["fanyi"]
+        return len([k for k in gobject.base.translators if k != "selfbuild" and kinds.get(k, {}).get("type") not in ("pre", "offline", "other")])
 
     def version():
         import NativeUtils
-        from myutils.utils import getcurrexe
 
-        return ".".join(str(x) for x in NativeUtils.QueryVersion(getcurrexe()))
+        return ".".join(str(x) for x in NativeUtils.QueryVersion(NativeUtils.getcurrexe()))
 
     if STATE["luna"] is None:
         STATE["luna"] = quiet(version, "")
@@ -111,8 +135,8 @@ def report(trans):
         "hooks": quiet(lambda: [[str(h[0]), int(h[3])] for h in textsource().hconfig.get("embedablehook", [])], []),
         "names": quiet(names, []),
         "settings": {
-            "preferred": quiet(lambda: config().get("toppest_translator") == "selfbuild"),
-            "others": quiet(others),
+            "preferred": sole(),
+            "online": quiet(online),
             "autorun": quiet(lambda: bool(config().get("autorun", True))),
             "samelang": quiet(lambda: str(trans.srclang_1) == str(trans.tgtlang_1)),
             "normalize": quiet(normalize),
@@ -127,6 +151,15 @@ def report(trans):
 
 
 class TS(basetrans):
+    def init(self):
+        # LunaTranslator の起動の時に、ゲームの文が来る前に始めておく(サーバーの用意に 2〜3 秒かかる)
+        if NODE and not STATE["boot"]:
+            try:
+                self.proxysession.get(URL, timeout=TIMEOUT)
+                STATE["boot"] = True  # もう動いている。これが止まっても、人が止めたと見て始めない
+            except Exception:
+                boot()
+
     def _fythread(self):
         # LunaTranslator は、失敗のたびにこのクラスを作り直し、使わないスレッドを 1 つずつ残す。何もせずに終わらせる
         pass
@@ -144,12 +177,16 @@ class TS(basetrans):
 
     def translate(self, content):
         now, only = time.time(), sole()
+        if now - STATE["seen"] > IDLE * 60 - 10:
+            STATE["boot"] = False  # 長く休んだので、サーバーは自分で終わっているかもしれない
+        STATE["seen"] = now
         if only and now < STATE["until"]:
             return ""  # サーバーが止まっている間は、1 行ごとに待たせない
         try:
             res = self.post("convert", {"text": content, "game": game(), "plugin": VERSION})
             text, same = res["text"], res["text"] == content
         except Exception:
+            quiet(boot)
             # 元の文を返してはいけない(フックが覚えて、ゲームを終えるまで変わらなくなる)
             first = not STATE["wait"]
             STATE["wait"] = min(max(STATE["wait"] * 2, 1), 8)

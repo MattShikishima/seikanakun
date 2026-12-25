@@ -6,9 +6,11 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -30,6 +32,10 @@ class Response:
 
 
 class Session:
+    def get(self, url, timeout=None):
+        assert isinstance(timeout, tuple)
+        return Response(self.opener.open(url, timeout=timeout[1]) if hasattr(self, "opener") else urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=timeout[1]))
+
     def post(self, url, json=None, timeout=10):
         receive = timeout[1] if isinstance(timeout, tuple) else None
         data = globals()["json"].dumps(json).encode("utf-8")
@@ -58,7 +64,7 @@ class Luna:
     """LunaTranslator の中の、selfbuild.py が読む所の代わり。"""
 
     def __init__(self):
-        self.globalconfig = {"toppest_translator": "selfbuild", "autorun": True}
+        self.globalconfig = {"toppest_translator": "selfbuild", "autorun": True, "fanyi": {"selfbuild": {"type": "other"}, "google": {}, "rengong": {"type": "pre"}, "sakura": {"type": "offline"}}}
         self.post = {"fulltohalf": {"use": True, "isExUse": True}}
         self.games = {"g1": {"title": "試しのゲーム", "embedablehook": [["EHQ@1", 1, 2, 1]], "namemap2": [{"key": "かおり", "value": "かおり"}, {"value": "x"}]}}
         games = self.games
@@ -73,7 +79,7 @@ class Luna:
 
         class Base:
             gameuid = "g1"
-            translators = {"selfbuild": 1, "google": 2}
+            translators = {"selfbuild": 1, "google": 2, "rengong": 3, "sakura": 4}
             textsource = Source()
 
         self.base = Base()
@@ -81,8 +87,7 @@ class Luna:
             "gobject": {"base": self.base},
             "myutils": {},
             "myutils.config": {"globalconfig": self.globalconfig, "postprocessconfig": self.post, "savehook_new_data": self.games},
-            "myutils.utils": {"getcurrexe": lambda: "x.exe"},
-            "NativeUtils": {"QueryVersion": lambda exe: (12, 1, 4, 11)},
+            "NativeUtils": {"getcurrexe": lambda: "x.exe", "QueryVersion": lambda exe: (12, 1, 4, 11)},
         }
         for name, attrs in modules.items():
             sys.modules[name] = types.ModuleType(name)
@@ -91,7 +96,7 @@ class Luna:
 
     @staticmethod
     def remove():
-        for name in ("gobject", "myutils", "myutils.config", "myutils.utils", "NativeUtils"):
+        for name in ("gobject", "myutils", "myutils.config", "NativeUtils"):
             sys.modules.pop(name, None)
 
 
@@ -123,6 +128,22 @@ def fails(ts, text="そうだ"):
     except Exception:
         return True
     return False
+
+
+def answers(url):
+    port = int(url.rsplit(":", 1)[1].strip("/"))
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def wait(what, name):
+    end = time.time() + 40  # ほかの仕事で忙しいと、サーバーの用意に 10 秒を超えることもある
+    while time.time() < end:
+        if what():
+            return
+        time.sleep(0.05)
+    raise AssertionError(name)
 
 
 def view(url):
@@ -158,7 +179,7 @@ def main():
         info = view(plugin.URL)["info"]
         want = {"plugin": plugin.VERSION, "luna": "12.1.4.11", "game": "g1", "title": "試しのゲーム", "engine": "KiriKiri", "hooks": [["EHQ@1", 1]], "names": ["かおり"]}
         assert {k: info[k] for k in want} == want, info
-        settings = {"preferred": True, "others": 1, "autorun": True, "samelang": False, "normalize": True, "displaymode": 0, "cleartext": False, "kanji": False, "limit": False, "font": "MS Gothic", "wait": 2}
+        settings = {"preferred": True, "online": 1, "autorun": True, "samelang": False, "normalize": True, "displaymode": 0, "cleartext": False, "kanji": False, "limit": False, "font": "MS Gothic", "wait": 2}
         assert info["settings"] == settings, info["settings"]
         luna.games["g1"].update({"textproc_follow_default": False, "save_text_process_info": {"postprocessconfig": {"fulltohalf": {"use": False}}}})
         ts.translate("そうだ")
@@ -169,7 +190,8 @@ def main():
         assert [ts.translate("鳥。") for _ in range(4)] == ["", "", "鳥。", "鳥。"], "毎こまきかれる文は覚えさせる"
         luna.globalconfig["toppest_translator"] = None
         assert ts.translate("花。") == "花。", "ほかの翻訳の訳が出ないように、優先でなければ元の文を返す"
-        luna.base.translators.pop("google")
+        for k in ("google", "rengong", "sakura"):
+            luna.base.translators.pop(k)
         assert ts.translate("月。") == "", "カスタム翻訳だけなら優先と同じ"
         hooks = luna.games["g1"].pop("embedablehook")
         assert ts.translate("雪。") == "雪。", "LunaTranslator の窓に出すだけなら、変わらない文も返す"
@@ -219,6 +241,35 @@ def main():
         server.terminate()
         server.wait()
         server.stdout.close()
+
+    # サーバーの場所が書いてあれば、プラグインが始める。1 度だけで、長く休んだ後はまた始められる
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin.SERVER = os.path.join(tmp, "server.cjs")
+        with open(plugin.SERVER, "w", encoding="utf-8") as f:  # 本物を、空いているポートで始める
+            f.write("require('fs').appendFileSync(%r, 'x'); process.argv.push('--port', '%d', '--no-save', '--idle', '0.05'); process.argv[1] = %r; require('module').runMain();" % (tmp + "/count", port, os.path.join(HERE, "server.cjs")))
+        plugin.URL, plugin.NODE = "http://127.0.0.1:%d/" % port, shutil.which("node")
+        url, node, server = plugin.URL, plugin.NODE, plugin.SERVER
+        plugin = load_plugin()  # LunaTranslator を起動した時と同じ、初めの状態から
+        assert (plugin.NODE, plugin.SERVER) == ("", ""), "配る selfbuild.py には場所を書かない"
+        plugin.URL, plugin.NODE, plugin.SERVER = url, node, server
+        ts = plugin.TS("selfbuild")
+        ts.init()
+        count = lambda: os.path.getsize(tmp + "/count") if os.path.exists(tmp + "/count") else 0
+        wait(lambda: answers(plugin.URL), "プラグインがサーバーを始める")
+        plugin.STATE.update(wait=0, until=0)
+        assert ts.translate("そうだ") == "さうだ" and count() == 1
+        wait(lambda: not answers(plugin.URL), "--idle で自分で終わる")
+        plugin.STATE.update(wait=0, until=0)
+        fails(ts)
+        assert count() == 1, "続けて遊んでいる間に止まったサーバーは、また始めない"
+        plugin.STATE.update(wait=0, until=0, seen=time.time() - 31 * 60)
+        fails(ts)
+        wait(lambda: count() == 2, "長く休んだ後は、また始める")
+        wait(lambda: answers(plugin.URL), "2 度目も答える")
+        wait(lambda: not answers(plugin.URL), "2 度目も自分で終わる")
     Luna.remove()
     print("✓ selfbuild.py は期待どおり")
 

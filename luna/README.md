@@ -52,6 +52,9 @@ LunaTranslator 12.1.4.11 と吉里吉里のゲーム 1 本で、せりふが正�
 
 * `luna/start.sh LunaTranslatorのフォルダー` で、サーバーと LunaTranslator を一緒に始められる。上の 1 と、2 のファイルを写す所も済ませる。
   LunaTranslator を終えるとサーバーも止まる。後ろにサーバーの引数を付けられる。置き場所は `WINEPREFIX` で選ぶ。
+* 一度これを使うと、写した `selfbuild.py` にサーバーの場所が入る。次からは、いつもどおり LunaTranslator を起動するだけでも、
+  カスタム翻訳がオンならサーバーが始まる。こうして始まったサーバーは、30 分何も頼まれなければ自分で終わる。自分で止めたサーバーを、
+  遊んでいる間にまた始めることはない。リポジトリーを別の場所へ移したら、もう一度 `luna/start.sh` を使う。
 * サーバーは Linux の側で動かす。Wine の中からも同じ `127.0.0.1` でつながる。
 * カスタム翻訳の編集ボタンは、押しても何も起きないように見える。Wine に「プログラムから開く」の画面が無く、`.py` を開くプログラムも
   決まっていないため。上のとおりファイルを写せばよい。
@@ -180,11 +183,11 @@ LunaTranslator が文を書き戻せるかは、エンジンごと、さらに�
 | `server.cjs`・`page.html` | サーバーと、その頁。`127.0.0.1` だけで待ち受ける |
 | `advice.cjs` | LunaTranslator の設定のうち、直した方がよい物 |
 | `store.cjs` | 設定・名前・「違ふ」の控えを、リポジトリーの外に残す |
-| `start.sh` | Linux で、サーバーと LunaTranslator を一緒に始める |
+| `start.sh` | Linux で、サーバーと LunaTranslator を一緒に始める。`selfbuild.py` にサーバーの場所を書き入れる |
 | `engine.cjs` | `manifest.json` の一覧からエンジンを読み込む |
 | `convert-line.cjs` | 制御記号・ルビ・改行・名札の扱いと、Shift-JIS で表せない字の扱い |
 | `names.cjs` | 「このゲームの名前」を文の中から見つける |
-| `selfbuild.py` | LunaTranslator から呼ばれるプラグイン |
+| `selfbuild.py` | LunaTranslator から呼ばれるプラグイン。場所が書いてあれば、サーバーも始める |
 | `test.cjs`・`test_selfbuild.py` | 試験。`node luna/test.cjs` と `python3 luna/test_selfbuild.py` |
 | `vn-cases.cjs` | ノベルゲーム風の文の例。`GAPS` は、今は望みどおりにならない文、`NAMES` は名前の一覧の試験 |
 

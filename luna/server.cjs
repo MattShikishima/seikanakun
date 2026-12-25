@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // server.cjs — LunaTranslator の埋め込み翻訳から使う、変換だけの小さなサーバー(試験中)。使い方は luna/README.md。
 //
-//   node luna/server.cjs [--port N] [--unicode] [--kyuji --oldwords --common --odoriji] [--no-sense --no-names --no-kata --no-model] [--data DIR | --no-save]
+//   node luna/server.cjs [--port N] [--unicode] [--kyuji --oldwords --common --odoriji] [--no-sense --no-names --no-kata --no-model] [--data DIR | --no-save] [--idle 分]
 //
 //   POST /convert  {"text": "…", "game"?, "plugin"?} → {"text": "…", "hello"?}   selfbuild.py から。hello: 設定を知らせてほしい
 //   POST /hello    LunaTranslator の設定とゲームの知らせ(selfbuild.py の report)
@@ -41,7 +41,7 @@ const PROBE = "甲ゐゑヰヱヂヅ　乙學國澤　丙步每歷　丁";
 
 function parseArgs(args) {
   const opts = { ...DEFAULTS, charset: "sjis" }, given = {};
-  let port = PORT, data = defaultDir();
+  let port = PORT, data = defaultDir(), idle = 0;
   for (let i = 0; i < args.length; i++) {
     const a = args[i], m = /^--(no-)?([a-z]+)$/.exec(a);
     if (a === "--port") {
@@ -51,12 +51,15 @@ function parseArgs(args) {
       data = args[++i];
       if (!data) throw new Error("--data にはフォルダーを付けてください");
       data = path.resolve(data);
+    } else if (a === "--idle") {
+      idle = Number(args[++i]);
+      if (!(idle > 0)) throw new Error("--idle には分の数を付けてください");
     } else if (a === "--no-save") data = null;
     else if (a === "--unicode") given.charset = "unicode";
     else if (m && Object.hasOwn(DEFAULTS, m[2])) given[m[2]] = !m[1];
     else throw new Error(`知らない引数です: ${a}`);
   }
-  return { opts: { ...opts, ...given }, given, port, data };
+  return { opts: { ...opts, ...given }, given, port, data, idle };
 }
 
 // 頁で変えて残した設定のうち、知っているものだけ
@@ -293,6 +296,11 @@ async function main() {
     console.error(e.code === "EADDRINUSE" ? `ポート ${port} は使われています。もう動いているか、--port で別の番号にしてください(selfbuild.py の URL も合わせる)` : String(e));
     process.exit(1);
   });
+  if (args.idle) {   // selfbuild.py が始めた時。何も頼まれなくなったら終わる(頁を開いている間は頼まれ続ける)
+    let last = Date.now();
+    server.on("request", () => { last = Date.now(); });
+    setInterval(() => { if (Date.now() - last > args.idle * 60000) process.exit(0); }, Math.min(30000, args.idle * 20000));
+  }
   server.listen(port, "127.0.0.1", () => {
     const on = Object.keys(DEFAULTS).filter((k) => opts[k]).join("・");
     console.log(`正仮名くん ${engine.version} http://127.0.0.1:${server.address().port}/  設定: ${on} / 文字: ${opts.charset}  (終わる時は Ctrl+C)`);

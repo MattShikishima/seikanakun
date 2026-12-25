@@ -15,8 +15,9 @@ function advice(info, opts) {
   const out = [], say = (level, text, fix = "") => out.push({ level, text, fix });
   if (!info) return out;
   const s = info.settings, kinds = info.hooks.map(([c]) => hookKind(c)), sjis = kinds.some((k) => k.charset === "Shift-JIS");
-  if (!info.hooks.length) say("bad", "このゲームでは、まだ「組み込み」がオンになつてゐません。", "「テキストを選択」の画面で、せりふや地の文の行の「組み込み」をオンにしてください。欄が無いゲームでは使へません。");
-  if (s.preferred === false && s.others > 0) say("bad", "ほかの翻訳の訳がゲームに出ることがあります。", "翻訳設定 → その他 → カスタム翻訳 で「優先に設定」を選んでください。");
+  if (!info.game) say("note", "ゲームがまだつながつてゐません。", "ゲームを起動し、LunaTranslator の「ゲームを選択」でつないでください。");
+  else if (!info.hooks.length) say("bad", "このゲームでは、まだ「組み込み」がオンになつてゐません。", "「テキストを選択」の画面で、せりふや地の文の行の「組み込み」をオンにしてください。欄が無いゲームでは使へません。");
+  if (s.preferred === false) say("bad", "カスタム翻訳が「優先」になつてゐません。ほかの翻訳の訳がゲームに出たり、別の文と取り違へたりすることがあります。", "翻訳設定 → その他 → カスタム翻訳 で「優先に設定」を選んでください。");
   if (s.autorun === false) say("bad", "LunaTranslator の自動翻訳が止まつてゐます。", "ツールバーの自動翻訳のボタンをオンにしてください。");
   if (s.normalize === true) say("bad", "「！？」や「……」が「!?」や「......」に変はります。", "テキスト処理 → Unicode正規化 をオフにしてください。");
   if (s.displaymode > 0) say("bad", "組み込み翻訳の表示モードが「翻訳」ではありません。", "組み込み翻訳の設定で、表示モードを「翻訳」にしてください。");
@@ -27,7 +28,7 @@ function advice(info, opts) {
   if (kinds.some((k) => k.overwrite)) say("note", "このゲームでは、変へた文の最後の字が消えることがあります。", "LunaTranslator の書き戻し方のためで、こちらでは直せません。");
   if (opts.charset === "unicode" && sjis && !s.font) say("bad", "Shift-JIS のゲームなので、表せない旧字体が化けます。", "「Shift-JIS に無い旧字体も使ふ」をオフにするか、組み込み翻訳の設定で「ゲームフォントを変更」をオンにしてください。");
   if (opts.charset !== "unicode" && opts.kyuji && kinds.length && kinds.every((k) => /^UTF/.test(k.charset))) say("note", "このゲームは Unicode です。", "試験の字で 丙 の字が出れば、「Shift-JIS に無い旧字体も使ふ」をオンにできます。");
-  if (s.others > 0) say("note", "ほかの翻訳もオンです。", "LunaTranslator の窓に出した文は、その翻訳のサイトへ送られます。要らなければオフにしてください。");
+  if (s.online > 0) say("note", "ほかの翻訳もオンです。", "LunaTranslator の窓に出した文は、その翻訳のサイトへ送られます。要らなければオフにしてください。");
   return out;
 }
 

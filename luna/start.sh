@@ -5,7 +5,8 @@
 #   例: WINEPREFIX=~/.wine-vn luna/start.sh ~/LunaTranslator_x64 --kyuji
 #
 #   フォルダーは環境変数 LUNA_DIR でもよい。Wine の命令は WINE(はじめは wine)、置き場所は WINEPREFIX で選ぶ。
-#   selfbuild.py は、無い時・ひな形のままの時・正仮名くんの古い版の時だけ写す。自分で書いた物には触らない。
+#   selfbuild.py には、このサーバーの場所を書き入れる。だから 1 度使えば、次からは LunaTranslator を起動するだけでもサーバーが始まる。
+#   写すのは、無い時・ひな形のままの時・正仮名くんの古い版の時だけ。自分で書いた物には触らない。
 set -u
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
@@ -18,12 +19,19 @@ for c in node "${WINE:-wine}"; do command -v "$c" >/dev/null 2>&1 || { echo "$c 
 to=$LUNA_DIR/userconfig/selfbuild.py
 template=0d2eb5a927a1955c96adcd7973bed4100e4ff040ab704df5fd73b5414223d8c2   # LunaTranslator 12.1.4 のひな形
 if [ ! -s "$to" ] || grep -q '正仮名くん' "$to" || [ "$(tr -d '\r' <"$to" | sha256sum | cut -d' ' -f1)" = "$template" ]; then
-  if ! cmp -s "$here/selfbuild.py" "$to"; then
+  new=$(mktemp) || exit 1
+  node=$(node -p process.execPath)
+  case $node$here in
+    *[\"\\\&\|]*) cp "$here/selfbuild.py" "$new" ;;   # 書き入れられない字のある場所では、プラグインからは始めない
+    *) sed -e "s|^NODE = \"\"\$|NODE = \"$node\"|" -e "s|^SERVER = \"\"\$|SERVER = \"$here/server.cjs\"|" "$here/selfbuild.py" > "$new" ;;
+  esac
+  if ! cmp -s "$new" "$to"; then
     mkdir -p "$LUNA_DIR/userconfig" || exit 1
     if [ -s "$to" ]; then cp -p "$to" "$to.old" || exit 1; fi
-    cp "$here/selfbuild.py" "$to" || exit 1
+    cat "$new" > "$to" || exit 1
     echo "selfbuild.py を写しました: $to"
   fi
+  rm -f "$new"
 else
   echo "userconfig/selfbuild.py は正仮名くんの物ではないので、そのままにします。使うには luna/selfbuild.py に置き換えてください。" >&2
 fi
