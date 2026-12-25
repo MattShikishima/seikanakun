@@ -1481,6 +1481,7 @@ globalThis.SK = globalThis.SK || {};
     const m = new Array(p.conv.length).fill(0), f = p.said || p.t.surface_form;            // said: 勢いの っ を隠して解析した語の、元の字
     if (m.length) m[0] = /^[とのて]$/.test(p.conv) || (p.conv === "のち" && prev && prev.conv === "その") ? 2 : 1;
     if (p.conv.length === f.length) for (let i = f.indexOf("っ"); i >= 0; i = f.indexOf("っ", i + 1)) if (i + 1 < m.length && !m[i + 1]) m[i + 1] = 3;
+    if (p.conv.length === f.length) for (let i = 0; i < f.length; i++) if (/[ぁぃぅぇぉ]/.test(f[i])) m[i] += 4;
     return m;
   }
 

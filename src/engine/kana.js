@@ -47,18 +47,74 @@ globalThis.SK = globalThis.SK || {};
   //   どこで使うかは、踊り字を使っている旧仮名の作品(1,559 点)での多い方に合わせた(README「踊り字」に数)。
   //     々   人人 → 人々・奇奇怪怪 → 奇々怪々。語の途中(民主主義)・語の境目(会社|社長)・数字(二〇二二)には使わない
   //     ゝゞ 語の中: いい → いゝ・ただ → たゞ・つづく → つゞく。語の境目では、次が と・の・て の時だけ(ことゝ・ものゝ・立てゝ)
-  //     ヽ   アア・ハハ のような声だけ(ママ・バナナ には使わない)
+  //          同じ仮名が長く続く声は、解析器の切れ目によらず、二つ目からすべて ゝ にする(ふゝゝゝゝ・あはゝゝゝ。下の voices)
+  //     ヽ   アア・ハハ・アハハ のような声だけ(ママ・バナナ には使わない)
   //     〳〵 語の中、または同じ語が 2 つ続く所: なか〳〵・だん〳〵・ひよろ〳〵。後ろが濁れば 〴〵(さま〴〵・ところ〴〵)
-  //   cuts(省略可): 字ごとの印。1 = 語の頭、2 = 語の頭で、前の字と同じなら踊り字にしてよい(と・の・て)、3 = 促音の後の つ(踊り字にしない)。
+  //   cuts(省略可): 字ごとの印。1 = 語の頭、2 = 語の頭で、前の字と同じなら踊り字にしてよい(と・の・て)、3 = 促音の後の つ(踊り字にしない)。4 を足せば、小書きだった母音。
   //   無ければ全体を 1 つの語とみる(ルビの読み)。
   const VOICE = new Map([..."かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼ"].reduce((a, c, i, l) => (i % 2 ? a : [...a, [c, l[i + 1]]]), []));
   const isHira = (c) => c >= "ぁ" && c <= "ゖ";
   const isKata = (c) => c >= "ァ" && c <= "ヶ";
   const isKanjiCh = (c) => /[一-鿿㐀-䶿]/.test(c);
   const NUM = /[〇一二三四五六七八九十百千万0-9０-９]/;
+  // 同じ仮名の続く声。解析器は ふふふふ を ふ|ふふふ のようにでたらめに切るので、ここに並べた形だけは切れ目を見ない。
+  // 古い本でも、笑い声は はゝゝゝゝ と続けて書く。ほかの形は、これまでどおり語の切れ目に従う。
+  //     笑い声   句の頭から: ふゝ・はゝゝゝ・あはゝゝ・きやはゝゝ・ふゝゝと笑ふ。彼は|ははは の初めの は は助詞なので、その後から
+  //     叫び     母音で終わる句: うわあゝゝつ・やめてえゝゝ。後に 1 字だけ続く、はああああい・いってきまああああす も
+  //     二度言う語 母音 4 字か、ここ だけの句: あゝあゝ・おゝおゝ・こゝこゝ(古い本もそう)。後ろに ！・っ・ー があれば叫び
+  //     どもり   句の頭から: まゝゝ待つて。仮名の語の前では、終わりの 1 字はその語の字(すゝゝすごい・こゝゝこれは・おゝゝお前)
+  //     音       だゞゞゞつ・ぶるゝゝゝ
+  //   ・い は 良い や語尾が続く所(いい|いい・広い|いい)が多いので、ひいいい のような時だけ。は は 母は・歯 と紛れるので、笑い声だけ
+  //   ・も は すもももももも のように続く。つ は大書きにした っ(うわああっっ！)と見分けられない。んゝ と書いた本は見当たらない
+  //   small(i): その字が小書き(あぁぁぁ)だったか。返り値: 字ごとの印(1 = 踊り字にする、2 = しない、0 = 語の切れ目に従う)
+  const NOT_JP = "(?![ぁ-ゖァ-ヺー一-鿿㐀-䶿])", LAUGH_HEAD = /(?:^|[^ぁ-ゖァ-ヺー一-鿿㐀-䶿])(?:[あいうえおわがきぎぐくげでどにぬむふ]|[きぎにひう]や|うひ|ふは)$/;
+  const VOICE_END = new RegExp("^[っつんー]*" + NOT_JP), LAST_ONE = new RegExp("^[ぁ-ゖ][っつんー]*" + NOT_JP), OI = new RegExp("^い[っつー]*" + NOT_JP);
+  const QUOTED = /^[っつ]?と(?:(?![ぁ-ゖ])|わら|さけ|つぶ|い[うふっつ])/, CALLED = /^[っつ]て(?![ぁ-ゖ])/;   // ままま|まって があるので、って は笑い声だけ
+  const VOWEL_ROW = { "あ": /[あかがさざただなはばぱまやらわ]/, "う": /[うくぐすずつづぬふぶぷむゆる]/, "え": /[えけげせぜてでねへべぺめれゑ]/, "お": /[おこごそぞとどのほぼぽもよろを]/ };
+  function voices(s, start, small) {
+    const n = s.length, mark = new Uint8Array(n);
+    for (let i = 0, j; i < n; i = j) {
+      const c = s[i], prev = s[i - 1] || "";
+      for (j = i + 1; j < n && s[j] === c;) j++;
+      const len = j - i;
+      if (len < 2 || !isHira(c) || /[もんつ]/.test(c)) continue;
+      const rest = s.slice(j, j + 8), next = rest[0] || "", kanji = isKanjiCh(next), quoted = QUOTED.test(rest);
+      const end = VOICE_END.test(rest) && !(c === "は" && /^[ 　]+[ぁ-ゖ]/.test(rest));                        // 分かち書きの ははは やさしい は 母は
+      const word = isKanjiCh(prev) || isKata(prev) || prev === "ー", alone = !isHira(prev) && !word;
+      const put = (a, b) => mark.fill(1, a, b);
+      if (c === "い") { if (end && len >= 3 && /[きぎしじちぢにひびぴみり]/.test(prev)) put(i + 1, j); continue; }
+      if (c === "こ") {
+        if (!alone || len < 4) continue;
+        if (kanji) put(i + 1, j);
+        // これ・この・こんな・来ない・こわい・こいつ・子ども の こ は、その語の字。それ以外は ここ を二度言う形
+        else if (/^(?:[れのんちうえ]|[っつ]ち|ない|[わは]い(?!い)|いつ|[いひ]び|ども)/.test(rest)) { put(i + 1, j - 1); mark[j - 1] = 2; }
+        else { put(i + 1, j); mark[j - 2] = 2; }
+        continue;
+      }
+      if (c === "は" && word) { if ((end && len >= 3) || (quoted && len >= 4)) { mark[i + 1] = 2; put(i + 2, j); } continue; }
+      if (/[はひふへほ]/.test(c) && (end || ((quoted || CALLED.test(rest)) && len >= 3)) && (alone || LAUGH_HEAD.test(s.slice(Math.max(0, i - 3), i)))) { put(i + 1, j); continue; }
+      if (c === "は") continue;
+      if (VOWEL_ROW[c]) {
+        if (alone && len === 4 && (end || (kanji && c === "あ")) && !/^[っつー〜～！!]/.test(rest) && !small(i + 1)) { put(i + 1, j); mark[i + 2] = 2; }
+        else if ((end && len >= 3) || (quoted && len >= 4)) put(i + 1, j);
+        else if (len >= 3 && VOWEL_ROW[c].test(prev) && LAST_ONE.test(rest)) put(i + 1, j);
+        else if (c === "お" && alone && len >= 4 && OI.test(rest)) put(i + 1, j);
+        else if (alone && kanji && len >= 3) { put(i + 1, j); if (c === "お") mark[j - 1] = 2; }
+        continue;
+      }
+      if ((alone && kanji && len >= 3) || (end && len >= (alone ? 3 : 4)) || (alone && quoted && len >= 4)) put(i + 1, j);
+      else if (alone && isHira(next) && len >= 4) {
+        let e = j - 1;
+        if (!start(j)) { while (e > i && !start(e)) e--; if (e === i) e = j - 1; }                             // その語が 2 字からなら(たた|たたかふ)、そこまで
+        put(i + 1, e); mark[e] = 2;
+      }
+    }
+    return mark;
+  }
   //   map(省略可): 配列を渡すと、元の字の位置 → 出力での位置 を入れる(3 字の並びは縮むので)
   SK.odoriji = function (s, cuts, map) {
-    const n = s.length, c = s.split(""), cut = (i) => (i <= 0 || i >= n ? 1 : cuts ? cuts[i] : 0), start = (i) => cut(i) === 1 || cut(i) === 2;
+    const n = s.length, c = s.split(""), cut = (i) => (i <= 0 || i >= n ? 1 : cuts ? cuts[i] & 3 : 0), start = (i) => cut(i) === 1 || cut(i) === 2;
+    const voice = voices(s, start, (i) => !!cuts && (cuts[i] & 4) !== 0);
     const free = (a, b) => { for (let k = a; k < b; k++) if (start(k)) return false; return true; };   // a から b の手前までに語の頭が無い
     // くの字点: 3 字・2 字の並びの繰り返し
     for (let i = 0; i < n - 3; i++) {
@@ -66,7 +122,7 @@ globalThis.SK = globalThis.SK || {};
         const e = i + 2 * u, x = s.substr(i, u), y = s.substr(i + u, u);
         if (e > n || y.length < u || c[i] === "〳" || c[i] === "〵") continue;
         const kata = isKata(x[0]);
-        if (![...x + y].every(kata ? (q) => isKata(q) || q === "ー" : isHira) || (u === 2 && x[0] === x[1])) continue;
+        if (![...x + y].every(kata ? (q) => isKata(q) || q === "ー" : isHira) || [...x].every((q) => q === x[0])) continue;
         const same = x === y, voiced = !kata && !same && VOICE.get(x[0]) === y[0] && x.slice(1) === y.slice(1);
         if (!same && !voiced) continue;
         const inside = free(i + 1, e), pair = same && start(i) && start(i + u) && start(e) && free(i + 1, i + u) && free(i + u + 1, e);
@@ -83,13 +139,13 @@ globalThis.SK = globalThis.SK || {};
       const a = s[i - 1], b = s[i], k = cut(i);
       if (c[i] !== b || c[i - 1] === "〵" || c[i - 1] === "") continue;
       if (isHira(b)) {
-        if (k === 1 || k === 3) continue;
+        if (k === 3 || voice[i] === 2 || (k === 1 && !voice[i])) continue;
         if (a === b) c[i] = [...VOICE.values()].includes(b) ? "ゞ" : "ゝ";
         else if (k === 0 && VOICE.get(a) === b) c[i] = "ゞ";
       } else if (a !== b) continue;
       else if (isKata(b)) {
         let p = i, q = i; while (p > 0 && /[ァ-ヶー]/.test(s[p - 1])) p--; while (q < n && /[ァ-ヶー]/.test(s[q])) q++;
-        if (/^([アオハホフヘ])\1+[ッツー]*$/.test(s.slice(p, q))) c[i] = "ヽ";
+        if (/^(?:(?:[アワ](?=ハ)|ウ(?=フ)|イ(?=ヒ)|エ(?=ヘ)|オ(?=ホ))?([アオハヒフヘホ])\1+)[ッツー]*$/.test(s.slice(p, q)) && !(b === "ヒ" && q - p < 3)) c[i] = "ヽ";
       } else if (isKanjiCh(b)) {
         // 語の頭から始まる二つ重ね(人人・軽軽しい・奇奇怪怪)か、1 字の語が 2 つ並ぶ所(一|一)
         const e = i + 1, whole = start(i - 1) || (c[i - 2] === "々" && free(i - 2, i)), one = start(i) && start(e);
