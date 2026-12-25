@@ -446,6 +446,14 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
     const got = SK.convertRun(input, tok, false, true, { ...DEF, ...o }); n++;
     if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[見直し: 節点] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
   }
+  // 長さの変わる語がノードで割れている時: どのノードにも 1 字は残す(空にすると、頁が後でそのノードを外した時に字が無くなる)。字が足りなければ前から
+  for (const [input, exp, o] of [
+    [["れん", "しゅう", "が終わる。"], ["れん", "しふ", "が終はる。"]], [["きょ", "うは晴れだ。"], ["け", "ふは晴れだ。"]], [["き", "ょう", "は晴れだ。"], ["け", "ふ", "は晴れだ。"]], [["き", "ょ", "う", "は晴れだ。"], ["け", "ふ", "", "は晴れだ。"]],
+    [["行くでし", "ょう", "。"], ["行くで", "せう", "。"]], [["しょう", "がっこう"], ["せう", "がくかう"]], [["", "き", "", "ょう", "", "は"], ["", "け", "", "ふ", "", "は"]]
+  ]) {
+    const st = { ...DEF, ...o }, got = SK.convertRun(input, tok, false, true, st); n++;
+    if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[節点: 長さの変わる語] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
+  }
   // 、。 の無い長い文: 分けて解析しても字は変わらず、待たせない
   for (const s of ["日本語 " + "The quick brown fox says hello to you. ".repeat(500), "=".repeat(6000) + "言う", "学校へ行こうと思う".repeat(800)]) {
     const t0 = Date.now(), got = SK.convert(s, tok, false, true, DEF); n++;
@@ -453,13 +461,13 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   }
   run("語の見分け: 設定が無ければ使わない", [["こうえんを散歩し、えいがを見る。"]],
     (s) => SK.convert(s, tok, false, true, { model: true }));
-  for (const [input, exp] of [[["き", "ょ", "うは朝から雨が降っている。"], ["けふ", "", "は朝から雨が降つてゐる。"]],
-    [["台所からか", "じ", "になって、消防車が来た。"], ["台所からくわじ", "", "になつて、消防車が来た。"]], [["あしたはがっ", "こうへ行く。"], ["あしたはがく", "かうへ行く。"]]]) {
+  for (const [input, exp] of [[["き", "ょ", "うは朝から雨が降っている。"], ["け", "ふ", "は朝から雨が降つてゐる。"]],
+    [["台所からか", "じ", "になって、消防車が来た。"], ["台所からくわ", "じ", "になつて、消防車が来た。"]], [["あしたはがっ", "こうへ行く。"], ["あしたはがく", "かうへ行く。"]]]) {
     const got = SK.convertRun(input, tok, false, true, SN);
     n++;
     if (JSON.stringify(got) !== JSON.stringify(exp)) fails.push(`[ラン変換+語の見分け] ${JSON.stringify(input)} → ${JSON.stringify(got)}   期待: ${JSON.stringify(exp)}`);
   }
-  // 長さの変わる置き換え(SK.spanReplace): ノードで割れた語は、範囲の最初の字のノードへ置き、前後の字は元のノードへ
+  // 長さの変わる置き換え(SK.spanReplace): 範囲の前後の字は元のノードへ
   {
     const sr = (strings, start, n, s) => {
       const text = strings.join(""), pieces = SK.analyze(text, tok, true, false);
@@ -519,7 +527,7 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   ];
   run("仮名で書けば決まる語", FIXED, (s) => SK.convert(s, tok, false, true, { model: true, names: true }));
   run("仮名で書けば決まる語: 目下", [["もっかいちばんの問題", "もつかいちばんの問題"], ["もっかいそがしい。", "もつかいそがしい。"]], (s) => SK.convert(s, tok, false, true, { model: true }));
-  run("仮名で書けば決まる語: 節点をまたぐ・規則だけ", [[["もっ", "かい言う"], ["もつくわい", "言ふ"]], [["じゅう", "ぶん休む"], ["じふぶん", "休む"]]].map(([a, b]) => [a.join("|"), b.join("|")]), (s) => SK.convertRun(s.split("|"), tok, false, true, {}).join("|"));
+  run("仮名で書けば決まる語: 節点をまたぐ・規則だけ", [[["もっ", "かい言う"], ["もつ", "くわい言ふ"]], [["じゅう", "ぶん休む"], ["じふ", "ぶん休む"]]].map(([a, b]) => [a.join("|"), b.join("|")]), (s) => SK.convertRun(s.split("|"), tok, false, true, {}).join("|"));
   // 前後の字で語が決まるもの(0.12.0)と、同じ字の並びの別の語
   const FIXED2 = [
     ["いっこうに進まない。", "いつかうに進まない。"], ["さいっこうに楽しい。", "さいつこうに楽しい。"], ["水でうがいや手洗いができます。", "水でうがひや手洗ひができます。"], ["食後のうがいをする。", "食後のうがひをする。"], ["うがい薬", "うがひ薬"],
@@ -585,22 +593,22 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
   // ラン変換: ルビで割れた語を連結して解析し、ノード境界へ配り直す
   const runCases = [
     [["買", "う"], ["買", "ふ"]], [["思", "い", "出"], ["思", "ひ", "出"]], [["考", "えている"], ["考", "へてゐる"]],
-    [["雨で", "しょう"], ["雨でせ", "う"]], // 長さが変わるトークン(でしょ→でせ)は先頭ノードへまとめる
+    [["雨で", "しょう"], ["雨で", "せう"]], // 長さが変わるトークン(でしょ→でせ)も、どのノードにも 1 字は残す
     [["😀", "思", "い", "出す"], ["😀", "思", "ひ", "出す"]] // サロゲート対の後ろでも境界がずれない
   ];
   const styledRuns = [
-    [["そんなこ", "とはない"], ["そんな\u{1B123}", "はない"]] // サロゲート対は割らずに先頭ノードへ
+    [["そんなこ", "とはない"], ["そんな\u{1B123}", "はない"]] // サロゲート対は割らずに、字のあった最初のノードへ
   ];
-  // 片仮名の語がノードで割れた時: 同じ長さなら 1 字ずつ、長さが変われば(ディッケンス → ヂツケンス)範囲の最初の字のノードへ
+  // 片仮名の語がノードで割れた時: 同じ長さなら 1 字ずつ、長さが変われば(ディッケンス → ヂツケンス)前後の字の合う所で分ける
   const kataRuns = [
     [["ラ", "ジオを聞", "く"], ["ラ", "ヂオを聞", "く"]], [["インターネッ", "トで買", "う"], ["インターネツ", "トで買", "ふ"]],
-    [["私はディッ", "ケンス", "を読んだ"], ["私はヂツケンス", "", "を読んだ"]]
+    [["私はディッ", "ケンス", "を読んだ"], ["私はヂツ", "ケンス", "を読んだ"]]
   ];
-  // 交ぜ書きがノードで割れた時(改<b>ざ</b>んした): 漢字の語を最初の字のノードへ
+  // 交ぜ書きがノードで割れた時(改<b>ざ</b>んした): 前後の字は元のノードへ
   {
     const got = SK.convertRun(["記録を改", "ざ", "んした。区", "画"], tok, false, true, { oldwords: true });
     n++;
-    if (JSON.stringify(got) !== JSON.stringify(["記録を改竄", "", "した。区", "劃"])) fails.push(`[ラン変換+戦前の表記の語] → ${JSON.stringify(got)}`);
+    if (JSON.stringify(got) !== JSON.stringify(["記録を改", "竄", "した。区", "劃"])) fails.push(`[ラン変換+戦前の表記の語] → ${JSON.stringify(got)}`);
   }
   for (const [input, exp] of kataRuns) {
     const got = SK.convertRun(input, tok, false, true, { kata: true });
@@ -677,6 +685,12 @@ kuromoji.builder({ dicPath: path.join(__dirname, "node_modules/kuromoji/dict") }
       n++;
       if (JSON.stringify(imports(f)) !== JSON.stringify(exp)) fails.push(`[ファイルの一覧] ${f} が manifest.json の background.scripts と違う`);
     }
+  }
+  // ウェブ版のスクリプトの番地に付けた版の番号(index.html)は、CHANGELOG の一番上の版と同じか
+  {
+    n++;
+    const want = /^## (\d+\.\d+\.\d+)/m.exec(fs.readFileSync(path.join(__dirname, "CHANGELOG.md"), "utf8"))[1], got = [...fs.readFileSync(path.join(__dirname, "index.html"), "utf8").matchAll(/<script src="[^"?]*(?:\?([^"]*))?"/g)].map((m) => m[1]);
+    if (!got.length || got.some((v) => v !== want)) fails.push(`[index.html] スクリプトの版の番号 ${got} が CHANGELOG の ${want} と違う`);
   }
   if (fails.length) { console.log(`✗ ${fails.length} / ${n} 件が期待と違う:`); for (const f of fails) console.log("  " + f); process.exit(1); }
   console.log(`✓ ${n} 件すべて期待どおり`);

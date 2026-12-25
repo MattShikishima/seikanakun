@@ -10,6 +10,7 @@
   const ORIGINAL = new WeakMap(); // textNode → 元(現代表記)の文字列
   const WRITTEN = new WeakMap();  // textNode → こちらが最後に書いた字。今の字がこれとも元の字とも違へば、頁が書き換へてゐる
   const GUESSED = new WeakSet();  // 元の字を推し量つたノード(extend)。COPIES にあれば、そちらを採る
+  const BEFORE = new WeakMap();   // こちらが空にしたノード(き|ょ|う → け|ふ|) → その前のノード
   const COPIES = new Map();       // 変換した後の字 → 元の字。変換した後の頁を写しておいて出し直す頁(Turbo・htmx の「戻る」)で、もう一度変換しないやうに
 
   const SKIP_TAGS = new Set([
@@ -23,6 +24,8 @@
   ]);
   const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)
 
+  const ASKED = new WeakMap();    // textNode → 最後に変換を頼んだ番号
+  let asked = 0;
   let kept = 0;      // COPIES の字数
   let observer = null;
   let round = 0;     // 設定が変はるたびに増やす。前の設定で頼んだ変換の返事は捨てる
@@ -53,12 +56,13 @@
     names = r.names;
   }
 
+  const tag = (el) => String(el.tagName).toUpperCase();   // SVG の中と XHTML の頁では小文字で来る。<form> の中に tagName といふ名の欄があれば、字でさへない
   // value の無い <option> は、見えてゐる字がそのまま送信される
-  const sendsText = (el) => el.tagName === "OPTION" && !el.hasAttribute("value");
+  const sendsText = (el) => tag(el) === "OPTION" && !el.hasAttribute("value");
   function inSkippable(node) {
     let el = node.parentElement;
     while (el) {
-      if (SKIP_TAGS.has(el.tagName) || sendsText(el)) return true;
+      if (SKIP_TAGS.has(tag(el)) || sendsText(el)) return true;
       if (el.isContentEditable) return true;
       el = el.parentElement;
     }
@@ -67,14 +71,14 @@
   function inRtRp(node) {
     let el = node.parentElement;
     while (el) {
-      if (el.tagName === "RT" || el.tagName === "RP") return el.tagName;
+      if (tag(el) === "RT" || tag(el) === "RP") return tag(el);
       el = el.parentElement;
     }
     return null;
   }
   function nearestBlock(node) {
     let el = node.parentElement;
-    while (el && INLINE_TAGS.has(el.tagName)) el = el.parentElement;
+    while (el && INLINE_TAGS.has(tag(el))) el = el.parentElement;
     return el || document.body;
   }
   // 中国語・韓国語と明示された部分(lang="zh-CN" 等)の漢字は旧字体にしない(国→國 は日本語の話)
@@ -89,7 +93,7 @@
     if (was === undefined || now === was) return now;
     if (now === out) return was;
     forget(node);
-    return extend(node, out, was) ? ORIGINAL.get(node) : now;
+    return out && out.length > 1 && extend(node, out, was) ? ORIGINAL.get(node) : now;      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
   }
   // 二つとも捨てる。WRITTEN だけ残ると、頁が 再生 → 停止 → 再生 と書いた時に、停止 を 再生 の元の字と思つてしまふ
   function forget(node) { ORIGINAL.delete(node); WRITTEN.delete(node); }
@@ -113,11 +117,20 @@
   // el.textContent += "…"、el.innerHTML += "…" は、見えてゐる字を読んで新しいノードに入れ直す。外れたノードの控へを、字の位置で引き継ぐ
   function carry(removed, added) {
     const from = texts(removed), to = texts(added), old = shown(from);
+    if (!old && from.length && to.length && !shown(to)) {      // こちらが空にしたノードだけを入れ直した
+      const was = from.map(source).join("");
+      if (was && !ORIGINAL.has(to[0])) { ORIGINAL.set(to[0], was); WRITTEN.set(to[0], ""); BEFORE.set(to[0], BEFORE.get(from[0])); }
+      return;
+    }
     if (!old || !shown(to).startsWith(old)) return;    // 書き足したのではない(並べ替へた表など)
-    if (to.length === 1) { extend(to[0], old, from.map(source).join("")); return; }
-    if (from.some((n) => !n.nodeValue)) return;        // こちらが空にしたノード(きょ|う → けふ|)は入れ直すと無くなるので、元の字を割り当てられない
+    if (to.length === 1) {
+      // 一字の el.textContent = "は" は、読んだ字の入れ直しか、頁が新しく書いた字か、分からない(学校え → 学校へ)。要素を外したのなら、入れ直し
+      if (old.length > 1 || removed[0].nodeType !== Node.TEXT_NODE) extend(to[0], old, from.map(source).join(""));
+      return;
+    }
     let k = 0, at = 0;                                 // from[k] の at 字目まで配つた
     for (const n of to) {
+      if (!n.nodeValue) continue;
       let was = "", got = 0;
       while (k < from.length && got < n.nodeValue.length) {
         const o = source(from[k]), len = from[k].nodeValue.length, m = Math.min(n.nodeValue.length - got, len - at);
@@ -126,6 +139,7 @@
         got += m; at += m;
         if (at === len) { k++; at = 0; }
       }
+      while (k < from.length && !from[k].nodeValue) was += source(from[k++]);      // こちらが空にしたノードは入れ直すと無くなるので、その元の字は前のノードへ
       extend(n, n.nodeValue.slice(0, got), was);
     }
   }
@@ -134,7 +148,7 @@
     const parts = [];
     r.nodes.forEach((nd, i) => {
       if (nd.nodeValue || !parts.length) parts.push([nd.nodeValue, r.strings[i]]);
-      else parts[parts.length - 1][1] += r.strings[i];
+      else { parts[parts.length - 1][1] += r.strings[i]; BEFORE.set(nd, r.nodes[i - 1]); }
     });
     return [shown(r.nodes), r.strings.join(""), parts];
   }
@@ -144,18 +158,52 @@
     for (const [now, was] of list) if (now === was && COPIES.has(now)) COPIES.set(now, null);
     for (const now of COPIES.keys()) { if (kept < 1e6) break; COPIES.delete(now); kept -= now.length + 50; }   // 古い順に捨てる(次々に書き換はる頁で、際限なくふえないやうに)
   }
+  // normalize が、テキストノード n を隣の prev に併せて外した。元の字も併せる。
+  // こちらが空にしたノードなら、間に要素があつても(<b>ふ</b>|)、その元の字を前のノードに渡す。でないと、頁の字が無くなる
+  function merge(n, prev) {
+    if (n.nodeType !== Node.TEXT_NODE || n.isConnected || (!n.nodeValue && !source(n))) return;
+    const text = (x) => !!x && x.nodeType === Node.TEXT_NODE, next = text(prev);
+    let to = next ? prev : n.nodeValue ? null : BEFORE.get(n);
+    while (!next && to && !to.isConnected && !to.nodeValue) to = BEFORE.get(to);
+    if (!to || !to.isConnected || !ORIGINAL.has(to)) return;                    // 塊ごと外れた(後で戻すかもしれない)
+    const was = ORIGINAL.get(to), out = WRITTEN.has(to) ? WRITTEN.get(to) : was, now = out + n.nodeValue;
+    if (next ? !to.nodeValue.startsWith(now) : to.nodeValue !== out) return;    // 頁が書き換へた
+    if (to.nodeValue === out && (text(to.previousSibling) || text(to.nextSibling))) return;      // 何も併せてゐない。頁がその字を消した(normalize の後に、テキストノードは隣り合はない)
+    if (!ORIGINAL.has(n) || GUESSED.has(n)) GUESSED.add(to);
+    ORIGINAL.set(to, was + source(n)); WRITTEN.set(to, now); forget(n);
+  }
+  // 見えてゐる字の at 字目の切れ目は、元の字の何字目か。長さの変はつた組の中では、前後の字の一番合ふ所(一字ずれても、つないだ字は同じ)
+  function place(parts, at) {
+    let base = 0, k = 0;
+    while (k < parts.length - 1 && at > parts[k][0].length) { at -= parts[k][0].length; base += parts[k++][1].length; }
+    const [now, was] = parts[k], more = was.length - now.length;
+    if (at === now.length) return base + was.length;
+    let best = at, top = -1;
+    for (let i = 0; more && i <= Math.abs(more); i++) {
+      const c = at + (more > 0 ? i : -i);
+      let n = 0;
+      for (let j = -3; j < 3; j++) if (now[at + j] !== undefined && now[at + j] === was[c + j]) n += j < 0 ? 8 >> -j : 4 >> j;
+      if (c >= 0 && n > top) { top = n; best = c; }
+    }
+    return base + best;
+  }
   // 控への無いノードのあるランが、変換した後の字の写しなら、元の字を配り直す
   function restore(r) {
     if (r.nodes.every((nd) => ORIGINAL.has(nd) && !GUESSED.has(nd))) return;
     r.nodes.forEach((nd) => GUESSED.delete(nd));
     const now = shown(r.nodes), parts = COPIES.get(now);
-    if (!parts) return;
-    const was = parts.map((p) => p[1]).join("");
-    let at = 0;
+    if (!parts || r.strings.join("") === parts.map((p) => p[1]).join("")) return;
     if (parts.length === r.nodes.length && parts.every((p, i) => p[0] === r.nodes[i].nodeValue)) r.strings = parts.map((p) => p[1]);
-    else if (r.nodes.length === 1) r.strings = [was];
-    else if (was.length === now.length) r.strings = r.nodes.map((nd) => was.slice(at, at += nd.nodeValue.length));
-    else return;                                       // 切れ目が違ひ、長さも変はつてゐる所(合略仮名など)は、どこで切るか分からない
+    else {                                             // 切れ目が違ふ(検索語に印を付けた頁など)
+      const was = parts.map((p) => p[1]).join("");
+      let at = 0, from = 0;
+      r.strings = r.nodes.map((nd, i) => {
+        at += nd.nodeValue.length;
+        const a = from;
+        from = i === r.nodes.length - 1 ? was.length : Math.max(a, place(parts, at));
+        return was.slice(a, from);
+      });
+    }
     r.nodes.forEach((nd, i) => { ORIGINAL.set(nd, r.strings[i]); WRITTEN.set(nd, nd.nodeValue); });
   }
   // ルビの読み(rt の中のテキストノード)の親文字。読みの歴史的仮名は親文字で決まる(学校《がっこう》→ がくかう)。
@@ -166,11 +214,11 @@
   function rubyBase(node) {
     const rt = node.parentElement ? node.parentElement.closest("rt") : null;
     const ruby = rt && rt.parentElement;
-    if (!ruby || ruby.tagName !== "RUBY" || rt.childNodes.length !== 1) return "";
-    const isRt = (n) => n.nodeType === Node.ELEMENT_NODE && n.tagName === "RT";
+    if (!ruby || tag(ruby) !== "RUBY" || rt.childNodes.length !== 1) return "";
+    const isRt = (n) => n.nodeType === Node.ELEMENT_NODE && tag(n) === "RT";
     const text = (n) => {
       if (n.nodeType === Node.TEXT_NODE) return source(n);
-      if (n.nodeType !== Node.ELEMENT_NODE || n.tagName === "RT" || n.tagName === "RP" || n.tagName === "RTC") return "";
+      if (n.nodeType !== Node.ELEMENT_NODE || ["RT", "RP", "RTC"].includes(tag(n))) return "";
       let s = "";
       for (const c of n.childNodes) s += text(c);
       return s;
@@ -194,7 +242,7 @@
     const rtNodes = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
-        if (!n.nodeValue && !source(n)) return NodeFilter.FILTER_REJECT;       // こちらが空にしたノードは残す(き|ょう → けふ|)
+        if (!n.nodeValue && !source(n)) return NodeFilter.FILTER_REJECT;       // こちらが空にしたノードは残す(き|ょ|う → け|ふ|)
         if (inSkippable(n)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
@@ -216,6 +264,8 @@
     return { runs: runs.filter((r) => shown(r.nodes) && r.strings.some((s) => JP_RE.test(s))), rtNodes };
   }
 
+  // 答へを待つ間に、日本語のノードの一部だけが外れたか、よその塊へ移つたか(き|ょう → き)
+  const torn = (r) => new Set(r.nodes.filter((nd, i) => JP_RE.test(r.strings[i])).map((nd) => nd.isConnected && nearestBlock(nd))).size > 1;
   const settings = () => ({ odoriji, model, ligature, hentaigana, kyuji, kata, oldwords, sense, common, names });
 
   async function process(root) {
@@ -234,7 +284,8 @@
     });
     const rts = rtNodes.map((nd) => source(nd));
 
-    const mine = round;
+    const mine = round, id = ++asked;
+    for (const r of runs) for (const nd of r.nodes) ASKED.set(nd, id);
     let res;
     try {
       res = await browser.runtime.sendMessage({
@@ -251,10 +302,12 @@
     // 待つ間に頁が書き換へた所には書かない(observer が拾つて変換し直す)
     const same = (nd, s) => source(nd) === s;
     stopObserving();
-    const done = [];
+    const done = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
         if (!r.nodes.every((nd, i) => same(nd, r.strings[i]))) return;
+        // 書いておいて、残りだけでもう一度変換する(書かずに待つと、外し続ける頁がいつまでも変はらない)。もう頼み直してあれば、しない
+        if (torn(r)) for (const nd of r.nodes) if (nd.isConnected && ASKED.get(nd) === id) cut.add(nearestBlock(nd));
         const outs = res.runs[ri] || [];
         r.nodes.forEach((nd, i) => { if (outs[i] !== undefined) write(nd, outs[i]); });
         done.push(record(r));
@@ -270,6 +323,7 @@
     remember(done);
     startObserving();
     if (page.after) page.after();
+    for (const el of cut) if (short(el)) process(el);
     if (res.wait && res.wait.length) refine(res.wait.map((i) => runs[i]));
   }
 
@@ -301,41 +355,56 @@
     if (!document.body) return;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
     let n;
-    while ((n = walker.nextNode())) if (ORIGINAL.has(n)) write(n, source(n));
+    while ((n = walker.nextNode())) { const s = source(n); if (ORIGINAL.has(n)) write(n, s); }      // source が控へを捨てたノードには書かない
   }
 
+  // 長い塊に行内要素を足し続ける頁(記録・会話)では、足すたびに塊の全部を変換し直さない
+  const short = (el) => el.textContent.length < 5000;
   // 隣の字と一つの文を成す行内要素か(<p>会<b>おう</b>と思う)。それだけを変換すると、文の中の答へを上書きしてしまふ
+  const inline = (n) => n.nodeType === Node.ELEMENT_NODE && INLINE_TAGS.has(tag(n));
+  function words(s, way) {                             // s から way の方の最初のものが、字か行内要素か
+    while (s && (s.nodeType === Node.COMMENT_NODE || (s.nodeType === Node.TEXT_NODE && !s.nodeValue))) s = s[way];      // 枠組み(Vue・Lit 等)の置く目印
+    return !!s && (s.nodeType === Node.TEXT_NODE ? !!s.nodeValue.trim() : inline(s));
+  }
   function touches(el) {
-    for (; el && INLINE_TAGS.has(el.tagName); el = el.parentElement)
-      for (const s of [el.previousSibling, el.nextSibling]) if (s && (s.nodeType === Node.TEXT_NODE ? s.nodeValue.trim() : INLINE_TAGS.has(s.tagName))) return true;
+    for (; el && inline(el); el = el.parentElement)
+      if (words(el.previousSibling, "previousSibling") || words(el.nextSibling, "nextSibling")) return true;
     return false;
   }
 
   function startObserving() {
     if (observer || !enabled) return;
     observer = new MutationObserver((muts) => {
-      const roots = new Set(), size = new Map();
-      // 長い塊に行内要素を足し続ける頁(記録・会話)では、足すたびに塊の全部を変換し直さない
-      const short = (el) => { if (!size.has(el)) size.set(el, el.textContent.length); return size.get(el) < 5000; };
+      const roots = new Set(), size = new Map(), cut = new Map();
+      const brief = (el) => { if (!size.has(el)) size.set(el, short(el)); return size.get(el); };
       for (const m of muts) {
         // observer は自前の書込み中は切断されているので、届く characterData は必ずページ側の更新
         if (m.type === "characterData") {
-          if (!m.target.nodeValue) forget(m.target);   // こちらが空にしたノードと見分ける
-          roots.add(nearestBlock(m.target));
+          const t = m.target, x = t.nodeValue;
+          if (!x || (x.length === 1 && x === WRITTEN.get(t))) forget(t);      // 頁が消した・頁の書いた字が、偶然こちらの書いた字と同じ(考え方 → 学校へ行く)
+          if (t.isConnected) roots.add(nearestBlock(t));
         }
         if (m.removedNodes.length && m.addedNodes.length) carry(m.removedNodes, m.addedNodes);
-        // こちらが空にしたノードだけが外れた(normalize)。元の字が欠けるので、その塊の控へを捨て、COPIES から取り直す
-        for (const n of m.removedNodes) if (n.nodeType === Node.TEXT_NODE && !n.nodeValue && source(n)) {
-          const block = INLINE_TAGS.has(m.target.tagName) ? nearestBlock(m.target) : m.target;
-          texts([block]).forEach(forget); roots.add(block);
+        else if (m.removedNodes.length) {
+          m.removedNodes.forEach((n) => merge(n, m.previousSibling));      // 要素を外したのは、頁がその字を消したので、渡さない(一字づつの <span> で打つ頁)
+          if (m.target.isConnected && Array.from(m.removedNodes).some((n) => n.nodeType === Node.TEXT_NODE || inline(n))
+              && (inline(m.target) || words(m.previousSibling, "previousSibling") || words(m.nextSibling, "nextSibling"))) {
+            const block = inline(m.target) ? nearestBlock(m.target) : m.target;
+            if (!cut.has(block)) cut.set(block, []);
+            for (const n of texts(m.removedNodes)) cut.get(block).push(n);
+          }
         }
         for (const added of m.addedNodes) {
-          if (added.nodeType === Node.ELEMENT_NODE) roots.add(added.isConnected && touches(added) && short(nearestBlock(added)) ? nearestBlock(added) : added);
-          else if (added.nodeType === Node.TEXT_NODE) roots.add(nearestBlock(added));
+          if (added.nodeType === Node.ELEMENT_NODE) roots.add(added.isConnected && touches(added) && brief(nearestBlock(added)) ? nearestBlock(added) : added);
+          else if (added.nodeType === Node.TEXT_NODE && added.isConnected) roots.add(nearestBlock(added));
         }
       }
+      // 語の片方だけが外れたかもしれない塊(け|ふ の け)は、残りを変換し直す。source は normalize の後の字を推し量るので、記録を全部見てから
+      for (const [el, gone] of cut)
+        if (!roots.has(el) && brief(el) && gone.some((n) => JP_RE.test(source(n))) && gone.concat(texts([el])).some((n) => source(n) !== n.nodeValue)) roots.add(el);
       const body = document.body;                    // <body> や <html> ごと取り替へる頁もある
-      for (const r of roots) if (body && body.contains(r)) process(r); else if (body && r.contains(body)) process(body);
+      const inside = (el) => { while ((el = el.parentElement)) if (roots.has(el)) return true; return false; };      // 外側の塊と一緒に変換する。二度頼むと、後の答へが先の答へを上書きする
+      for (const r of roots) if (inside(r)) continue; else if (body && body.contains(r)) process(r); else if (body && r.contains(body)) process(body);
     });
     observer.observe(document, { childList: true, subtree: true, characterData: true });
   }

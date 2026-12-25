@@ -907,7 +907,7 @@ globalThis.SK = globalThis.SK || {};
   //     keepOk: 既に歴史的仮名遣いの文でも置き換える(漢字だけの語)
   //   ・同じ長さなら 1 字ずつ書く。違う長さなら、先頭のトークンに「範囲より前の字＋s」、最後のトークンに
   //     「範囲より後ろの字」を持たせ、間のトークンは空にする。head / tail は、元の位置のまま残った字数で、
-  //     convertRun が s を範囲の最初の字のノードへ、残りを元のノードへ配るのに使う
+  //     convertRun が s を範囲の字のあったノードへ、残りを元のノードへ配るのに使う
   SK.spanReplace = function (pieces, start, n, s, rule, keepOk) {
     const end = start + n;
     let lo = 0, hi = pieces.length - 1, first = -1;
@@ -957,11 +957,26 @@ globalThis.SK = globalThis.SK || {};
     return finish(out, useOdoriji, style, cuts);
   };
 
+  // 長さの変わる語がノードで割れている時の切り方。was の at 字目の切れ目は、now(字の配列)の何字目か: 前後の字の一番合う所、同点なら割合の近い所
+  //   (れん|しゅう → れん|しふ・か|じ → くわ|じ・き|ょう → け|ふ)
+  function cutAt(was, now, at, lo, hi) {
+    const mid = at * now.length / was.length;
+    let best = lo, top = -1;
+    for (let c = lo; c <= hi; c++) {
+      if (Math.abs(c - mid) > 1.5 && hi > lo) continue;
+      let n = 0;
+      for (let j = -3; j < 3; j++) if (now[c + j] && now[c + j] === was[at + j]) n++;
+      if (n > top || (n === top && Math.abs(c - mid) < Math.abs(best - mid))) { top = n; best = c; }
+    }
+    return best;
+  }
+
   // 複数テキストノードを1語として解析するための「ラン」変換。
   // strings を連結して解析し、出力を元のノード境界へ配り直す。
   //   ・長さが変わらないトークンは元の文字境界どおりに分配(ルビ 買|ふ が綺麗)
-  //   ・長さが変わるトークンは先頭ノードへまとめて置く
-  //   ・SK.spanReplace が置き換えた範囲は、範囲の最初の字のノードへ置き、範囲の前後の字は元のノードへ
+  //   ・長さが変わる語は、どのノードにも 1 字は残るように分ける(cutAt)。空にすると、強調が消え、頁がそのノードを外した時に元の字も無くなる。
+  //     字がノードより少ない時(き|ょ|う → け|ふ|)だけ、後ろのノードが空になる
+  //   ・SK.spanReplace が置き換えた範囲の前後の字は、元のノードへ
   //   trace(省略可): 配列を渡すと、出力に足した順に [ノードの番号, 字数, pieces の要素] を入れる(explainRun 用)
   SK.convertRun = function (strings, tokenizer, useOdoriji, useFallback, style, trace) {
     if (!tokenizer) return strings.map((s) => SK.convertString(s));
@@ -984,18 +999,32 @@ globalThis.SK = globalThis.SK || {};
     let mark = null, off = 0, prev = null;
     const put = (k, x, p) => { out[k] += x; if (mark) { cuts[k].push(...mark.slice(off, off + x.length)); off += x.length; } if (trace) trace.push([k, x.length, p]); };
     if (trace) { trace.pieces = pieces; trace.maps = strings.map(() => []); }
-    for (const p of pieces) {
+    // 元の [start, start+n) が s になった。サロゲート対(𛄣 等)は割らない
+    const share = (start, n, s, p) => {
+      const to = [segOf(start)], at = [0], now = Array.from(s);
+      for (let i = 1; i < n; i++) { const k = segOf(start + i); if (k !== to[to.length - 1]) { to.push(k); at.push(i); } }
+      for (let j = 0, a = 0; j < to.length && a < now.length; j++) {
+        const left = to.length - 1 - j, b = left ? cutAt(concat.substr(start, n), now, at[j + 1], a + 1, Math.max(a + 1, now.length - left)) : now.length;
+        put(to[j], now.slice(a, b).join(""), p); a = b;
+      }
+    };
+    const cont = (p) => !!p && p.span && !p.head && p.conv.length === (p.tail || 0);      // spanReplace の範囲の続き
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
       if (useOdoriji) { mark = cutsOf(p, prev); off = 0; prev = p; }
-      // 文字ごとに配るのは長さが同じ時だけ。サロゲート対(𛄣 等)は割らずに先頭ノードへ
+      // 文字ごとに配るのは長さが同じ時だけ
       if (p.span) {
         const h = p.head || 0, tl = p.tail || 0, mid = p.conv.length - h - tl;
         for (let i = 0; i < h; i++) put(segOf(p.start + i), p.conv[i], p);
-        if (mid > 0) put(segOf(p.start + h), p.conv.substr(h, mid), p);
+        if (mid > 0) {
+          let z = p, k = i; while (!z.tail && cont(pieces[k + 1])) z = pieces[++k];
+          share(p.start + h, z.start + z.L - (z.tail || 0) - p.start - h, p.conv.substr(h, mid), p);
+        }
         for (let i = 0; i < tl; i++) put(segOf(p.start + p.L - tl + i), p.conv[h + mid + i], p);
       } else if (p.conv === p.t.surface_form || (p.conv.length === p.L && !/[\uD800-\uDFFF]/.test(p.conv))) {
         for (let i = 0; i < p.L; i++) put(segOf(p.start + i), p.conv[i], p);
       } else {
-        put(segOf(p.start), p.conv, p);
+        share(p.start, p.L, p.conv, p);
       }
     }
     return out.map((x, k) => finish(x, useOdoriji, style, cuts[k], trace && trace.maps[k]));
