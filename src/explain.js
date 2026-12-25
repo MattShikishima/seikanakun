@@ -2,10 +2,11 @@
 //   変はつた語に色を付け、指した(触れた)語の、元の字・どの規則で変へたか・モデルの確信を札に出す。
 //   札の「違ふ」を押すと、その文と変へ方を控へる(storage.local の wrong。どこにも送らない。設定画面から写せる)。
 //   頁の要素は変へない: 色は CSS.highlights、札は body の外に置く(content.js の MutationObserver にも掛からない)。
+//   枠(iframe)の中では、枠ごとに動く。設定画面は全部の枠に「見る・見ない」を送り、今どちらかは一番外の頁に尋ねる。
+//   後から出来た枠は、content.js が一番外の頁に尋ねて(top.js)、見ている間なら始める。
 "use strict";
-(function () {
+function seikanaExplain() {                           // start.js が、content.js の後に呼ぶ
   const page = globalThis.seikanaPage;
-  if (!page) return;
   const NAME = "seikana-kun";
   const RULES = {
     particle: "助詞の規則", aux: "助動詞の規則", word: "語の表", okuri: "送り仮名の表", fallback: "仮名で書く和語の表", phrase: "語句の規則",
@@ -20,6 +21,7 @@
 
   // 頁全体の訳を取り直す。変換と同じだけ時間が掛かるので、頁が変はる時は少し待つてまとめる
   async function refresh() {
+    listen();
     const n = ++seq, hl = new Highlight(), map = new Map();
     if (on && page.enabled()) {
       const { runs } = page.build(document.body);
@@ -40,7 +42,7 @@
           map.get(node).push({ ...m, range, text: r.strings.join("") });
         }
       };
-      const res = await ask(runs, false);
+      const res = runs.length ? await ask(runs, false) : undefined;      // 字の無い枠では尋ねない
       if (n !== seq) return;
       if (res) res.runs.forEach((x, i) => paint(x, runs[i]));
       swap(map); CSS.highlights.set(NAME, hl);
@@ -75,7 +77,7 @@
     hide(); shown = m;
     const dark = matchMedia("(prefers-color-scheme: dark)").matches, fg = dark ? "#e8e6e3" : "#222", bg = dark ? "#262626" : "#fff", mute = dark ? "#a8a49e" : "#6b6b6b", red = dark ? "#d9534a" : "#b22222";
     const host = el("div", "all:initial;position:fixed;z-index:2147483647;left:0;top:0"), root = host.attachShadow({ mode: "closed" });
-    const box = el("div", `box-sizing:border-box;max-width:300px;padding:8px 10px;background:${bg};color:${fg};border:1px solid ${mute};border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.3);font:${FONT};writing-mode:horizontal-tb;text-align:left`);
+    const box = el("div", `box-sizing:border-box;max-width:min(300px,calc(100vw - 8px));max-height:calc(100vh - 8px);overflow:auto;padding:8px 10px;background:${bg};color:${fg};border:1px solid ${mute};border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.3);font:${FONT};writing-mode:horizontal-tb;text-align:left`);
     const head = el("div", 'font:17px/1.5 "Noto Serif JP","Noto Serif CJK JP","Hiragino Mincho ProN","Yu Mincho","Noto Serif Hentaigana",serif');
     head.append(el("span", `color:${mute}`, m.from), " → ", m.to);
     const btn = el("button", `font:${FONT};margin:6px 0 0;padding:2px 12px;border:1px solid ${red};border-radius:5px;background:transparent;color:${red};cursor:pointer`, "違ふ");
@@ -101,17 +103,36 @@
     if (!wrong.some((w) => w.s === item.s && w.to === item.to)) await browser.storage.local.set({ wrong: wrong.concat(item) });
   }
 
-  function spot(x, y) {
-    let node, off;
-    if (document.caretPositionFromPoint) { const c = document.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; off = c.offset; } }
-    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; off = r.startOffset; } }
+  // 透き通った空の要素が字の上に被さっている頁(ゲームの、押す所を広げた層)では、caretPositionFromPoint は字に届かない。下の要素の字を見る
+  const RE_CLEAR = /^(transparent|rgba\(.*, 0\))$/;
+  function under(x, y) {
+    for (const e of document.elementsFromPoint(x, y)) {
+      for (const c of e.childNodes) {
+        const s = byNode.has(c) && touch(c, () => true, x, y);
+        if (s) return s;
+      }
+      if (e.childElementCount || e.textContent.trim() || /^(IMG|CANVAS|VIDEO|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(e.tagName)) return null;
+      const st = getComputedStyle(e);
+      if (!RE_CLEAR.test(st.backgroundColor) || st.backgroundImage !== "none") return null;
+    }
+    return null;
+  }
+  function touch(node, ok, x, y) {
     for (const m of byNode.get(node) || []) {
-      if (off < m.at || off > m.at + m.len) continue;
+      if (!ok(m)) continue;
       const r = document.createRange(); r.setStart(node, m.at); r.setEnd(node, m.at + m.len);
       for (const b of r.getClientRects()) if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return [m, b];
     }
     return null;
   }
+  function spot(x, y) {
+    let node, off;
+    if (document.caretPositionFromPoint) { const c = document.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; off = c.offset; } }
+    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; off = r.startOffset; } }
+    return touch(node, (m) => off >= m.at && off <= m.at + m.len, x, y) || under(x, y);
+  }
+  const away = () => { if (card && !hideTimer) hideTimer = setTimeout(hide, 350); };      // 札へ指を移す間は消さない
+  const enter = (e) => { if (/^I?FRAME$/i.test(e.target.tagName)) away(); };      // 中の枠へ入った。そこからは、枠の方が札を出す
   let frame = 0;
   function onMove(e) {
     if (frame) return;
@@ -122,7 +143,7 @@
       if (card && target === card) { clearTimeout(hideTimer); hideTimer = 0; return; }
       const s = spot(x, y);
       if (s) { clearTimeout(hideTimer); hideTimer = 0; show(s[0], s[1]); }
-      else if (card && !hideTimer) hideTimer = setTimeout(hide, 350);   // 札へ指を移す間は消さない
+      else away();
     });
   }
   // 頁が変はつた時。絶えず変はる頁でも必ず取り直すが、続けては走らせない(掛かつた時間の 4 倍は休む)
@@ -138,16 +159,28 @@
   }
 
   // 色を付け直す途中で離れた頁では、背景の返事は失はれてゐる。「戻る」で出て来たら初めから
-  window.addEventListener("pageshow", (e) => { if (e.persisted) { busy = again = false; if (on) later(); } });
+  const back = (e) => { if (e.persisted) { busy = again = false; if (on) later(); } };
+  // document.open() で書き直した枠では、付けておいた listener が消えるので、塗り直すたびに付け直す(同じものは二重には付かない)
+  function listen() {
+    const f = on ? "addEventListener" : "removeEventListener";
+    for (const t of ["mousemove", "click"]) document[f](t, onMove, { passive: true });
+    document[f]("scroll", hide, { passive: true, capture: true });
+    document.documentElement[f]("mouseleave", away, { passive: true });      // 枠の外へ出ると、mousemove はもう来ない
+    document[f]("mouseover", enter, { passive: true });
+    window.addEventListener("pageshow", back);
+  }
+  window.addEventListener("pageshow", back);
+  // 入り切りを裏返すのでなく、どちらにするかを受け取る(枠ごとに食い違わないように)
+  page.explaining = () => on;
+  page.explain = (x) => {
+    if (x === on || !globalThis.CSS || !CSS.highlights) return;
+    on = x; page.after = on ? later : null;
+    refresh();
+  };
   browser.runtime.onMessage.addListener((msg) => {
-    if (page.stale || !msg || (msg.type !== "explaining" && msg.type !== "explain-toggle")) return;
+    if (page.stale || !msg || (msg.type !== "explaining" && msg.type !== "explain")) return;
     if (!globalThis.CSS || !CSS.highlights) return Promise.resolve(null);   // 使へないブラウザでは設定画面にも出さない
-    if (msg.type === "explain-toggle") {
-      on = !on; page.after = on ? later : null;
-      for (const t of ["mousemove", "click"]) document[on ? "addEventListener" : "removeEventListener"](t, onMove, { passive: true });
-      document[on ? "addEventListener" : "removeEventListener"]("scroll", hide, { passive: true, capture: true });
-      refresh();
-    }
+    if (msg.type === "explain") page.explain(!!msg.on);
     return Promise.resolve(on);
   });
-})();
+}

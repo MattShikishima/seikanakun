@@ -4,9 +4,17 @@
 // 割れる。これを「ラン」(同一ブロック内で連続する変換対象ノード列)にまとめ、
 // 連結して解析→出力を元のノード境界へ配り直す。<rt>(ルビ読み)は単独で変換、
 // <rp>(括弧)は素通し。入力欄・script 等は触らない。
+//
+// start.js が呼ぶ。枠(iframe)の中でも、枠ごとに一つずつ動く(framed)。頁と違うのは次の所だけ:
+//   ・日本語の字が出てから動き出す(late = 初めは字が無かった)
+//   ・サイトごとの切り替えは、枠の番地でなく、利用者の見ている頁(一番外)に従う(mainSite)
+//   ・編集欄だと分かった枠(ブログやメールの編集欄)は、元の字に戻し、その後も変換しない(editor)
+//   ・変換した字の控え(COPIES)を、同じ番地の外の頁と一緒に使う(pool)
 "use strict";
 
-(function () {
+function seikanaContent(framed, late) {
+  // Chrome は、初めの空の頁から同じ番地の頁へ移った枠で窓を使い回すので、ここへ二度来ることがある。前の方をやめさせる
+  try { if (globalThis.seikanaPage) globalThis.seikanaPage.stale = true; } catch (e) { /* 更新の前の版のもの(Firefox)。もう動いていない */ }
   const ORIGINAL = new WeakMap(); // textNode → 元(現代表記)の文字列
   const WRITTEN = new WeakMap();  // textNode → こちらが最後に書いた字。今の字がこれとも元の字とも違へば、頁が書き換へてゐる
   const GUESSED = new WeakSet();  // 元の字を推し量つたノード(extend)。COPIES にあれば、そちらを採る
@@ -42,8 +50,9 @@
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
   const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, offSites: [] };
   async function loadSettings() {
-    const r = await browser.storage.local.get(DEFAULTS);
-    enabled = r.enabled && !(location.hostname && r.offSites.includes(location.hostname));
+    let r = await browser.storage.local.get(DEFAULTS), site = location.hostname;
+    if (framed && r.enabled && r.offSites.length) { site = await mainSite(); r = await browser.storage.local.get(DEFAULTS); }      // 尋ねる間に変わったかもしれないので、読み直す
+    enabled = r.enabled && !(site && r.offSites.includes(site));
     odoriji = r.odoriji;
     model = r.model;
     ligature = r.ligature;
@@ -56,14 +65,49 @@
     names = r.names;
   }
 
+  // 利用者の見ている頁の名前。同じサイトの枠では直に読め、よその枠では ancestorOrigins の最後にある。どちらでも分からない時だけ
+  // (sandbox の頁・referrerpolicy=no-referrer の枠・ancestorOrigins の無いブラウザ)、背景を通して尋ねる(top.js が答える)。
+  // 初めから尋ねないのは、更新の前から開いている Chrome の頁には top.js がいないため。頁の開いた about:blank の窓では、開いた頁の名前になる。枠のある間は変わらない
+  let main;
+  const host = (origin) => { try { return new URL(origin).hostname || undefined; } catch (e) { return undefined; } };      // "null" なら undefined
+  async function askMain() {
+    // Chrome が先に読んでおく頁(prerender)からは、背景の尋ねる先が、今見えている別の頁になる。見せるまで待つ
+    if (document.prerendering) await new Promise((ok) => document.addEventListener("prerenderingchange", ok, { once: true }));
+    return browser.runtime.sendMessage({ type: "main" }).catch(() => undefined);
+  }
+  async function mainSite() {
+    if (main === undefined) try { main = window.top.location.hostname || host(window.top.origin); } catch (e) { const a = location.ancestorOrigins; if (a && a.length) main = host(a[a.length - 1]); }
+    if (main === undefined) { const r = await askMain(); if (r) main = r.host; }
+    return main;                                     // 答えの無い頁(拡張機能の入れない頁)は、一覧にも入れられない
+  }
+
   const tag = (el) => String(el.tagName).toUpperCase();   // SVG の中と XHTML の頁では小文字で来る。<form> の中に tagName といふ名の欄があれば、字でさへない
   // value の無い <option> は、見えてゐる字がそのまま送信される
   const sendsText = (el) => tag(el) === "OPTION" && !el.hasAttribute("value");
+  // 編集欄。変えた字は、そのまま保存されてしまう。頁の作る編集欄には枠で出来ているものが多く、保存の間だけ止めたり、読むだけにして見せたりもする
+  // (TinyMCE・CKEditor は、その時 body を contenteditable="false" にする)。それで枠では、一度でも編集欄だった所は、止めた後も変換しない。
+  // EDITED = 編集できたことのある要素 / edited = 枠の全体が編集欄か、編集欄だった
+  const EDITED = new WeakSet();
+  let edited = false;
+  const whole = () => document.designMode === "on" || (framed && [document.documentElement, document.body].some((el) => !!el && (el.isContentEditable || el.hasAttribute("contenteditable"))));
+  // この頁(枠)の全体が編集欄か。枠なら、初めて分かった時に、変換してあった字を元に戻し、それきり何もしない
+  function editor() {
+    if (!edited && whole()) {
+      if (!framed) return true;
+      edited = true; stopObserving(); revertAll();
+      if (page.after) page.after();
+    }
+    return edited;
+  }
+  function editing(nd) {
+    for (let el = nd.parentElement; el; el = el.parentElement) if (el.isContentEditable || EDITED.has(el)) return true;
+    return false;
+  }
   function inSkippable(node) {
     let el = node.parentElement;
     while (el) {
       if (SKIP_TAGS.has(tag(el)) || sendsText(el)) return true;
-      if (el.isContentEditable) return true;
+      if (el.isContentEditable || EDITED.has(el)) return true;
       el = el.parentElement;
     }
     return false;
@@ -158,6 +202,27 @@
     for (const [now, was] of list) if (now === was && COPIES.has(now)) COPIES.set(now, null);
     for (const now of COPIES.keys()) { if (kept < 1e6) break; COPIES.delete(now); kept -= now.length + 50; }   // 古い順に捨てる(次々に書き換はる頁で、際限なくふえないやうに)
   }
+  // 頁が、変換した後の字を枠へ写したり(頁の一部の印刷・試し見)、枠から写したりすることがある。写した先で元の字と思うと、もう一度変換してしまう。
+  // それで枠は、同じ番地の一番外の窓(pool)の控えにも書き、知らない字はそこに尋ねる。枠ごとの content.js は互いの変数を見られないので、
+  // その窓に出す知らせ(字だけ)で、その場でやり取りする
+  const POOL = "seikana-kun-copies-";
+  function pool() {
+    let far = null;
+    for (let w = window, k = 0; k < 20 && w.parent && w.parent !== w; k++) { w = w.parent; try { if (w.document) far = w; } catch (e) { /* よその番地 */ } }
+    return far;
+  }
+  const tell = (w, what, list) => w.dispatchEvent(new CustomEvent(POOL + what, { detail: JSON.stringify(list) }));
+  const learn = (e) => remember(JSON.parse(e.detail).map(([now, parts]) => [now, null, parts]));
+  const answer = (e) => tell(window, "answer", JSON.parse(e.detail).filter((now) => COPIES.get(now)).map((now) => [now, COPIES.get(now)]));
+  function lend(list) {
+    const w = framed && pool(), changed = list.filter(([now, was]) => now !== was);
+    if (w && changed.length) tell(w, "put", changed.map(([now, , parts]) => [now, parts]));
+  }
+  function borrow(keys) {
+    const w = framed && pool(), ask = keys.filter((now) => !COPIES.has(now));
+    if (!w || !ask.length) return;
+    w.addEventListener(POOL + "answer", learn); tell(w, "ask", ask); w.removeEventListener(POOL + "answer", learn);
+  }
   // normalize が、テキストノード n を隣の prev に併せて外した。元の字も併せる。
   // こちらが空にしたノードなら、間に要素があつても(<b>ふ</b>|)、その元の字を前のノードに渡す。でないと、頁の字が無くなる
   function merge(n, prev) {
@@ -188,8 +253,9 @@
     return base + best;
   }
   // 控への無いノードのあるランが、変換した後の字の写しなら、元の字を配り直す
+  const known = (r) => r.nodes.every((nd) => ORIGINAL.has(nd) && !GUESSED.has(nd));
   function restore(r) {
-    if (r.nodes.every((nd) => ORIGINAL.has(nd) && !GUESSED.has(nd))) return;
+    if (known(r)) return;
     r.nodes.forEach((nd) => GUESSED.delete(nd));
     const now = shown(r.nodes), parts = COPIES.get(now);
     if (!parts || r.strings.join("") === parts.map((p) => p[1]).join("")) return;
@@ -240,6 +306,7 @@
   function build(root) {
     const runs = [];
     const rtNodes = [];
+    if (editor()) return { runs, rtNodes };
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (!n.nodeValue && !source(n)) return NodeFilter.FILTER_REJECT;       // こちらが空にしたノードは残す(き|ょ|う → け|ふ|)
@@ -274,8 +341,10 @@
     if (!runs.length && !rtNodes.length) return;
 
     // 元テキストを記録(初回のみ)
+    borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
     for (const r of runs) { restore(r); r.nodes.forEach((nd, i) => { if (!ORIGINAL.has(nd)) ORIGINAL.set(nd, r.strings[i]); }); }
     const bases = rtNodes.map((nd) => rubyBase(nd)), key = (i, s) => bases[i] + "\0" + s;       // 読みの控へは、親文字と組で
+    borrow(rtNodes.map((nd, i) => ORIGINAL.has(nd) ? null : key(i, nd.nodeValue)).filter(Boolean));
     rtNodes.forEach((nd, i) => {
       if (ORIGINAL.has(nd)) return;
       const was = COPIES.get(key(i, nd.nodeValue));
@@ -297,7 +366,7 @@
         noKyuji: kyuji || kata || oldwords ? runs.map((r) => r.han) : undefined
       });
     } catch (e) { return; }
-    if (!res || mine !== round || !enabled) return;
+    if (!res || mine !== round || !enabled || editor()) return;      // 待つ間に編集欄になった所にも書かない(所々の編集欄は editing で見る)
 
     // 待つ間に頁が書き換へた所には書かない(observer が拾つて変換し直す)
     const same = (nd, s) => source(nd) === s;
@@ -305,7 +374,7 @@
     const done = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
-        if (!r.nodes.every((nd, i) => same(nd, r.strings[i]))) return;
+        if (!r.nodes.every((nd, i) => same(nd, r.strings[i])) || r.nodes.some(editing)) return;
         // 書いておいて、残りだけでもう一度変換する(書かずに待つと、外し続ける頁がいつまでも変はらない)。もう頼み直してあれば、しない
         if (torn(r)) for (const nd of r.nodes) if (nd.isConnected && ASKED.get(nd) === id) cut.add(nearestBlock(nd));
         const outs = res.runs[ri] || [];
@@ -315,13 +384,14 @@
     }
     if (res.rt) {
       rtNodes.forEach((nd, i) => {
-        if (!same(nd, rts[i]) || res.rt[i] === undefined) return;
+        if (!same(nd, rts[i]) || res.rt[i] === undefined || editing(nd)) return;
         write(nd, res.rt[i]);
         done.push([key(i, res.rt[i]), key(i, rts[i]), [[res.rt[i], rts[i]]]]);
       });
     }
-    remember(done);
+    remember(done); lend(done);
     startObserving();
+    if (framed && !designTimer) designTimer = setTimeout(() => { designTimer = 0; editor(); }, 1000);
     if (page.after) page.after();
     for (const el of cut) if (short(el)) process(el);
     if (res.wait && res.wait.length) refine(res.wait.map((i) => runs[i]));
@@ -338,25 +408,29 @@
       let res, k = 0;
       do {
         res = await browser.runtime.sendMessage({ type: "convert", big: true, runs: part.map((r) => r.strings), noKyuji: part.map((r) => r.han), ...st }).catch(() => undefined);
-        if (!res || mine !== round || !enabled) return;
+        if (!res || mine !== round || !enabled || editor()) return;
       } while (res.more && ++k < 60);                              // 長い塊は、何度かに分けて計算する
       if (res.more) continue;
       let on = false;
       part.forEach((r, k) => {
-        if (!r.nodes.every((nd, j) => nd.nodeValue === was[k][j] && source(nd) === r.strings[j])) return;
+        if (!r.nodes.every((nd, j) => nd.nodeValue === was[k][j] && source(nd) === r.strings[j]) || r.nodes.some(editing)) return;
         r.nodes.forEach((nd, j) => { const s = res.runs[k][j]; if (s !== undefined && s !== nd.nodeValue) { if (!on) { stopObserving(); on = true; } write(nd, s); } });
-        remember([record(r)]);
+        const now = [record(r)]; remember(now); lend(now);
       });
       if (on) { startObserving(); if (page.after) page.after(); }
     }
   }
 
-  function revertAll() {
-    if (!document.body) return;
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+  function revertAll(root = document.body) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     let n;
     while ((n = walker.nextNode())) { const s = source(n); if (ORIGINAL.has(n)) write(n, s); }      // source が控へを捨てたノードには書かない
   }
+  // 変換した後で編集欄になった所を、元の字に戻す。contenteditable は observer が見る。
+  // designMode には知らせが無いので、書いた少し後(designTimer)と、枠に入った時(focus)に editor で確かめる
+  let designTimer = 0;
+  function giveBack(root) { const on = !!observer; stopObserving(); revertAll(root); if (on) startObserving(); if (page.after) page.after(); }
 
   // 長い塊に行内要素を足し続ける頁(記録・会話)では、足すたびに塊の全部を変換し直さない
   const short = (el) => el.textContent.length < 5000;
@@ -373,11 +447,17 @@
   }
 
   function startObserving() {
-    if (observer || !enabled) return;
+    if (observer || !enabled || edited) return;
     observer = new MutationObserver((muts) => {
       const roots = new Set(), size = new Map(), cut = new Map();
       const brief = (el) => { if (!size.has(el)) size.set(el, short(el)); return size.get(el); };
       for (const m of muts) {
+        if (m.type === "attributes") {                 // 編集欄になったか、編集欄でなくなった(枠だけで見る)
+          if (editor()) return;
+          if (m.target.isContentEditable || (m.oldValue !== null && !/^false$/i.test(m.oldValue))) { EDITED.add(m.target); giveBack(m.target); }
+          continue;
+        }
+        if (m.target === document) listen();           // document.open() で書き直した。付けておいた listener は消えている
         // observer は自前の書込み中は切断されているので、届く characterData は必ずページ側の更新
         if (m.type === "characterData") {
           const t = m.target, x = t.nodeValue;
@@ -406,7 +486,7 @@
       const inside = (el) => { while ((el = el.parentElement)) if (roots.has(el)) return true; return false; };      // 外側の塊と一緒に変換する。二度頼むと、後の答へが先の答へを上書きする
       for (const r of roots) if (inside(r)) continue; else if (body && body.contains(r)) process(r); else if (body && r.contains(body)) process(body);
     });
-    observer.observe(document, { childList: true, subtree: true, characterData: true });
+    observer.observe(document, { childList: true, subtree: true, characterData: true, ...(framed ? { attributeFilter: ["contenteditable"], attributeOldValue: true } : {}) });
   }
   function stopObserving() { if (observer) { observer.disconnect(); observer = null; } }
 
@@ -415,20 +495,27 @@
   // 切つて入れ直した時も同じ。重い頁では、ふつうに開いても content.js が遅れて入るので、背景に開いた時刻を伝へて確かめる。
   async function reinjected() {
     const nav = performance.getEntriesByType("navigation")[0], end = nav ? nav.domContentLoadedEventEnd : 0;
-    if (!end || performance.now() - end < 1000) return false;
+    // 読み終わったばかりなら、尋ねずに済ませる。枠は頁の途中で次々に作られ、更新の時に若いことがあるので、短くする(尋ねても、知らせ一つの手間)。
+    // end は、まだ読み終わらない時のほか、頁の書いた枠が 1 ミリ秒も掛からずに出来た時も 0 になる(時刻は丸めてある)
+    if ((!end && document.readyState !== "complete") || performance.now() - end < (framed ? 100 : 1000)) return false;
     if (await browser.runtime.sendMessage({ type: "injected", loaded: performance.timeOrigin + end }).catch(() => false) !== true) return false;
     // 切つてゐる間に開いた頁は、まだ変換されてゐない。変換した頁には小さい っゃゅょ がほとんど残らないので、それで見分ける
-    // (ふつうの頁では っゃゅょつやゆよ の半分前後が小さい。変換した頁では 1 割に届かない)
+    // (ふつうの頁では っゃゅょつやゆよ の半分前後が小さい。変換した頁では 1 割に届かない)。
+    // 一つも無い短い字(ゲームの一行のセリフの枠など)では見分けられないので、読み直すまで何もしない
     const s = build(document.body).runs.map((r) => r.strings.join("")).join(""), count = (re) => (s.match(re) || []).length;
-    const all = count(/[っゃゅょつやゆよ]/g);
-    return all > 0 && count(/[っゃゅょ]/g) * 10 <= all;
+    return !!s && count(/[っゃゅょ]/g) * 10 <= count(/[っゃゅょつやゆよ]/g);
   }
 
   async function run() {
-    if (await reinjected()) { page.stale = true; return; }
+    if (!late && await reinjected()) { page.stale = true; return; }      // 後から出た字は、前の版の変換したものではない
     await loadSettings();
+    await begin();
+  }
+
+  async function begin() {
     if (!enabled) return;
     startObserving();                                // 変換を待つ間の書き換へも見る
+    if (framed) askMain().then((r) => { if (r && r.explaining) page.explain(true); });      // 外の頁で訳を見ている間に出来た枠でも、訳を見せる
     await process(document.body);
   }
 
@@ -438,29 +525,36 @@
     await loadSettings();
     stopObserving();
     revertAll();
-    if (enabled) { startObserving(); await process(document.body); }
+    if (enabled) await begin();
     else if (page.after) page.after();
   }
 
   browser.runtime.onMessage.addListener((msg) => {
     if (page.stale) return;                          // 設定画面には、変換できない頁と同じに見せる
     if (msg && msg.type === "apply") apply();
-    // popup の「このサイトでは変換しない」用。タブの URL を読む権限(tabs)を求めずに済むよう、頁の側から名前を返す
+    // popup の「このサイトでは変換しない」用。タブの URL を読む権限(tabs)を求めずに済むよう、頁の側から名前を返す(popup は一番外の頁にだけ尋ねる)
     if (msg && msg.type === "site") return Promise.resolve(location.hostname);
   });
 
   // 変換を待つ間に離れた頁は、「戻る」で前のまま出て来るが、背景の返事は失はれてゐる。離れてゐる間に設定が変はつたかも知れない
-  window.addEventListener("pageshow", async (e) => {
+  async function back(e) {
     if (!e.persisted || page.stale) return;
     const now = () => JSON.stringify([enabled, settings()]), was = now();
     await loadSettings();
     if (now() !== was) apply();
-    else if (enabled) process(document.body);
-  });
+    else if (enabled) { startObserving(); process(document.body); }
+  }
+  // document.open() は、窓に付けた listener を消す(observer と onMessage は残る)。その時にも呼ぶ。同じものは二重には付かない
+  function listen() {
+    window.addEventListener("pageshow", back); window.addEventListener(POOL + "ask", answer); window.addEventListener(POOL + "put", learn);
+    if (framed) window.addEventListener("focus", editor);
+  }
+  listen();
 
   // 変換の訳(explain.js)が使ふもの。after = 頁を変へるたびに呼ぶ関数 / stale = 更新の時に開いてゐた頁
+  // explaining・explain は explain.js が入れる: 訳を見ているか・見始める(やめる)
   const page = globalThis.seikanaPage = { build, settings, enabled: () => enabled, after: null, stale: false };
 
   if (document.body) run();
   else window.addEventListener("DOMContentLoaded", run);
-})();
+}

@@ -1,0 +1,11 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>novel</title>
+<style>
+  body { margin: 0; background: #000; }
+  #game { position: relative; width: 640px; height: 360px; overflow: hidden; background: #223; color: #fff; font: 20px/1.6 serif; transform-origin: 0 0; transform: scale(.9); }
+  #who { position: absolute; left: 30px; top: 215px; } #msg { position: absolute; left: 30px; top: 250px; width: 580px; } #msg p { margin: 0; }
+  #pick { position: absolute; left: 120px; top: 40px; z-index: 200; } #pick div { padding: 6px 20px; margin: 8px; background: #446; }
+  #log { position: absolute; inset: 0; overflow: auto; background: #111; z-index: 300; } #cover { position: absolute; inset: 0; z-index: 100; }
+</style><body>
+<!-- ブラウザで遊ぶノベルゲームのまね(novel.js)。字は一つづつの <span> に入り、上に押す所の透明な層がある -->
+<div id="game"><div id="who"></div><div id="msg"></div><div id="cover"></div><div id="pick"></div><div id="log" hidden></div></div>
+<script src="frames.js"></script><script src="novel.js"></script></body></html>

@@ -1,0 +1,4 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>frames</title><body>
+<!-- 外の頁。枠は試験が足す。?枠の番地 を付ければ初めから一つ入り、&slow なら、その後でこの頁の読み込みが 4 秒掛かる -->
+<p id="a">今日は良い天気だったので、友達に会いに行った。</p><script src="frames.js"></script>
+<div id="box"><script>{ const [src, slow] = location.search.slice(1).split("&"); if (src) document.write('<iframe src="' + src + '"></iframe>'); if (slow) document.write('<script src="slow.js?4"><\/script>'); }</script></div></body></html>

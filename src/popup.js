@@ -37,15 +37,17 @@ async function save() {
   await toTab({ type: "apply" });
 }
 
-// 現在のタブへ送る(content script の無いページでは undefined)
-async function toTab(msg) {
+// 現在のタブの、全部の枠(iframe)へ送る(content script の無いページでは undefined)
+async function toTab(msg, to) {
   const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-  return tabs[0] ? browser.tabs.sendMessage(tabs[0].id, msg).catch(() => undefined) : undefined;
+  return tabs[0] ? browser.tabs.sendMessage(tabs[0].id, msg, to).catch(() => undefined) : undefined;
 }
+// 尋ねる時は、一番外のページにだけ。全部の枠に尋ねると、先に答えた枠(広告など)の返事が来てしまう
+const MAIN = { frameId: 0 };
 
 // このサイトでは変換しない: サイトの名前(ホスト名)の一覧を storage に持つ。変換できないページでは欄を出さない
 async function loadSite() {
-  const host = await toTab({ type: "site" });
+  const host = await toTab({ type: "site" }, MAIN);
   if (!host) return;
   const { offSites } = await browser.storage.local.get({ offSites: [] });
   $("siteoff").checked = offSites.includes(host);
@@ -66,11 +68,11 @@ for (const r of radios) r.addEventListener("change", () => {
 });
 // 変換の訳を見る(explain.js)。今の頁だけの切り替へで、保存しない
 async function loadExplain() {
-  const on = await toTab({ type: "explaining" });
+  const on = await toTab({ type: "explaining" }, MAIN);
   if (typeof on !== "boolean") return;                    // 変換できない頁・使へないブラウザでは出さない
   const mark = (x) => { $("explain").setAttribute("aria-pressed", String(x)); $("explain").textContent = x ? "訳を見るのをやめる" : "変換の訳を見る"; };
-  mark(on); $("explain").hidden = false;
-  $("explain").addEventListener("click", async () => { const x = await toTab({ type: "explain-toggle" }); mark(!!x); if (x) window.close(); });
+  let now = on; mark(now); $("explain").hidden = false;
+  $("explain").addEventListener("click", async () => { now = !now; await toTab({ type: "explain", on: now }); mark(now); if (now) window.close(); });
 }
 // 訳の札で「違ふ」を付けた所の控へ(このブラウザの中だけ)。写す = 1 行に 1 つ: 元の文 / 変へた後 / 規則 / 版
 async function loadNotes() {

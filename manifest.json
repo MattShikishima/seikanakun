@@ -67,13 +67,25 @@
         "<all_urls>"
       ],
       "js": [
+        "src/top.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
         "src/content.js",
-        "src/explain.js"
+        "src/explain.js",
+        "src/start.js"
       ],
       "css": [
         "src/explain.css"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_origin_as_fallback": true
     }
   ],
   "action": {

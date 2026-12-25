@@ -7,8 +7,10 @@
 
 let tokenizer = null;
 
-// 辞書読み込みは非同期。完了するまで変換要求は待たせる。
-const ready = new Promise((resolve) => {
+// 辞書読み込みは非同期。完了するまで変換要求は待たせる。ブラウザの起動と、入れた時・更新した時には、先に読んでおく。
+// 背景が起きただけでは読まない: 変換しないサイトの枠(iframe)が、外の頁の名前を尋ねるだけのこともある(mainPage)
+let loading = null;
+const ready = () => loading || (loading = new Promise((resolve) => {
   try {
     kuromoji
       .builder({ dicPath: browser.runtime.getURL("dict/") })
@@ -26,7 +28,7 @@ const ready = new Promise((resolve) => {
     console.error("[正仮名くん] kuromoji 初期化エラー:", e);
     resolve();
   }
-});
+}));
 
 // content.js からの変換要求。tokenizer 準備後に処理する。
 //   runs: テキストノードのラン(1語が複数ノードに割れる場合の連結解析用)
@@ -77,19 +79,20 @@ let tellStart;
 const start = new Promise((ok) => { tellStart = ok; });
 // 休んでゐた背景が起きただけか(storage.session は、拡張機能を更新したり切つたりすると空になる)
 const woken = browser.storage.session.get({ awake: false }).then(({ awake }) => { browser.storage.session.set({ awake: true }); return awake; }).catch(() => true);
-browser.runtime.onStartup.addListener(() => tellStart("startup"));
+browser.runtime.onStartup.addListener(() => { tellStart("startup"); ready(); });
 browser.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
-  tellStart(reason);
+  tellStart(reason); ready();
   const [a, b] = String(previousVersion || "").split(".").map(Number);
   if (reason === "update" && a === 0 && b < 12) browser.storage.local.remove(["sense", "fallback"]);
 });
 
-browser.runtime.onMessage.addListener((msg) => {
+browser.runtime.onMessage.addListener((msg, sender) => {
+  if (msg && msg.type === "main") return mainPage(sender.tab);
   if (msg && msg.type === "model-changed") { big = null; bigLoading = null; bigTurn++; return Promise.resolve(true); }
   // 読み終はつた頁に後から入つた content.js が、前の版(または切る前)の変換が残つてゐるかどうかを尋ねる
   if (msg && msg.type === "injected") return leftover(msg.loaded);
   // explain: 同じ変換をして、変へた所の訳も返す(explain.js)
-  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) return answer(msg);
+  if (msg && (msg.type === "convert" || msg.type === "explain") && Array.isArray(msg.runs)) return answer(msg, sender.frameId > 0);
   // それ以外は他リスナに委ねる(undefined を返す)。ツールバーの切替は popup が担う。
 });
 
@@ -99,7 +102,19 @@ async function leftover(loaded) {
   return !/^(install|startup)$/.test(await Promise.race([start, new Promise((ok) => setTimeout(ok, Math.max(0, started + 3000 - Date.now()), ""))]));
 }
 
-async function answer(msg) {
+// 枠(iframe)に入った content.js が、利用者の見ている頁のことを尋ねる(訳を見ているか。名前は、枠から分からない時だけ使う。content.js の mainSite)。
+// tab.url を読むには権限が要る(Chrome)ので、その頁の top.js に答えてもらう。答える者のいない頁(拡張機能の入れない頁)では null。
+// 拡張機能を入れ直した時は、枠の方に先に入ることがあるので、少し待って尋ね直す
+async function mainPage(tab) {
+  for (let i = 0; tab && i < 3; i++) {
+    const r = await browser.tabs.sendMessage(tab.id, { type: "main" }, { frameId: 0 }).catch(() => undefined);
+    if (r) return r;
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+  return null;
+}
+
+async function answer(msg, framed) {
   const t0 = Date.now(), explain = msg.type === "explain", run = explain ? SK.explainRun : SK.convertRun;
   const od = !!msg.odoriji;
   const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
@@ -110,7 +125,18 @@ async function answer(msg) {
   // 1 つのランで失敗しても、ほかのランは変換する(失敗したランは元のまま)
   const safe = (f, back) => { try { return f(); } catch (e) { console.error("[正仮名くん] 変換できない所がありました:", e); return back; } };
   const wait = [], one = (strings, i) => { const w = SK.SENSE_WAIT, r = safe(() => run(strings, tokenizer, od, fb, skip[i] ? plain : style), explain ? { out: strings, marks: [] } : strings); if (SK.SENSE_WAIT > w) wait.push(i); return r; };
-  await ready;
+  // 枠(iframe)の長い頁が、利用者の見ている頁を待たせないように、枠の変換は 30 ミリ秒ごとに手を休め、間に来ている変換を先に通す(枠の方が先に頼むことが多い)。
+  // 15 秒を過ぎたら休まない: Firefox は最後の知らせから 30 秒で背景を止めるが、続けて計算している間は止められない
+  const each = async (list, f) => {
+    const r = [];
+    let t = Date.now();
+    for (let i = 0; i < list.length; i++) {
+      if (framed && Date.now() - t > 30 && t - t0 < 15000) { await new Promise((ok) => setTimeout(ok)); t = Date.now(); }
+      r.push(f(list[i], i));
+    }
+    return r;
+  };
+  await ready();
   if (style.sense) await Promise.all([loadSense(), loadBig()]);
   if (style.sense && big) {
     // 大きいモデルは 1 か所に数十ミリ秒かかる。初めの変換では計算済みの所だけに使ひ、まだの所があるランの番号を wait で返す。
@@ -128,7 +154,7 @@ async function answer(msg) {
     }
   }
   return {
-    runs: msg.runs.map(one), wait,
-    rt: (msg.rt || []).map((s, i) => safe(() => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle), s))
+    runs: await each(msg.runs, one), wait,
+    rt: await each(msg.rt || [], (s, i) => safe(() => SK.convertRuby((msg.rtBase || [])[i] || "", s, tokenizer, od, fb, rtStyle), s))
   };
 }

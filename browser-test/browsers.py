@@ -73,6 +73,12 @@ class Firefox:
     def addon(self, script):
         return self.chrome('const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs"); const a = await AddonManager.getAddonByID(args[0]); ' + script, ID)
 
+    def background_running(self): return self.chrome('return WebExtensionPolicy.getByID(args[0]).extension.backgroundState;', ID) != "stopped"
+
+    def start(self, tab, url):
+        """開き始めて、読み終わるのを待たずに戻る"""
+        self._go(tab); self.cmd("WebDriver:ExecuteScript", {"script": "setTimeout(() => location.href = arguments[0], 0)", "args": [url]})
+
     def _go(self, tab, front=False): self.cmd("WebDriver:SwitchToWindow", {"handle": tab, "focus": front})
     def front(self, tab): self._go(tab, True)
     def nav(self, tab, url): self._go(tab); self.cmd("WebDriver:Navigate", {"url": url})
@@ -93,6 +99,10 @@ class Firefox:
         r = json.loads(r)
         if isinstance(r, dict): raise RuntimeError(r["error"])
         return r[0] if r else None
+
+    def early(self, tab, expr):
+        """読み込みの途中の頁で、[document.readyState, 式の答え]"""
+        return self.page(tab, f"return [document.readyState, await {expr}]")
 
     def popup(self, path="src/popup.html"):
         old = set(self.cmd("WebDriver:GetWindowHandles"))
@@ -124,7 +134,7 @@ class Chrome:
 
     def __init__(self, ext, tmp):
         self.dir = tempfile.mkdtemp(prefix="cr", dir=tmp); r1, self.w = os.pipe(); self.r, w2 = os.pipe()
-        self.p = subprocess.Popen(["bash", "-c", f'exec "$0" "$@" 3<&{r1} 4>&{w2}', self.exe(), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.dir}",
+        self.p = subprocess.Popen(["bash", "-c", f'exec "$0" "$@" 3<&{r1} 4>&{w2}', self.exe(), "--headless=new", "--disable-gpu", "--disable-popup-blocking", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.dir}",
                                    "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
                                    "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "about:blank"], pass_fds=(r1, w2), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(r1); os.close(w2); self.n = 0; self.buf = b""; self.tabs = {}
@@ -157,6 +167,9 @@ class Chrome:
         tab = self.cmd("Target.createTarget", {"url": url, "background": not front})["targetId"]
         self.tabs[tab] = self.cmd("Target.attachToTarget", {"targetId": tab, "flatten": True})["sessionId"]; self.cmd("Page.enable", session=self.tabs[tab]); self._loaded(tab); return tab
 
+    def background_running(self): return any(t["type"] == "service_worker" and self.id in t["url"] for t in self.cmd("Target.getTargets")["targetInfos"])
+    def start(self, tab, url): self.cmd("Page.navigate", {"url": url}, self.tabs[tab])
+    def early(self, tab, expr): return self.page(tab, f"return [document.readyState, await {expr}]")
     def front(self, tab): self.cmd("Target.activateTarget", {"targetId": tab})
     def nav(self, tab, url): self.cmd("Page.navigate", {"url": url}, self.tabs[tab]); time.sleep(.1); self._loaded(tab)
     def close_tab(self, tab): self.cmd("Target.closeTarget", {"targetId": tab}); self.tabs.pop(tab)

@@ -3,7 +3,7 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 4 分、4 スレッドで 8 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
@@ -149,6 +149,142 @@ def basic(b, url, out, ext, old):
     finally: b2.close()
 
 
+# ---- 枠(iframe)の中。外の頁は 127.0.0.1、よその枠は localhost(番地が違えば、ブラウザは別のサイトと見る)
+def frames(b, url, out, ext):
+    far = url.replace("127.0.0.1", "localhost"); HO, HC = "今日は良い天気だったので、友達に会いに行った。", "今日は良い天気だつたので、友達に会ひに行つた。"; FO, FC = "枠の中でも、言う通りになった。", "枠の中でも、言ふ通りになつた。"
+    js = lambda x: json.dumps(x, ensure_ascii=False)
+    def add(t, attrs, load=True): return b.page(t, f"return await add({js(attrs)}, {js(load)})")
+    def ask(t, path, code, ms=5000): return b.page(t, f"return await ask({js(path)}, {js(code)}, {ms})")
+    def read(t, path): return ask(t, path, "return text()")
+    def until(fn, want, t=8):                                        # 合った時に読んだ値を返す(もう一度読むと、頁が書き直した所に当たることがある)
+        v = []; wait(lambda: v.append(fn()) or v[-1] == want, t, .1); return v[-1]
+    def panel(t): p = b.popup(); b.front(t); b.ext(p, "location.reload()"); time.sleep(1.2); return p      # 今のタブが頁になってから読み直す
+    def inner(s, tail=""): return f"<meta charset=utf-8><p id=a>{s}</p><script src={url}frames.js></script>{tail}"
+    A = b.open(url + "frames.html"); converted(b, A)
+
+    # いろいろな枠。中の字は、枠の中の式(ask)か、同じ番地なら外から読む
+    far1 = add(A, {"src": far + "frame.html"}); out.ok("よその番地の枠", until(lambda: read(A, [far1]), FC), FC)
+    for name, attrs in {"同じ番地の枠": {"src": "frame.html"}, "srcdoc の枠": {"srcdoc": inner(FO)}, "sandbox の枠": {"src": far + "frame.html", "sandbox": "allow-scripts"}, "sandbox の srcdoc": {"srcdoc": inner(FO), "sandbox": "allow-scripts"},
+                        "data: の枠": {"src": "data:text/html;charset=utf-8," + inner(FO)}}.items():
+        i = add(A, attrs); out.ok(name, until(lambda: read(A, [i]), FC), FC)
+    i = add(A, {"src": "frame.html", "sandbox": "allow-same-origin"}); out.ok("スクリプトの動かない sandbox", until(lambda: b.page(A, f"return all()[{i}].contentDocument.getElementById('a').textContent"), FC), FC)
+    i = b.page(A, f"return await add({{ src: URL.createObjectURL(new Blob([{js(inner(FO))}], {{ type: 'text/html' }})) }})"); out.ok("blob: の枠", until(lambda: read(A, [i]), FC), FC)
+    b.page(A, f"window.w = OPEN(''); await sleep(700); w.open(); w.write({js('<p>' + FO + '</p>')}); w.close();"); out.ok("後から書いた about:blank の枠", until(lambda: b.page(A, "return w.body.textContent"), FC), FC)
+    ask(A, [far1], f"await add({{ src: {js(url + 'frame.html')} }})"); out.ok("枠の中の枠", until(lambda: read(A, [far1, 0]), FC), FC)
+    i = add(A, {"src": far + "blank.html"}); ask(A, [i], f"setTimeout(() => {{ const p = document.createElement('p'); p.id = 'b'; document.body.append(p); let k = 0; const h = setInterval(() => {{ p.textContent = {js(FO)}.slice(0, ++k); if (k > 20) clearInterval(h); }}, 20); }}, 300)")
+    out.ok("後から字の出る枠", until(lambda: ask(A, [i], "return text('b')"), FC), FC)
+    S = b.open(url + "frameset.html"); out.ok("昔のフレームの頁", until(lambda: [read(S, [0]), read(S, [1])], [FC, FC]), [FC, FC]); b.close_tab(S)
+    out.ok("外の頁はそのまま", text(b, A), HC)
+
+    # 編集欄になっている枠の字は変えない(変えると、保存する文が変わる)。編集をやめた後も変えない: 保存の間だけ止める頁や、読むだけにして見せる頁がある(TinyMCE・CKEditor で確かめた)
+    for k in ("body", "late", "shown", "design", "designlate", "rewritten", "readonly", "readonlylate"):
+        b.page(A, f"window.d = await EDITORS.{k}({js('<p>' + FO + '</p>')})"); time.sleep(1.6); out.ok(f"編集欄の枠: {k}", b.page(A, "return d.body.textContent"), FO)
+        out.ok(f"編集を止めた枠: {k}", b.page(A, "d.designMode = 'off'; d.body.contentEditable = 'false'; await sleep(500); const s = d.body.textContent; d.body.removeAttribute('contenteditable'); d.body.append('もう言うな。'); await sleep(500); return [s, d.body.textContent]"), [FO, FO + "もう言うな。"])
+    out.ok("枠の中の一部だけの編集欄", b.page(A, f"""const d = OPEN({js(f'<div id=e>{FO}</div><p id=p>{FO}</p>')}), e = d.getElementById('e'), r = []; await until(() => d.body.textContent.split('ふ').length > 2);
+        for (const v of ['true', 'false', 'inherit']) {{ e.contentEditable = v; await sleep(500); r.push(e.textContent, d.getElementById('p').textContent); }} return r"""), [FO, FC] * 3)
+
+    # 頁が、変換した後の字を枠へ写す・枠から写す(printThis など)。もう一度変換しない(会ひたひだけ にならない)し、切れば元に戻る。移った枠・書き直した枠・隠した枠も
+    WO, WC = "会いたいだけなのに。", "会ひたいだけなのに。"; p, p2 = [js("<p>" + s + "</p>") for s in (WO, "何か言いたいだけだ。")]
+    b.page(A, f"""window.R = {{}}; const has = (n) => until(() => (n.body || n).textContent.includes('ひたい')), put = (to, n) => {{ const c = to.ownerDocument.importNode(n, true); to.append(c); return c; }};
+        box().insertAdjacentHTML('beforeend', '<div id=w>' + {p} + {p} + '</div>'); const [x, y] = document.getElementById('w').children; await has(x); await has(y);
+        R.写し = put(OPEN('<body>').body, x); const m = OPEN('<body>'); m.body.append(y); await sleep(800); window.IN = y.textContent; box().append(y); R.行って戻る = y;
+        const d = OPEN({p2}); await has(d); R.枠から枠へ = put(OPEN('<body>').body, d.body.firstChild); R.枠から頁へ = put(box(), d.body.firstChild);      // 頁の知らない文
+        const o = OPEN({p}); await has(o); o.open(); o.write({p}); o.close(); R.書き直した枠 = o.body;
+        const f = document.createElement('iframe'); box().append(f); f.contentDocument.body.innerHTML = {p}; await has(f.contentDocument); f.src = 'blank.html'; await new Promise((ok) => f.onload = ok); f.contentDocument.body.innerHTML = {p}; R.移った枠 = f.contentDocument.body;""")
+    words = lambda: b.page(A, "return Object.values(R).map((n) => n.textContent)"); names = b.page(A, "return Object.keys(R)"); time.sleep(1); out.ok("枠へ移した字", b.page(A, "return IN"), WC); P = panel(A)
+    for what, want in (("写した字", WC), ("切った時", WO), ("入れた時", WC), ("もう一度切った時", WO), ("もう一度入れた時", WC)):
+        wants = [want.replace("会", "何か言").replace("なのに", "だ") if n.startswith("枠から") else want for n in names]; until(words, wants, 4); time.sleep(.3)
+        for n, got, x in zip(names, words(), wants): out.ok(f"{n}: {what}", got, x)
+        b.click(P, "enabled") if what != "もう一度入れた時" else None
+    b.close_tab(P); b.front(A)
+    for st in ("display:none", "width:0;height:0;border:0"):
+        i = add(A, {"src": "frame.html", "style": st}); time.sleep(.8); seen = lambda: b.page(A, f"return all()[{i}].contentDocument.getElementById('a').textContent"); out.ok(f"見えない枠({st})", seen(), FO); b.page(A, f"all()[{i}].style = ''"); out.ok("  見せた時", until(seen, FC), FC)
+
+    # 長い枠の変換の間に、外の頁の変換が通る
+    out.ok("長い枠は外の頁を待たせない", b.page(A, f"""const i = await add({{ src: 'blank.html' }}), d = all()[i].contentDocument; d.body.innerHTML = {js('<p>' + FO * 12 + '</p>')}.repeat(400); await sleep(150);
+        const a = document.getElementById('a'), last = () => d.body.lastChild.textContent.includes('言ふ'); a.textContent = '残りは2個だった。'; await until(() => a.textContent.includes('だつた'), 20000); const first = !last(); await until(last, 20000); return [first, a.textContent, d.body.lastChild.textContent]"""), [True, "残りは2個だつた。", FC * 12])
+    b.close_tab(A)
+
+    # 入り切りと書き方は、どの枠にも届く。サイトの名前は外の頁のもの
+    A = b.open(url + "frames.html?" + far + "frame.html"); converted(b, A); ask(A, [0], f"await add({{ src: {js(url + 'frame.html')} }})"); P = panel(A)
+    three = lambda t=None: [text(b, t or A), read(t or A, [0]), read(t or A, [0, 0])]; ON, OFF = [HC, FC, FC], [HO, FO, FO]
+    out.ok("枠のある頁", until(three, ON), ON); out.ok("サイトの名前", b.ext(P, "document.getElementById('site').textContent"), "127.0.0.1")
+    b.click(P, "enabled"); out.ok("全体を切る", until(three, OFF), OFF); add(A, {"src": far + "frame.html"}); time.sleep(.6); out.ok("切っている間に出来た枠", read(A, [1]), FO)
+    b.click(P, "enabled"); out.ok("全体を入れる", until(lambda: three() + [read(A, [1])], ON + [FC]), ON + [FC])
+    b.ext(P, "document.querySelector('input[value=prewar]').click()"); K = HC.replace("気", "氣").replace("会", "會"); out.ok("書き方も届く: 外の頁", until(lambda: text(b, A), K), K); ask(A, [0], "document.getElementById('a').append('国の学校へ行った。')"); out.ok("書き方も届く: 枠", until(lambda: "國の學校へ行つた。" in read(A, [0]), True), True)
+    b.ext(P, "document.querySelector('input[value=standard]').click()"); ask(A, [0], "document.getElementById('a').lastChild.remove()"); out.ok("書き方を戻す", until(three, ON), ON)
+
+    # このサイトでは変換しない: 枠の番地でなく、外の頁に従う
+    b.click(P, "siteoff"); out.ok("サイトを切る", until(three, OFF), OFF)
+    i = add(A, {"src": far + "frame.html"}); j = add(A, {"srcdoc": inner(FO)}); time.sleep(.8); out.ok("切ったサイトに後から出来た枠", [read(A, [i]), read(A, [j])], [FO, FO])
+    b.stop_background(); i = add(A, {"src": far + "frame.html", "referrerpolicy": "no-referrer"}); time.sleep(3); out.ok("同じく、背景が止まっていて、枠から外の頁の名前が見えない時", read(A, [i]), FO)
+    out.ok("同じく、頁の開いた about:blank の窓の中の枠", b.page(A, f"""const w = window.open('', 'w1', 'width=500,height=400'); await sleep(500); const [f, g] = [1, 2].map(() => w.document.createElement('iframe')); w.document.body.append(f); f.contentDocument.body.innerHTML = {js('<p>' + FO + '</p>')};
+        g.src = {js(far + 'frame.html')}; w.document.body.append(g); await new Promise((ok) => g.onload = ok); await sleep(4000);      // 変換するとすれば、止めた背景が辞書を読み直してから
+        const r = await new Promise((ok) => {{ addEventListener('message', (e) => {{ if (e.data && e.data.id === 'w') ok(e.data.r); }}); g.contentWindow.postMessage({{ id: 'w', rest: [], code: 'return text()' }}, '*'); setTimeout(ok, 3000, '答えない'); }}); const t = f.contentDocument.body.textContent; w.close(); return [t, r]"""), [FO, FO]); b.front(A)
+    T = b.open(url + "frames.html?" + far + "frame.html"); ask(T, [0], f"await add({{ src: {js(url + 'frame.html')} }})"); time.sleep(1.5); out.ok("切ったサイトを開く", three(T), OFF); b.close_tab(T)
+    T = b.open(far + "frames.html?" + url + "frame.html"); out.ok("切ったサイトの枠でも、ほかのサイトの頁の中では変換する", until(lambda: [text(b, T), read(T, [0])], [HC, FC]), [HC, FC]); b.close_tab(T)
+    for u, want, name in ((url, FO, "切ったサイト"), (far, FC, "ほかのサイト")):      # 外の頁の読み込みが終わらないうちに、枠が先に読み終わる
+        T = b.open("about:blank"); b.start(T, u + "frames.html?" + (far if u == url else url) + "frame.html&slow"); time.sleep(2.5); early = b.early(T, "ask([0], 'return text()')"); out.ok(f"外の頁が遅い({name}): 途中", early, ["loading", want])
+        wait(lambda: b.page(T, "return document.readyState") == "complete", 8); time.sleep(.5); out.ok(f"外の頁が遅い({name}): 後", read(T, [0]), want); b.close_tab(T)
+    b.front(A); b.click(P, "siteoff"); out.ok("サイトを入れる", until(lambda: three() + [read(A, [i])], ON + [FC]), ON + [FC])
+
+    # 背景が止まった後に出来た枠・待つ間に外れた枠・待つ間に離れて「戻る」
+    b.stop_background(); i = add(A, {"src": far + "frame.html"}); out.ok("背景を止めた後の枠", until(lambda: read(A, [i]), FC, 15), FC)
+    for d in (0, 60, 250):
+        b.stop_background(); b.page(A, f"const f = all()[{i}]; box().append(f); await sleep({d}); f.remove(); document.getElementById('a').textContent = '残りは{d}個だった。'"); out.ok(f"{d} ミリ秒で外した枠: 外の頁", until(lambda: text(b, A), f"残りは{d}個だつた。", 15), f"残りは{d}個だつた。")
+        i = b.page(A, f"return await add({{ src: {js(far + 'frame.html')} }})"); out.ok(f"{d} ミリ秒で外した枠: 次の枠", until(lambda: read(A, [i]), FC, 15), FC)
+    b.close_tab(P)
+    for d in (0, .1, .4):
+        T = b.open(url + "frames.html?1"); b.stop_background(); b.nav(T, url + "frames.html?" + far + "frame.html"); time.sleep(d); b.nav(T, url + "page.html"); converted(b, T); b.back(T); w = lambda: [text(b, T), read(T, [0])]
+        out.ok(f"枠のある頁を {d} 秒で離れて戻る", until(w, [HC, FC], 12), [HC, FC]); b.close_tab(T)
+
+    # 変換の訳: 色はどの枠にも付き、後から出来た枠にも付く。札は、押す所の層の下の字でも出る
+    b.close_tab(A); A = b.open(url + "frames.html?" + far + "frame.html"); converted(b, A); until(lambda: read(A, [0]), FC); P = panel(A); SIZE = "const h = CSS.highlights.get('seikana-kun'); return h ? h.size : 0"
+    b.click(P, "explain"); sizes = lambda: [b.page(A, SIZE) > 0, ask(A, [0], SIZE) > 0]; out.ok("変換の訳の色", until(sizes, [True, True]), [True, True])
+    i = add(A, {"src": far + "novel.html", "width": 660, "height": 380}); ask(A, [i], "window.r = await line(1, 'all', 1)"); out.ok("後から出来た枠の訳", until(lambda: ask(A, [i], SIZE) > 2, True), True)
+    card = ask(A, [i], """const r = document.createRange(), n = [...live.querySelectorAll('#msg span')].find((e) => e.textContent === 'ふ').firstChild; r.selectNodeContents(n); const c = r.getBoundingClientRect();
+        document.elementFromPoint(c.x + 3, c.y + 5).dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: c.x + 3, clientY: c.y + 5 })); await sleep(400);
+        const k = document.documentElement.lastElementChild, q = k.getBoundingClientRect(), there = k.matches(':popover-open'); document.documentElement.dispatchEvent(new MouseEvent('mouseleave')); await sleep(600);
+        return [document.elementFromPoint(c.x + 3, c.y + 5).id, there, q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight, !!document.querySelector(':popover-open')]""")
+    out.ok("枠の中の札(層・出る・枠に収まる・離れると消える)", card, ["cover", True, True, False])
+    out.ok("書き直した枠の札", b.page(A, f"""const h = '<body style="margin:0"><p style="margin:0">' + {js(FO)}, d = OPEN(h), w = d.defaultView, r = [];
+        for (const k of [0, 1]) {{ if (k) {{ d.documentElement.dispatchEvent(new w.MouseEvent('mouseleave')); await sleep(600); d.open(); d.write(h); d.close(); }} await sleep(2000);
+          const n = d.querySelector('p').firstChild, q = d.createRange(); q.setStart(n, 7); q.setEnd(n, 8); const c = q.getBoundingClientRect(); d.elementFromPoint(c.x + 3, c.y + 5).dispatchEvent(new w.MouseEvent('mousemove', {{ bubbles: true, clientX: c.x + 3, clientY: c.y + 5 }})); await sleep(400); r.push(q.toString(), !!d.querySelector(':popover-open')); }} return r"""), ["ふ", True] * 2)
+    P = b.popup(); b.front(A); b.click(P, "explain"); out.ok("訳を見るのをやめる", until(lambda: [b.page(A, SIZE), ask(A, [0], SIZE), ask(A, [i], SIZE)], [0, 0, 0]), [0, 0, 0]); b.close_tab(P); b.close_tab(A)
+
+    # 字の無い枠では、背景を起こさない。日本語が、画面に出ない所(script・書体の名・題)にだけある枠でも
+    AD = "<title>広告</title><p>ad</p><script>const x = { title: '今だけのお得な情報' }; // 広告\n setTimeout(() => { const s = document.createElement('style'); s.textContent = 'p { font-family: メイリオ }'; document.head.append(s); }, 300)</script>"
+    b.stop_background(); E = b.open(url + "blank.html"); b.page(E, f"await Promise.all([...Array(20)].map((_, k) => add({{ src: (k % 2 ? {js(url)} : {js(far)}) + 'blank.html' }}))); await add({{ srcdoc: {js(AD)} }})"); time.sleep(2)
+    out.ok("字の無い枠", [len(b.page(E, "return all().map(() => 1)")), b.background_running()], [21, False]); b.close_tab(E)
+    if b.name != "firefox": return
+    A = b.open(url + "frames.html?" + far + "frame.html"); converted(b, A); until(lambda: read(A, [0]), FC); i = add(A, {"srcdoc": inner(WO)}); b.page(A, f"window.w = OPEN({p})"); short = lambda: [read(A, [i]), b.page(A, "return w.body.textContent")]; out.ok("短い字の枠", until(short, [WC] * 2), [WC] * 2)
+    time.sleep(.5); b.install(ext); time.sleep(5); out.ok("入れ直しても、枠の字を二重に変換しない", [text(b, A), read(A, [0])], [HC, FC]); out.ok("同じく、小さい仮名の目印の無い短い字の枠", short(), [WC] * 2)
+
+
+# ---- 拡張機能の更新の前から開いている Chrome の頁には、top.js がいない。後から出来たよその枠も、サイトごとの切り替えに従う(top.js を空にした物で確かめる)
+def mute(b, url, out):
+    far = url.replace("127.0.0.1", "localhost"); FO, FC = "枠の中でも、言う通りになった。", "枠の中でも、言ふ通りになつた。"; A = b.open(url + "frames.html"); converted(b, A)
+    def frame(attrs): i = b.page(A, f"return await add({json.dumps({'src': far + 'frame.html', **attrs})})"); time.sleep(2.5); return b.page(A, f"return await ask([{i}], 'return text()')")
+    out.ok("top.js の無い頁の枠", frame({}), FC); P = b.popup(); b.front(A); b.ext(P, "location.reload()"); time.sleep(1.2); b.click(P, "siteoff"); time.sleep(.5)
+    out.ok("切ったサイトの、top.js の無い頁の枠", ["行った。" in text(b, A), frame({}), frame({"sandbox": "allow-scripts"})], [True, FO, FO])
+
+
+# ---- 枠の中のノベルゲーム(novel.html)。セリフごとに、画面の字を、同じ HTML を新しい頁で変換した字と比べる
+def novel(b, url, out):
+    far = url.replace("127.0.0.1", "localhost"); shots = []; A = b.open(url + "frames.html"); converted(b, A); P = b.popup(); b.front(A)
+    for way in ("all", "one", "data", "read"):
+        i = b.page(A, f"return await add({{ src: {json.dumps(far + 'novel.html')}, width: 660, height: 380 }})"); ask = lambda code: b.page(A, f"return await ask([{i}], {json.dumps(code)}, 40000)")
+        for n in range(b.page(A, f"return await ask([{i}], 'return LINES.length')")):
+            shots.append((f"{way} {n + 1}", *ask(f"return await line({n}, '{way}')")))
+            if n == 1: ask("save()")
+        shots.append((f"{way} ロード", *ask("return await load()")))
+        now, plain = ask("return [shot(live), shot(twin)]"); b.click(P, "enabled"); off = lambda: ask("return live.textContent === twin.textContent"); out.ok(f"ゲーム {way}: 切った時", wait(off, 5), True)
+        b.click(P, "enabled"); wait(lambda: ask("return shot(live)") == now, 5); out.ok(f"ゲーム {way}: 入れ直した時", ask("return shot(live)"), now)
+    want = iter(reference(b, url, [h or "-" for _, _, t in shots for h in t]))
+    for name, got, _ in shots:
+        for part, x in zip(("名前", "セリフ", "選択肢", "履歴"), got): out.ok(f"ゲーム {name} {part}", x or "-", next(want).replace(" | ", ""))
+
+
 def package(tmp, src):
     """(Firefox 用の .xpi, Chrome 用のフォルダ)。src を渡さなければ、今のファイルから作る"""
     x = os.path.join(tmp, "ext.xpi"); d = os.path.join(tmp, "ext")
@@ -161,9 +297,16 @@ def package(tmp, src):
     zipfile.ZipFile(x).extractall(d); return x, d
 
 
+def without_top(tmp, folder):
+    """top.js を空にした物(mute で使う)"""
+    d = os.path.join(tmp, "mute"); shutil.copytree(folder, d); p = os.path.join(d, "src/top.js")
+    if os.path.exists(p): open(p, "w").close()
+    x = shutil.make_archive(d, "zip", d); os.rename(x, d + ".xpi"); return d + ".xpi", d
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
+    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
     ap.add_argument("--seed", type=int, default=random.randrange(1, 100000)); ap.add_argument("--sets", default=",".join(SETS)); ap.add_argument("--rounds", type=int, default=20)
     ap.add_argument("--jobs", type=int, default=max(1, min(5, (os.cpu_count() or 2) * 2 // 3))); o = ap.parse_args()
     use = [c for c in (Firefox, Chrome) if o.browser in (None, c.name)]
@@ -173,13 +316,18 @@ def main():
     tmp = tempfile.mkdtemp(prefix="seikana-test-"); t0 = time.time()
     class H(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
+        def do_GET(self):
+            if self.path.startswith("/slow"): time.sleep(int(self.path.split("?")[1])); self.path = "/slow.js"      # 読み込みの遅い頁
+            super().do_GET()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=os.path.join(HERE, "www"))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     try:
         xpi, folder = package(tmp, o.ext); src = open(os.path.join(HERE, "www/cases.js"), encoding="utf-8").read()
         names = o.names.split(",") if o.names else re.findall(r"^ ([a-z]\w*):\{h:", src, re.M); jobs = []
+        if o.only in (None, "frames") and not o.names: without = without_top(tmp, folder)
         for c in use:
             if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old)))
+            if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
             if o.only in (None, "cases"):
                 m = max(1, min(5, len(names) // 8))
                 for k in range(m): jobs.append((c, f"cases {k + 1}/{m}", lambda b, out, p=names[k::m]: cases(b, url, out, p)))
@@ -188,8 +336,8 @@ def main():
         print(f"{len(jobs)} 件を {o.jobs} つづつ({'・'.join(c.name for c in use)}、seed {o.seed})", flush=True); total = collections.Counter()
 
         def run(job):
-            c, name, fn = job; out = Out(); b = None; t = time.time()
-            try: b = c(xpi if c is Firefox else folder, tmp); fn(b, out)
+            c, name, fn, *other = job; out = Out(); b = None; t = time.time(); x, d = other[0] if other else (xpi, folder)
+            try: b = c(x if c is Firefox else d, tmp); fn(b, out)
             except Exception as e: out.bad += 1; out.say(f"✗ 途中で止まつた: {type(e).__name__} {str(e)[:300]}")
             finally:
                 if b: b.close()
