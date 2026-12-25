@@ -197,6 +197,8 @@ LunaTranslator が文を書き戻せるかは、エンジンごと、さらに�
 | `names.cjs` | 「このゲームの名前」を文の中から見つける |
 | `selfbuild.py` | LunaTranslator から呼ばれるプラグイン。場所が書いてあれば、サーバーも始める |
 | `test.cjs`・`test_selfbuild.py` | 試験。`node luna/test.cjs` と `python3 luna/test_selfbuild.py` |
+| `scenes.txt`・`talk.txt`・`scenes.cjs` | ノベルゲーム風の場面 600 行と、ふつうの会話や地の文 5,733 行、その正しい綴りと採点（`node luna/scenes.cjs luna/talk.txt --show`） |
+| `shake.cjs` | せりふを少し揺らして（っ！・……・助詞抜き）、変換の崩れる所を探す |
 | `check-names.cjs` | 名前の一覧が、ふつうの語に触らないことを 95 作で確かめる |
 | `vn-cases.cjs` | ノベルゲーム風の文の例。`GAPS` は、今は望みどおりにならない文、`NAMES` は名前の一覧の試験 |
 

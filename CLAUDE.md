@@ -40,17 +40,22 @@ node eval-aozora.cjs --model --names --sense aozora/pairs/dev/*      # 95 works;
 node train/eval-kana.cjs data/kana-words.jsonl.gz --model --names --sense      # 30,000 words from 15 of the same works, rewritten in kana
 node train/hand-kana.cjs --model --names --sense     # hand-made modern sentences with kana homophones
 node train/hand-kyuji.cjs                            # hand-made sentences for 旧字体
+node luna/scenes.cjs --show                          # 600 lines of visual-novel-like scenes with a key written without the converter
+node luna/scenes.cjs luna/talk.txt --show            # the same for ordinary dialogue in nine kinds of text (5,733 lines); every line that differs is a regression or a known miss
+node luna/shake.cjs                                  # changes dialogue slightly (っ！, ……, a dropped particle); the conversion should stay the same
 ```
 
-Counts of 0.12.0 with the default settings (right / wrong change / wrong form / missed): dev works 30,752 / 628 / 169 / 1,771. Right / missed / wrong / rightly kept: kana words 14,436 / 2,217 / 480 / 12,867; hand-made 105 / 19 / 2 / 41.
+Counts of 0.12.0 with the default settings (right / wrong change / wrong form / missed): dev works 30,752 / 628 / 169 / 1,771. Right / missed / wrong / rightly kept: kana words 14,436 / 2,217 / 480 / 12,867; hand-made 105 / 19 / 2 / 41. The branch for 0.13.0: 30,802 / 625 / 163 / 1,751; 14,528 / 2,123 / 477 / 12,872; 106 / 18 / 2 / 41; `luna/talk.txt` 4,112 right / 11 missed / 0 wrong (0.12.0: 3,848 / 266 / 37, but the lines were used for the fixes).
 
 - `aozora/pairs/dev` is for tuning. `aozora/pairs/test` is for the final check only: never tune rules, tables or thresholds on it. The training data also leaves out every author in it.
+- **Look for mistakes in ordinary new text, not in made-up traps.** In 0.13.0 two rounds of adversarial sentences mostly found faults of the rules written the day before; reading freshly written, natural dialogue found real, common misses (担いで, 気のせい, へやじゅう). New rules for speech should list the forms that may be converted, not the exceptions: the lists of exceptions never ended (README「ノベルゲーム風の場面」).
+- `luna/shake.cjs` needs no key and finds whole classes of faults nobody thought of (in 0.13.0: 待っていますっ！, 先生いるの？). Read what it lists after changes to `convert.js`; not every difference is a fault.
 - The dev works hardly contain common words written in kana; the 30,000 kana words cover those. In 0.11.0 they were the only test that showed おとこ → をとこ had been lost.
 - All of these sets, `aozora/pairs/test` included, have been read or used for decisions. They are good for before/after comparisons; an unbiased number for a new version needs new text that nobody has looked at (how 0.12.0 did it: README「今のウェブの文」).
 
 ### Browser tests
 
-`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh. Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js` or `convertRun`; `--only basic|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. `basic` and `cases` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
+`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh; `frames` covers iframes and an imitation of a visual novel in the browser (`www/novel.html`). Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js`, `start.js`, `top.js` or `convertRun`; `--only basic|frames|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. `basic`, `frames` and `cases` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
 
 ## Another computer
 
@@ -59,7 +64,7 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 - Node 20 or later (26 is in use), Python 3.9 or later (standard library only), `unzip` (for `build:chrome`), Firefox 140+ and/or Chrome 148+ on the PATH (or in `$FIREFOX` / `$CHROME`).
 - **Set the git identity of the clone before the first commit** to the one in `git log -1 --format='%an <%ae>'` (`git config user.name …`, `git config user.email …`); the repository is public.
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
-- Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`) and `names-table.js` (`node train/names.cjs`), so retrain on the main PC.
+- Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`), `names-table.js` (`node train/names.cjs`) and `lone-table.js` (`node train/lone.cjs`), so retrain on the main PC.
 
 ## This version (0.13.0) and the next (0.14.0)
 
@@ -73,11 +78,21 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 - `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
 - Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
 
-Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい部屋, 外はくらいので), ほうほうの体 → ほうはう (should be はふはふ), ゆうせん (湧泉, in kana or in 《》) → いうせん, 為体（ていたらく） → てゐたらく; missed: 「いた！」 (居た, left alone because it can be a cry of pain), 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
+Known mistakes and misses that stay on purpose or are still open: 「いた！」 (居た, left alone because it can be a cry of pain), じしん (地震, 自信, 自身) and せいじ (政治, also a name) where the sentence does not decide, `GAPS` in `luna/vn-cases.cjs`. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
 
 ## Architecture
 
 **Extension:** `content.js` collects text nodes, joins neighbouring nodes of one block into a "run" (a word may be split by ruby or inline tags) and sends the runs to `background.js`. That page holds kuromoji and the engine and returns one string per original node. A word whose length changes is shared out so that every node keeps at least one character (`share` in `convertRun`): an emptied node loses the page's text when the page later removes it. Only when the new spelling has fewer characters than nodes (き|ょ|う → け|ふ|) do later nodes stay empty; `BEFORE` and `merge` in `content.js` exist for those. `content.js` always converts from the remembered original text, so reprocessing never converts twice. Its bookkeeping (`ORIGINAL`, `WRITTEN`, `COPIES`) has to tell the page's own changes from its own; every past change there broke something, so test it on pages that keep changing while it converts, in both browsers.
+
+**Frames:** `start.js`, `content.js` and `explain.js` run once in every frame (`all_frames`, `match_origin_as_fallback`). README「枠（iframe）の中」 has the reasons. What to keep in mind:
+
+- `start.js` waits in a frame until Japanese text appears that would be shown (not in scripts, styles or the title) and until the frame has a size. Before that a frame must not touch `browser.*`, load anything or wake the background: pages have dozens of ad frames.
+- The site list follows the main page, never the frame's own address (`mainSite`): the top window if it can be read, else the last of `location.ancestorOrigins`, else the background (`main`), which asks `top.js` in frame 0. After an update Chrome leaves open tabs without a `top.js`, so do not rely on it alone. It runs at `document_start` because a frame can be ready before its page. No `tab.url`: Chrome wants a permission for it.
+- In `popup.js`, questions go to frame 0 only (`MAIN`), changes (`apply`, `explain`) to all frames. Send the wanted state, not "toggle": frames come and go.
+- Frames that are rich-text editors must keep the original text, because it gets saved. Once a frame (`edited`) or an element in it (`EDITED`) has been editable, it is never converted again: editors go read-only while saving and then hand out what the frame shows.
+- Frames of the same origin share `COPIES` with the outermost page (`pool`, `lend`, `borrow`), because pages copy converted text into frames and back. Their content scripts cannot see each other's variables, so this goes through `CustomEvent`s with strings.
+- `document.open()` removes every listener on the window and the document but not the observer: put new listeners into `listen()` (in `content.js` and `explain.js`).
+- The background pauses while converting for a frame (`each`), so nothing in `answer()` may rely on module state across an `await`.
 
 **Explanation (`explain.js`):** when the user switches it on, it asks the background for `SK.explainRun` (same output as `convertRun`, plus which characters came from which word and rule) and shows the changes with CSS highlights and a card outside `body`. A new `rule` name needs a label in `RULES` there.
 
@@ -89,7 +104,7 @@ Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい�
 
 **Engine (`src/engine/`):** plain scripts that attach to a global `SK` object, so load order matters. `SK.convert` (one string), `SK.convertRun` (several nodes) and `SK.convertRuby` (furigana, looked up by its base kanji) are the entry points. The first two go through these steps, in this order:
 
-1. `SK.analyze` in `convert.js`: expand 踊り字 → kuromoji tokens → rules for each token with the tables in `dict.js` and `lexicon.js` → okurigana table (`SK.OKURI`) → `SK.FALLBACK` words → small kana to full size → context model (`context.js`) → homophone model (`sense.js`) → old-book spellings (`SK.commonApply` in `ruby.js`) → names (`names.js`) → restore 踊り字.
+1. `SK.analyze` in `convert.js`: expand 踊り字 → hide an emphatic っ・ー・ぅ at the end of a phrase (`hideEmphasis`; same length, put back at the end) → kuromoji tokens → rules for each token with the tables in `dict.js` and `lexicon.js` → okurigana table (`SK.OKURI`) → `SK.FALLBACK` words → small kana to full size → context model (`context.js`) → homophone model (`sense.js`) → kana words with only one possible spelling (`lone.js`) → old-book spellings (`SK.commonApply` in `ruby.js`) → names (`names.js`) → restore the emphatic endings and 踊り字.
 2. Then the optional styles: 合略仮名/変体仮名, `kyuji.js`, `oldwords.js`, `kata.js`.
 
 All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, … }`, one per token):
@@ -109,6 +124,7 @@ All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, �
 | `ruby-table.js`, `kata-table.js`, `oldwords-table.js` | `train/rubytable.py`, `train/katakana.py`, `train/oldwords.py` |
 | `common-table.js` | `train/common.py` |
 | `names-table.js` | `node train/names.cjs src/engine/names-table.js` (from IPADIC and `ruby-table.js`; rerun after changing the latter) |
+| `lone-table.js` | `node train/lone.cjs src/engine/lone-table.js` (same sources; words and exceptions chosen by hand are in `HAND`, `THREE` and `MORE` at the top of the script) |
 
 The training pipelines need large downloads that are not in the repository; README.md lists the full command sequence for each. The feature code exists twice, in Python and in JavaScript (`winmodel.py` ↔ `context.js`, `sensemodel.py` ↔ `sense.js`), and both sides must stay identical.
 
@@ -121,6 +137,7 @@ The training pipelines need large downloads that are not in the repository; READ
 - **迷ったら変えない:** when a conversion is uncertain, leave the text unchanged. A wrong change is worse than a missed one.
 - Never replace kanji with kana: 居る stays 居る, not ゐる.
 - Default spellings and 旧字体 follow the dictionaries, also where old books mostly print another form. Forms chosen by counting old books belong to the setting 「昔の本に多い綴りを優先する」 (`common-table.js`; `era` in `kyuji-table.js`), which is part of the preset 戦前の本.
+- 居る after a person without a particle or after a pause (先生いる？, そこに……いる) needs a known continuation: `SK.IRU_TAIL` / `SK.ORU_TAIL` in `lexicon.js`, used by `iruOk` and `acrossPause` in `convert.js`. `SK.LIVING` lists the words for people and animals, `PLACE` the places. Everything else stays unchanged (今すぐ, 痛がる, 板チョコ, 要る).
 - To add or block a word, use the `MANUAL_*` tables in `build-dict.cjs` (`null` = never change) and rebuild. `lexicon.js` holds simple overrides of a whole token and `SK.PHRASE`: words decided by the neighbouring characters, whatever the tokenizer does (`SK.PHRASE_NAMES`: the same for place names, only with the names setting; later entries win; `0` = leave unchanged). Add a case to `test-engine.cjs`, including look-alikes that must stay unchanged; plain word lists go into `data/test-words.json`.
 
 ## Changes that touch several files
