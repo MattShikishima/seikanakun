@@ -1,0 +1,52 @@
+#!/bin/sh
+# start.sh — サーバーと LunaTranslator を一緒に始める(Linux と Wine 用)。LunaTranslator を終えると、ここで始めたサーバーも止まる。
+#
+#   luna/start.sh LunaTranslatorのフォルダー [サーバーの引数…]
+#   例: WINEPREFIX=~/.wine-vn luna/start.sh ~/LunaTranslator_x64 --kyuji
+#
+#   フォルダーは環境変数 LUNA_DIR でもよい。Wine の命令は WINE(はじめは wine)、置き場所は WINEPREFIX で選ぶ。
+#   selfbuild.py は、無い時・ひな形のままの時・正仮名くんの古い版の時だけ写す。自分で書いた物には触らない。
+set -u
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+if [ $# -gt 0 ] && [ "${1#--}" = "$1" ]; then LUNA_DIR=$1; shift; fi
+if [ -z "${LUNA_DIR:-}" ]; then echo "使い方: luna/start.sh LunaTranslatorのフォルダー [サーバーの引数…]" >&2; exit 1; fi
+if [ ! -f "$LUNA_DIR/LunaTranslator.exe" ]; then echo "LunaTranslator.exe がありません: $LUNA_DIR" >&2; exit 1; fi
+for c in node "${WINE:-wine}"; do command -v "$c" >/dev/null 2>&1 || { echo "$c が見つかりません" >&2; exit 1; }; done
+
+# selfbuild.py を写す
+to=$LUNA_DIR/userconfig/selfbuild.py
+template=0d2eb5a927a1955c96adcd7973bed4100e4ff040ab704df5fd73b5414223d8c2   # LunaTranslator 12.1.4 のひな形
+if [ ! -s "$to" ] || grep -q '正仮名くん' "$to" || [ "$(tr -d '\r' <"$to" | sha256sum | cut -d' ' -f1)" = "$template" ]; then
+  if ! cmp -s "$here/selfbuild.py" "$to"; then
+    mkdir -p "$LUNA_DIR/userconfig" || exit 1
+    if [ -s "$to" ]; then cp -p "$to" "$to.old" || exit 1; fi
+    cp "$here/selfbuild.py" "$to" || exit 1
+    echo "selfbuild.py を写しました: $to"
+  fi
+else
+  echo "userconfig/selfbuild.py は正仮名くんの物ではないので、そのままにします。使うには luna/selfbuild.py に置き換えてください。" >&2
+fi
+
+# サーバー。もう動いていれば、それを使う
+url=http://127.0.0.1:17871/
+answers() { node -e 'fetch(process.argv[1]).then((r) => r.json()).then((j) => process.exit(j.name === "seikanakun" ? 0 : 1), () => process.exit(1))' "$url"; }
+server=
+if answers; then
+  echo "動いているサーバーを使います。引数は、そのサーバーの物のままです。"
+else
+  node "$here/server.cjs" "$@" & server=$!
+  trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null' EXIT
+  trap 'exit 130' INT TERM HUP
+  n=0
+  until answers; do
+    kill -0 "$server" 2>/dev/null || exit 1   # 理由はサーバーが出している
+    n=$((n + 1)); [ "$n" -lt 60 ] || { echo "サーバーが始まりません" >&2; exit 1; }
+    sleep 0.5
+  done
+fi
+
+(cd "$LUNA_DIR" && "${WINE:-wine}" LunaTranslator.exe)
+# もう動いていた LunaTranslator は、新しい方をすぐに終わらせる。その時も、動いている方が終わるまでサーバーを止めない。
+# (Linux のプロセスの名前は 15 字まで)
+while [ -n "$server" ] && pgrep -u "$(id -u)" '^LunaTranslator' >/dev/null 2>&1; do sleep 2; done

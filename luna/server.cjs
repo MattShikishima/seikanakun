@@ -1,74 +1,283 @@
 #!/usr/bin/env node
 // server.cjs — LunaTranslator の埋め込み翻訳から使う、変換だけの小さなサーバー(試験中)。使い方は luna/README.md。
 //
-//   node luna/server.cjs [--port N] [--unicode] [--kyuji --oldwords --common --odoriji] [--no-sense --no-names --no-kata --no-model]
+//   node luna/server.cjs [--port N] [--unicode] [--kyuji --oldwords --common --odoriji] [--no-sense --no-names --no-kata --no-model] [--data DIR | --no-save]
 //
-//   POST /convert  {"text": "…"} → {"text": "…"}
-//   GET  /         動いているかの確認(版数と設定)
+//   POST /convert  {"text": "…", "game"?, "plugin"?} → {"text": "…", "hello"?}   selfbuild.py から。hello: 設定を知らせてほしい
+//   POST /hello    LunaTranslator の設定とゲームの知らせ(selfbuild.py の report)
+//   GET  /         ブラウザには頁(page.html)、ほかには版数と設定
+//   GET  /state, POST /do   頁からだけ(合い言葉が要る)
 //
-//   127.0.0.1 だけで待ち受けるので、ほかの機器からは使えない。文は保存も送信もしない。
+//   127.0.0.1 だけで待ち受けるので、ほかの機器からは使えない。よそのサイトのページからの要求も断る(foreign)。
+//   文はどこにも送らない。最近の文はメモリーにだけ置き、書き残すのは「違ふ」を押した文と、頁で決めた設定・名前だけ(store.cjs)。
 "use strict";
+const crypto = require("crypto");
+const fs = require("fs");
 const http = require("http");
-const { load } = require("./engine.cjs");
-const { convertLine } = require("./convert-line.cjs");
+const path = require("path");
+const { load, ROOT } = require("./engine.cjs");
+const { convertLine, nameFinder, parse, LUNA_MARKS } = require("./convert-line.cjs");
+const { openStore, defaultDir } = require("./store.cjs");
+const { advice, hookKind } = require("./advice.cjs");
 
 const PORT = 17871;            // selfbuild.py の URL と合わせる
 const MAX_BODY = 64 * 1024;
 // 同じ記号が続く文は遅く、2000 字で 0.6 秒ほどかかる。これより長いと selfbuild.py の待つ時間(1 秒)に間に合わない。
 // LunaTranslator が埋め込むのは 1000 バイトまでなので、これで足りる
 const MAX_CHARS = 2000;
+const KEEP_LINES = 200;        // 頁に出す最近の文
+const KEEP_OUTPUTS = 5000;     // 自分の変換した文を覚えておく数
+const MAX_NAMES = 200;         // 1 つのゲームの名前の数
+const NAME = /^[ぁ-ゖァ-ヺー一-鿿㐀-䶿々〆ヶ・＝]{2,20}$|^[一-鿿㐀-䶿]$/;
+const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 
 // 既定は拡張機能(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。
 // 合略仮名・変体仮名は、ゲームのフォントではまず表示できないので用意しない。
 const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 
+// 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている
+const PROBE = "甲ゐゑヰヱヂヅ　乙學國澤　丙步每歷　丁";
+
 function parseArgs(args) {
-  const opts = { ...DEFAULTS, charset: "sjis" };
-  let port = PORT;
+  const opts = { ...DEFAULTS, charset: "sjis" }, given = {};
+  let port = PORT, data = defaultDir();
   for (let i = 0; i < args.length; i++) {
     const a = args[i], m = /^--(no-)?([a-z]+)$/.exec(a);
     if (a === "--port") {
       port = Number(args[++i]);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port には 0〜65535 の数を付けてください");
-    } else if (a === "--unicode") opts.charset = "unicode";
-    else if (m && m[2] in DEFAULTS) opts[m[2]] = !m[1];
+    } else if (a === "--data") {
+      data = args[++i];
+      if (!data) throw new Error("--data にはフォルダーを付けてください");
+      data = path.resolve(data);
+    } else if (a === "--no-save") data = null;
+    else if (a === "--unicode") given.charset = "unicode";
+    else if (m && Object.hasOwn(DEFAULTS, m[2])) given[m[2]] = !m[1];
     else throw new Error(`知らない引数です: ${a}`);
   }
-  return { opts, port };
+  return { opts: { ...opts, ...given }, given, port, data };
 }
 
-function createServer(engine, opts) {
-  return http.createServer((req, res) => {
-    const send = (status, body) => {
-      const buf = Buffer.from(JSON.stringify(body));
-      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": buf.length });
+// 頁で変えて残した設定のうち、知っているものだけ
+function known(saved) {
+  const out = {};
+  for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === "boolean") out[k] = saved[k];
+  if (saved.charset === "sjis" || saved.charset === "unicode") out.charset = saved.charset;
+  return out;
+}
+
+// 訳の札に出す規則の名前は、拡張機能(explain.js)の表を使う
+function ruleNames() {
+  const m = /const RULES = (\{[^]*?\n  \});/.exec(fs.readFileSync(path.join(ROOT, "src/explain.js"), "utf8"));
+  return m ? new Function("return " + m[1])() : {};
+}
+
+// ---- 変換と、その記録 --------------------------------------------------------------------
+function createBridge(engine, opts, store = openStore(null)) {
+  const state = {
+    opts: { ...opts }, probe: false, current: "", next: 1, lines: [], infos: new Map(), counts: new Map(), old: false, last: 0,
+    labels: new Map(),   // ゲームごとの、名札にあった名前と回数。頁で名前の候補に出すだけで、変換には使わない
+    outputs: new Map()   // 自分の変換した文。ゲームが履歴などで送り返して来た時に、もう一度変換しない
+  };
+  const count = (id) => { if (!state.counts.has(id)) state.counts.set(id, { all: 0, changed: 0, same: 0, own: 0, failed: 0, slowest: 0 }); return state.counts.get(id); };
+  const optsFor = (id) => { const g = store.game(id); return { ...state.opts, ...(g.charset ? { charset: g.charset } : {}), nameList: g.names }; };
+
+  // 履歴では行ごとに送り返されることもあるので、変わった行も 1 つずつ覚える
+  const remember = (src, out) => {
+    const a = src.split("\n"), b = out.split("\n");
+    for (const l of new Set([out, ...(a.length === b.length ? b.filter((x, i) => x !== a[i]) : [])])) {
+      const k = l.trim();
+      if (k.length < 2) continue;
+      state.outputs.delete(k); state.outputs.set(k, true);
+    }
+    while (state.outputs.size > KEEP_OUTPUTS) state.outputs.delete(state.outputs.keys().next().value);
+  };
+  const own = (s) => state.outputs.has(s.trim());
+
+  function noteLabels(text, id) {
+    if (!state.labels.has(id)) state.labels.set(id, new Map());
+    const seen = state.labels.get(id);
+    for (const it of parse(text)) {
+      const m = it.type === "label" && /[ぁ-ゖァ-ヺー]{2,10}(?=[^ぁ-ゖァ-ヺー]*$)/.exec(it.raw);
+      if (m && KANA_NAME.test(it.raw.replace(/^[^ぁ-ゖァ-ヺー一-鿿]+|[^ぁ-ゖァ-ヺー一-鿿]+$/g, "")) && (seen.has(m[0]) || seen.size < 300)) seen.set(m[0], (seen.get(m[0]) || 0) + 1);
+    }
+  }
+  function candidates(id) {
+    const have = new Set(store.game(id).names.map((n) => n.name)), info = state.infos.get(id), seen = state.labels.get(id) || new Map();
+    const fromLuna = (info ? info.names : []).flatMap((n) => n.split(/[ 　・＝]/));
+    return [...new Set([...[...seen].sort((a, b) => b[1] - a[1]).map(([n]) => n), ...fromLuna])].filter((n) => KANA_NAME.test(n) && !have.has(n)).slice(0, 40);
+  }
+
+  function probeLine(text, id) {
+    const marks = LUNA_MARKS.flatMap((re) => text.match(re) || []).join(""), info = state.infos.get(id);
+    // 元の文の上に書くフックでは、長くするとゲームのほかの所を壊す
+    const over = !!info && (info.hooks || []).some(([code]) => hookKind(code).overwrite);
+    return (over ? PROBE.slice(0, Math.max(0, text.length - marks.length)) : PROBE) + marks;
+  }
+
+  function convert(text, { game = "", plugin } = {}) {
+    const c = count(game), t0 = process.hrtime.bigint();
+    state.last = Date.now(); state.old = plugin === undefined;
+    if (game) state.current = game;
+    let out, kind;
+    try {
+      if (state.probe) { out = probeLine(text, game); kind = "probe"; }
+      else if (own(text)) { out = text; kind = "own"; }
+      else { out = convertLine(text, engine, optsFor(game)); kind = out === text ? "same" : "changed"; if (kind === "changed") remember(text, out); }
+    } catch (e) { out = null; kind = "failed"; console.error("[正仮名くん] 変換に失敗しました:", e); }
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    if (kind === "same" || kind === "changed") noteLabels(text, game);
+    c.all++; if (kind !== "probe") c[kind]++; c.slowest = Math.max(c.slowest, ms);
+    state.lines.push({ id: state.next++, game, src: text, out: out === null ? text : out, kind, ms: Math.round(ms * 10) / 10 });
+    if (state.lines.length > KEEP_LINES) state.lines.shift();
+    return out;
+  }
+
+  // 頁に出す時に初めて、変えた所の訳を調べる
+  function explained(l) {
+    if (l.why) return l;
+    l.why = [];
+    if (l.kind === "changed") {
+      const why = [];
+      if (convertLine(l.src, engine, optsFor(l.game), why) === l.out) l.why = why.map(({ at, len, from, to, rules, base, p, word }) => ({ at, len, from, to, rules, base, p, word }));
+    }
+    return l;
+  }
+
+  function hello(info) {
+    const text = (v, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
+    const clean = {
+      plugin: Number(info.plugin) || 0, game: text(info.game), title: text(info.title), engine: text(info.engine, 80), luna: text(info.luna, 40),
+      hooks: (Array.isArray(info.hooks) ? info.hooks : []).slice(0, 50).filter((h) => Array.isArray(h) && typeof h[0] === "string").map((h) => [h[0].slice(0, 300), Number(h[1]) || 0]),
+      names: (Array.isArray(info.names) ? info.names : []).slice(0, 300).filter((n) => typeof n === "string" && n.length <= 30),
+      settings: info.settings && typeof info.settings === "object" ? info.settings : {}
+    };
+    state.infos.set(clean.game, clean);
+    if (clean.game) state.current = clean.game;
+    const g = store.game(clean.game);
+    if (clean.title) g.title = clean.title;
+  }
+
+  function view(since) {
+    const id = state.current, info = state.infos.get(id) || null, g = store.game(id);
+    return {
+      settings: optsFor(id), probe: state.probe, last: state.last, old: state.old, saves: !!store.dir,
+      game: { id, title: g.title, names: g.names.map((n) => ({ ...n, words: finder().words(n.name), common: finder().common(n.name) })), candidates: candidates(id) }, info,
+      advice: advice(info, optsFor(id)), hooks: info ? info.hooks.map(([code, role]) => ({ code, role, ...hookKind(code) })) : [],
+      counts: count(id), lines: state.lines.filter((l) => l.id > since).map(explained)
+    };
+  }
+
+  const finder = () => nameFinder(engine);
+  const actions = {
+    // 名前を足す・直す(always: 語と紛れる所でも名前と見る)・外す
+    name({ name, always, remove }) {
+      if (typeof name !== "string" || !NAME.test(name)) return false;
+      if (always && finder().common(name)) return false;
+      const g = store.game(state.current), i = g.names.findIndex((n) => n.name === name);
+      if (remove) { if (i < 0) return false; g.names.splice(i, 1); }
+      else if (i >= 0) g.names[i].always = !!always;
+      else if (g.names.length < MAX_NAMES) g.names.push({ name, always: !!always });
+      else return false;
+      store.saveGame(g);
+      state.outputs.clear();
+      return true;
+    },
+    set({ key, value }) {
+      if (key === "charset" && (value === "sjis" || value === "unicode")) {   // 字の種類はゲームで決まる
+        if (state.current) { const g = store.game(state.current); g.charset = value; store.saveGame(g); } else state.opts.charset = value;
+      } else if (Object.hasOwn(DEFAULTS, key) && typeof value === "boolean") {
+        state.opts[key] = value;
+        store.saveSettings({ ...known(store.settings()), [key]: value });
+      } else return false;
+      state.outputs.clear();   // 前の設定で変えた文も、新しい設定で変えられるように
+      return true;
+    },
+    probe({ value }) { state.probe = !!value; return true; },
+    wrong({ id, at, want }) {
+      const l = state.lines.find((x) => x.id === id), m = l && explained(l).why.find((x) => x.at === at);
+      if (!l || (at !== undefined && !m)) return false;
+      // 拡張機能の控え(explain.js の note)と同じ形
+      const parts = m ? l.why.filter((x) => x.word === m.word) : [], end = m && parts.at(-1);   // 制御記号で割れた語(思\C[1]い)は、記号を除いて 1 つにする
+      const s = m ? l.out.slice(0, parts[0].at) + "【" + m.from + "】" + l.out.slice(end.at + end.len) : l.src;
+      store.addWrong({ s, to: m ? m.to : l.out, rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? want.slice(0, 300) : "", v: engine.version, game: store.game(l.game).title });
+      return true;
+    },
+    forget() { state.lines.length = 0; return true; }
+  };
+  return { convert, hello, view, act: (body) => (Object.hasOwn(actions, body.what) ? actions[body.what](body) : false), state, store };
+}
+
+// ---- HTTP ------------------------------------------------------------------------------
+function createServer(engine, opts, { store } = {}) {
+  const bridge = createBridge(engine, opts, store), token = crypto.randomBytes(18).toString("base64url");
+  const pluginVersion = Number((/^VERSION = (\d+)$/m.exec(fs.readFileSync(path.join(__dirname, "selfbuild.py"), "utf8")) || [])[1]);
+  const page = fs.readFileSync(path.join(__dirname, "page.html"), "utf8");
+  const facts = { version: engine.version, probe: PROBE, plugin: pluginVersion, rules: ruleNames(), token, data: bridge.store.dir };
+
+  const server = http.createServer((req, res) => {
+    const send = (status, body, type = "application/json; charset=utf-8", more = {}) => {
+      const buf = Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
+      res.writeHead(status, { "Content-Type": type, "Content-Length": buf.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...more });
       res.end(buf);
     };
-    const url = req.url.split("?")[0];
-    if (req.method === "GET" && url === "/") return send(200, { name: "seikanakun", version: engine.version, settings: opts });
-    if (req.method !== "POST" || url !== "/convert") return send(404, { error: "not found" });
+    const url = req.url.split("?")[0], key = req.method + " " + url;
+    if (foreign(req, server)) return send(403, { error: "forbidden" });
+    const secret = () => { const t = Buffer.from(String(req.headers["x-token"] || "")), u = Buffer.from(token); return t.length === u.length && crypto.timingSafeEqual(t, u); };
+
+    if (key === "GET /") {
+      if (!/text\/html/.test(req.headers.accept || "")) return send(200, { name: "seikanakun", version: engine.version, settings: bridge.state.opts });
+      const nonce = crypto.randomBytes(12).toString("base64");
+      return send(200, page.replaceAll("{{nonce}}", nonce).replace("{{facts}}", () => JSON.stringify(facts).replace(/</g, "\\u003c")), "text/html; charset=utf-8", {
+        "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin"
+      });
+    }
+    if (key === "GET /state") {
+      if (!secret()) return send(403, { error: "reload" });
+      return send(200, bridge.view(Number(new URL(req.url, "http://x").searchParams.get("since")) || 0));
+    }
+    if (key !== "POST /convert" && key !== "POST /hello" && key !== "POST /do") return send(404, { error: "not found" });
+
     const chunks = [];
     let size = 0;
     req.on("data", (c) => { size += c.length; if (size <= MAX_BODY) chunks.push(c); });
     req.on("end", () => {
       if (size > MAX_BODY) return send(413, { error: "too large" });
-      let text;
-      try { text = JSON.parse(Buffer.concat(chunks).toString("utf8")).text; } catch { /* 下で 400 */ }
-      if (typeof text !== "string") return send(400, { error: 'expected {"text": "..."}' });
-      if (text.length > MAX_CHARS) return send(413, { error: "too long" });
-      try { send(200, { text: convertLine(text, engine, opts) }); }
-      catch (e) { console.error("[正仮名くん] 変換に失敗しました:", e); send(500, { error: "conversion failed" }); }
+      let body = null;
+      try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { /* 下で 400 */ }
+      if (!body || typeof body !== "object") return send(400, { error: "expected JSON" });
+      try {
+        if (url === "/hello") { bridge.hello(body); return send(200, {}); }
+        if (url === "/do") return secret() ? (bridge.act(body) ? send(200, {}) : send(400, { error: "bad request" })) : send(403, { error: "reload" });
+        const { text } = body, game = typeof body.game === "string" ? body.game.slice(0, 300) : "";
+        if (typeof text !== "string") return send(400, { error: 'expected {"text": "..."}' });
+        if (text.length > MAX_CHARS) return send(413, { error: "too long" });
+        const out = bridge.convert(text, { game, plugin: body.plugin });
+        if (out === null) return send(500, { error: "conversion failed" });
+        send(200, body.plugin !== undefined && !bridge.state.infos.has(game) ? { text: out, hello: true } : { text: out });
+      } catch (e) { console.error("[正仮名くん]", e); send(500, { error: "failed" }); }
     });
   });
+  server.bridge = bridge;
+  return server;
+}
+
+// よそのサイトから: 名前を 127.0.0.1 に向けたサイト(DNS rebinding)は Host で、ふつうのサイトのページは Origin と Sec-Fetch-Site で分かる
+function foreign(req, server) {
+  const address = server.address(), port = address && address.port, host = req.headers.host, origin = req.headers.origin, site = req.headers["sec-fetch-site"];
+  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}` && !(port === 80 && (host === "127.0.0.1" || host === "localhost"))) return true;
+  return (origin !== undefined && origin !== `http://${host}`) || (site !== undefined && site !== "same-origin" && site !== "none");
 }
 
 async function main() {
   let args;
   try { args = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
-  const { opts, port } = args;
-  const engine = await load({ sense: opts.sense });
+  const { port, given } = args, store = openStore(args.data), opts = { ...args.opts, ...known(store.settings()), ...given };
+  const engine = await load({ sense: true });
+  nameFinder(engine).prepare();   // 1 秒ほどかかるので、ゲームの文が来る前に済ませる
   convertLine("準備の変換をしている。", engine, opts);   // 表の展開を先に済ませ、最初の文を待たせない
-  const server = createServer(engine, opts);
+  const server = createServer(engine, opts, { store });
   server.on("error", (e) => {
     console.error(e.code === "EADDRINUSE" ? `ポート ${port} は使われています。もう動いているか、--port で別の番号にしてください(selfbuild.py の URL も合わせる)` : String(e));
     process.exit(1);
@@ -76,9 +285,10 @@ async function main() {
   server.listen(port, "127.0.0.1", () => {
     const on = Object.keys(DEFAULTS).filter((k) => opts[k]).join("・");
     console.log(`正仮名くん ${engine.version} http://127.0.0.1:${server.address().port}/  設定: ${on} / 文字: ${opts.charset}  (終わる時は Ctrl+C)`);
+    console.log("ブラウザで上の番地を開くと、つながり具合・設定・最近の文が見られます。");
   });
 }
 
 if (require.main === module) main().catch((e) => { console.error("起動できませんでした:", e); process.exit(1); });
 
-module.exports = { createServer, parseArgs, DEFAULTS };
+module.exports = { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE };

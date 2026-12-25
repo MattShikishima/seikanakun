@@ -2,19 +2,172 @@
 #
 #   このファイルを LunaTranslator の userconfig/selfbuild.py に置く。設定の仕方は luna/README.md。
 #
-#   サーバーが動いていない時や遅い時に、元の文を返してはいけない。ゲームの側のフックが「翻訳」として覚えてしまい、
-#   ゲームを起動し直すまでその文が変わらなくなる。例外にすれば、その場は元の文が表示され、次に出た時にまた変換できる。
+#   返事の使い分け(LunaTranslator 12.1.4.11 で確かめた):
+#     文     ゲームに書き戻され、ゲームの側のフックが、ゲームを終えるまで覚える
+#     ""     ゲームは待たずに元の文を出す。何も覚えない。変えなくてよい文と、サーバーが止まっている時に使う。
+#            変わらない文まで覚えさせると、まれに別の文と取り違えられる(覚える鍵が弱い)。模擬では取り違えの 9 割が消えた
+#   "" を返すと、ほかの翻訳もオンの時はそちらの訳がゲームに出てしまう。だから、これが優先(または唯一)の時だけ使う。
+import time
+
 from translator.basetranslator import basetrans
 
-URL = "http://127.0.0.1:17871/convert"
+VERSION = 2
+URL = "http://127.0.0.1:17871/"
 
 # (接続, 返事) の秒数。LunaTranslator の requests は数を 1 つだけ渡すと返事を待つ時間が無制限になるので、必ず 2 つ書く。
 # ゲームは「翻訳待ち時間」(既定 2 秒)まで止まって待つので、合わせてそれより短くする。
-TIMEOUT = (0.5, 1.0)
+TIMEOUT = (0.4, 1.0)
+
+# クラスは作り直されることがあるので、覚えておくことはモジュールに置く
+STATE = {"wait": 0, "until": 0, "sent": None, "asked": {}, "luna": None}
+
+
+def quiet(get, other=None):
+    """LunaTranslator の中の名前は版で変わる。読めなければ other にして、変換は続ける。"""
+    try:
+        return get()
+    except Exception:
+        return other
+
+
+def config():
+    from myutils.config import globalconfig
+
+    return globalconfig
+
+
+def textsource():
+    import gobject
+
+    return gobject.base.textsource
+
+
+def sole():
+    """これが優先(または唯一)の翻訳か。"""
+
+    def get():
+        import gobject
+
+        return config().get("toppest_translator") == "selfbuild" or set(gobject.base.translators) == {"selfbuild"}
+
+    return quiet(get, False)
+
+
+def embedding():
+    """組み込みを使っているか。使っていなければ LunaTranslator の窓に出すための翻訳なので、変わらない文も返す。"""
+    return bool(quiet(lambda: textsource().hconfig.get("embedablehook")))
+
+
+def game():
+    def get():
+        import gobject
+
+        return gobject.base.gameuid
+
+    uid = quiet(get)
+    return str(uid) if uid else ""
+
+
+def report(trans):
+    """設定の間違いをサーバーの頁(http://127.0.0.1:17871/)に出すための知らせ。文は入れない。"""
+
+    def title():
+        from myutils.config import savehook_new_data
+
+        return savehook_new_data[game()].get("title", "")
+
+    def names():
+        from myutils.config import savehook_new_data
+
+        return [str(x["key"]) for x in savehook_new_data[game()].get("namemap2", []) if x.get("key")][:300]
+
+    def normalize():
+        from myutils.config import postprocessconfig, savehook_new_data
+
+        own = savehook_new_data.get(game(), {})  # テキスト処理は、ゲームごとの設定にもできる
+        conf = postprocessconfig if own.get("textproc_follow_default", True) else own["save_text_process_info"]["postprocessconfig"]
+        return bool(conf["fulltohalf"]["use"] and conf["fulltohalf"].get("isExUse"))
+
+    def others():
+        import gobject
+
+        return len([k for k in gobject.base.translators if k != "selfbuild"])
+
+    def version():
+        import NativeUtils
+        from myutils.utils import getcurrexe
+
+        return ".".join(str(x) for x in NativeUtils.QueryVersion(getcurrexe()))
+
+    if STATE["luna"] is None:
+        STATE["luna"] = quiet(version, "")
+    embed = quiet(lambda: textsource().embedconfig, {}) or {}
+    return {
+        "plugin": VERSION,
+        "luna": STATE["luna"],
+        "game": game(),
+        "title": quiet(title, ""),
+        "engine": quiet(lambda: str(textsource().engine), ""),
+        "hooks": quiet(lambda: [[str(h[0]), int(h[3])] for h in textsource().hconfig.get("embedablehook", [])], []),
+        "names": quiet(names, []),
+        "settings": {
+            "preferred": quiet(lambda: config().get("toppest_translator") == "selfbuild"),
+            "others": quiet(others),
+            "autorun": quiet(lambda: bool(config().get("autorun", True))),
+            "samelang": quiet(lambda: str(trans.srclang_1) == str(trans.tgtlang_1)),
+            "normalize": quiet(normalize),
+            "displaymode": quiet(lambda: int(embed.get("displaymode", 0))),
+            "cleartext": quiet(lambda: bool(embed.get("clearText", False))),
+            "kanji": quiet(lambda: bool(embed.get("trans_kanji", False))),
+            "limit": quiet(lambda: bool(embed.get("limittextlength_use", False))),
+            "font": quiet(lambda: str(embed.get("changefont_font", "")) if embed.get("changefont", False) else ""),
+            "wait": quiet(lambda: float(embed.get("timeout_translate", 2))),
+        },
+    }
 
 
 class TS(basetrans):
-    def translate(self, content):
-        res = self.proxysession.post(URL, json={"text": content}, timeout=TIMEOUT)
+    def _fythread(self):
+        # LunaTranslator は、失敗のたびにこのクラスを作り直し、使わないスレッドを 1 つずつ残す。何もせずに終わらせる
+        pass
+
+    def post(self, path, data):
+        res = self.proxysession.post(URL + path, json=data, timeout=TIMEOUT)
         res.raise_for_status()
-        return res.json()["text"]
+        return res.json()
+
+    def tell(self, force):
+        info = report(self)
+        if force or info != STATE["sent"]:
+            self.post("hello", info)
+            STATE["sent"] = info
+
+    def translate(self, content):
+        now, only = time.time(), sole()
+        if only and now < STATE["until"]:
+            return ""  # サーバーが止まっている間は、1 行ごとに待たせない
+        try:
+            res = self.post("convert", {"text": content, "game": game(), "plugin": VERSION})
+            text, same = res["text"], res["text"] == content
+        except Exception:
+            # 元の文を返してはいけない(フックが覚えて、ゲームを終えるまで変わらなくなる)
+            first = not STATE["wait"]
+            STATE["wait"] = min(max(STATE["wait"] * 2, 1), 8)
+            STATE["until"] = time.time() + STATE["wait"]
+            if first or not only:
+                raise Exception("正仮名くんのサーバーから返事がありません。luna/server.cjs が動いてゐるか見てください")
+            return ""
+        STATE["wait"] = STATE["until"] = 0
+        quiet(lambda: self.tell(res.get("hello")))
+        if same and only and embedding() and not self.repeated(content, now):
+            return ""
+        return text
+
+    def repeated(self, content, now):
+        """同じ文を 1 秒に 3 回きかれたら、毎こま描き直すフック。その時だけは覚えさせる。"""
+        asked = STATE["asked"]
+        times = [t for t in asked.get(content, []) if now - t < 1] + [now]
+        if len(asked) > 200:
+            asked.clear()
+        asked[content] = times
+        return len(times) >= 3

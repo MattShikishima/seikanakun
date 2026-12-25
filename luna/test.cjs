@@ -5,7 +5,11 @@ const fs = require("fs");
 const path = require("path");
 const { load, ROOT } = require("./engine.cjs");
 const { convertLine, sameMarks, sjisChars } = require("./convert-line.cjs");
-const { createServer, parseArgs, DEFAULTS } = require("./server.cjs");
+const { createServer, parseArgs, known, ruleNames, DEFAULTS, PROBE } = require("./server.cjs");
+const { openStore, defaultDir } = require("./store.cjs");
+const { advice, hookKind } = require("./advice.cjs");
+const http = require("http");
+const os = require("os");
 const { CASES, GAPS } = require("./vn-cases.cjs");
 const show = process.argv.includes("--show");
 
@@ -141,8 +145,11 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームでは表示できない
     const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
     check("既定の設定が src/content.js と同じ", sorted(DEFAULTS), sorted(ext));
-    check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, port: 80 });
-    for (const a of [["--kyuuji"], ["--port", "x"], ["--port"]]) { let e = null; try { parseArgs(a); } catch (x) { e = x; } check(`引数の誤り ${a}`, e !== null, true); }
+    check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null });
+    check("残した設定のうち知っているものだけ", known({ kyuji: true, names: "x", charset: "ebcdic", constructor: true }), { kyuji: true });
+    check("書く場所", [defaultDir({ XDG_STATE_HOME: "/s" }, "linux"), defaultDir({ XDG_STATE_HOME: "s" }, "linux") === path.join(os.homedir(), ".local/state/seikanakun-luna")], [path.join("/s", "seikanakun-luna"), true]);
+    check("規則の名前(src/explain.js の RULES)", ["particle", "phrase", "kyuji"].every((k) => ruleNames()[k]), true);
+    for (const a of [["--kyuuji"], ["--port", "x"], ["--port"], ["--data"]]) { let e = null; try { parseArgs(a); } catch (x) { e = x; } check(`引数の誤り ${a}`, e !== null, true); }
   }
 
   // サーバー
@@ -164,6 +171,127 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     check("同時の要求", many.every(([s, b], i) => s === 200 && b.text === `${i}と言ふ`), true);
     server.closeAllConnections();
     server.close();
+  }
+
+  // 訳を調べながら変換しても結果は同じで、位置も合う
+  {
+    let bad = 0;
+    const srcs = [...Object.values(MARKUP).flat().map((x) => x[0]), ...Object.values(CASES).flat().map((x) => x[0]), ...fuzz(1500)];
+    for (const o of [base, { ...base, kyuji: true, oldwords: true, odoriji: true, charset: "unicode" }]) for (const s of srcs) {
+      const why = [], out = convertLine(s, engine, o, why);
+      n++;
+      if ((out !== convertLine(s, engine, o) || why.some((m) => !m.len || m.at + m.len > out.length || !m.rules.length && !m.base) || (out === s && why.length)) && bad++ < 5) fails.push(`[変換の訳] ${JSON.stringify(s)} → ${JSON.stringify(out)} ${JSON.stringify(why).slice(0, 200)}`);
+    }
+    const why = [];
+    convertLine("【かおり】\n「思\\C[1]い出、今日《きょう》いる？」", engine, base, why);
+    check("変換の訳の中身", why.map((m) => [m.from, m.to]), [["思い出", "思ひ出"], ["思い出", "思ひ出"], ["きょう", "けふ"], ["いる", "ゐる"]]);
+  }
+
+  // 名前の一覧: 名前と分かる所は書いてあるとおりに残し、同じ形のふつうの語は、一覧が無い時と同じに変える
+  {
+    const { NAMES } = require("./vn-cases.cjs");
+    const conv = (s, list) => convertLine(s, engine, { ...base, charset: "unicode", nameList: list });
+    for (const [mode, always] of [["分かる所だけ", false], ["いつも", true]]) {
+      const list = NAMES.list.map((name) => ({ name, always }));
+      for (const [src, want] of NAMES.kept) check(`名前(${mode})を残す: ${src}`, conv(src, list), want);
+      for (const src of always ? NAMES.words : [...NAMES.words, ...NAMES.unlessAlways]) check(`名前(${mode})と見ない: ${src}`, conv(src, list), conv(src, []));
+    }
+    for (const [src, want] of NAMES.always) {
+      check(`いつも残す: ${src}`, conv(src, NAMES.list.map((name) => ({ name, always: true }))), want);
+      check(`分かる所だけなら変える: ${src}`, conv(src, NAMES.list.map((name) => ({ name }))), conv(src, []));
+    }
+    const why = [];
+    convertLine("ひまりがいなければ、{願/ねが}いはかなわない。", engine, { ...base, nameList: [{ name: "ひまり" }] }, why);
+    check("名前のある文の訳の位置", why.map((m) => m.from + "→" + m.to), ["い→ゐ", "願い→願ひ", "かなわ→かなは"]);
+  }
+
+  // LunaTranslator の知らせと、頁
+  check("フックの符号", ["EHQX-4@1:a.exe", "EDHS@1", "EOHV@1", "EDOHS@1", "EXHW@1", "UserHook"].map((c) => Object.values(hookKind(c))),
+    [["UTF-16", false, false], ["Shift-JIS", true, false], ["UTF-8", false, true], ["Shift-JIS", true, true], ["UTF-16", false, false], ["", false, false]]);
+  {
+    const good = { preferred: true, others: 0, autorun: true, samelang: false, normalize: false, displaymode: 0, cleartext: false, kanji: false, limit: false, font: "", wait: 2 };
+    const about = (s, hooks = [["EHQ@1", 1]], o = base) => advice({ hooks, settings: { ...good, ...s } }, o).filter((a) => a.level === "bad").length;
+    check("正しい設定には何も言わない", advice({ hooks: [["EHQ@1", 1]], settings: good }, base), []);
+    check("読めない設定には何も言わない", advice({ hooks: [["EHQ@1", 1]], settings: Object.fromEntries(Object.keys(good).map((k) => [k, null])) }, base), []);
+    for (const s of [{ preferred: false, others: 1 }, { autorun: false }, { normalize: true }, { displaymode: 3 }, { cleartext: true }, { kanji: true }, { limit: true }, { wait: 0.5 }]) check(`設定の間違い ${JSON.stringify(s)}`, about(s), 1);
+    check("組み込みがオフ", about({}, []), 1);
+    check("Shift-JIS のゲームで --unicode", [about({}, [["EDHS@1", 1]], { ...base, charset: "unicode" }), about({ font: "MS Gothic" }, [["EDHS@1", 1]], { ...base, charset: "unicode" })], [1, 0]);
+  }
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "luna-test-"));
+    try {
+      const start = async (o = base) => {
+        const server = createServer(engine, o, { store: openStore(dir) });
+        await new Promise((r) => server.listen(0, "127.0.0.1", r));
+        const port = server.address().port;
+        // fetch は Host や Origin を変えさせないので、http で送る
+        const ask = (method, p, body, headers = {}) => new Promise((ok, no) => {
+          const q = http.request({ host: "127.0.0.1", port, method, path: p, headers }, (r) => { let s = ""; r.setEncoding("utf8"); r.on("data", (d) => (s += d)); r.on("end", () => ok({ status: r.statusCode, headers: r.headers, text: s, json: () => JSON.parse(s) })); });
+          q.on("error", no); q.end(body === undefined ? undefined : JSON.stringify(body));
+        });
+        const html = await ask("GET", "/", undefined, { Accept: "text/html" }), token = /"token":"([^"]+)"/.exec(html.text)[1];
+        const page = { "X-Token": token, "Sec-Fetch-Site": "same-origin", Origin: `http://127.0.0.1:${port}` };
+        return { server, port, ask, html, page, conv: async (text, game = "g1") => (await ask("POST", "/convert", { text, game, plugin: 2 })).json(), state: async (since = 0) => (await ask("GET", "/state?since=" + since, undefined, page)).json(), act: async (b) => (await ask("POST", "/do", b, page)).status, stop: () => { server.closeAllConnections(); server.close(); } };
+      };
+      const a = await start();
+      const csp = a.html.headers["content-security-policy"], nonce = /'nonce-([^']+)'/.exec(csp)[1];
+      check("頁: 印の無い script は動かない", a.html.text.includes(`<script nonce="${nonce}">`) && !/\{\{|<script>|\son\w+=/.test(a.html.text) && csp.includes("frame-ancestors 'none'"), true);
+      for (const [name, h] of [["よその Host", { Host: "evil.example" }], ["よその Host(番号は同じ)", { Host: `evil.example:${a.port}` }], ["よその Origin", { Origin: "http://evil.example" }], ["別の番号の Origin", { Origin: "http://127.0.0.1:1" }], ["Origin null", { Origin: "null" }], ["よそのページの画像など", { "Sec-Fetch-Site": "cross-site" }], ["隣の番号のページ", { "Sec-Fetch-Site": "same-site" }]])
+        for (const [m, p, b] of [["GET", "/", undefined], ["GET", "/state", undefined], ["POST", "/convert", { text: "そう" }], ["POST", "/hello", {}], ["POST", "/do", { what: "forget" }]]) check(`断る: ${name} ${m} ${p}`, (await a.ask(m, p, b, { ...a.page, ...h })).status, 403);
+      check("合い言葉が無ければ断る", [(await a.ask("GET", "/state")).status, (await a.ask("POST", "/do", { what: "probe", value: true })).status, (await a.ask("GET", "/state", undefined, { "X-Token": "x" })).status], [403, 403, 403]);
+      check("localhost でもよい", (await a.ask("GET", "/", undefined, { Host: `localhost:${a.port}` })).status, 200);
+
+      check("初めは設定を尋ねる", await a.conv("そうだろう"), { text: "さうだらう", hello: true });
+      await a.ask("POST", "/hello", { plugin: 2, game: "g1", title: "試しのゲーム", engine: "KiriKiri", hooks: [["EHQ@1", 1], "x", [3]], names: ["かおり", 5], settings: { preferred: true, others: 0 } });
+      check("知らせの後は尋ねない", await a.conv("そうだろう"), { text: "さうだらう" });
+      check("自分の変換した文は、送り返されても変えない", [(await a.conv("ずっと待ってた。")).text, (await a.conv("ずつと待つてた。")).text, (await a.conv("「はいろうよ」\n「行こう」")).text, (await a.conv("「はひらうよ」")).text], ["ずつと待つてた。", "ずつと待つてた。", "「はひらうよ」\n「行かう」", "「はひらうよ」"]);
+      await a.conv("笑顔だ。");
+      const v = await a.state();
+      check("頁に出す数", [v.game.title, v.info.engine, v.info.names, v.info.hooks, v.hooks[0].charset, v.counts.all, v.counts.changed, v.counts.own, v.counts.same, v.old], ["試しのゲーム", "KiriKiri", ["かおり"], [["EHQ@1", 1]], "UTF-16", 7, 4, 2, 1, false]);
+      check("頁に出す訳", v.lines[0].why.map((m) => v.lines[0].out.substr(m.at, m.len)), ["さう", "だら"]);
+      check("続きだけ", (await a.state(v.lines.at(-1).id)).lines, []);
+      await a.ask("POST", "/convert", { text: "そう", game: "g1" });
+      check("古い selfbuild.py", (await a.state()).old, true);
+
+      check("設定を変える", [await a.act({ what: "set", key: "kyuji", value: true }), (await a.conv("学校へ行こう")).text], [200, "學校へ行かう"]);
+      check("字の種類はゲームごと", [await a.act({ what: "set", key: "charset", value: "unicode" }), (await a.conv("毎日歩く")).text, (await a.conv("毎日歩く", "g2")).text], [200, "每日步く", "毎日歩く"]);
+      for (const b of [{ what: "set", key: "kyuji", value: "x" }, { what: "set", key: "__proto__", value: true }, { what: "constructor" }, { what: "wrong", id: 999 }, { what: "wrong", id: v.lines[0].id, at: 77 }, {}]) check(`頁からのおかしな頼み ${JSON.stringify(b)}`, await a.act(b), 400);
+      check("書き残すのは違ふを押した文だけ", fs.existsSync(path.join(dir, "wrong.jsonl")), false);
+      await a.act({ what: "set", key: "kyuji", value: false });
+      await a.conv("お\\C[1]とこ、そうだろう", "g1");
+      const l = (await a.state()).lines.at(-1);
+      check("違ふ", await a.act({ what: "wrong", id: l.id, at: l.why[0].at, want: "そう" }), 200);
+      check("違ふの控え", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8")), { s: l.out.slice(0, l.why[0].at) + "【" + l.why[0].from + "】" + l.out.slice(l.why[0].at + l.why[0].len), to: l.why[0].to, rules: l.why[0].rules.join("+"), want: "そう", v: engine.version, game: "試しのゲーム" });
+      await a.conv("思\\C[1]い\\C[0]出した");
+      const c = (await a.state()).lines.at(-1);
+      await a.act({ what: "wrong", id: c.id, at: c.why[1].at });
+      check("制御記号で割れた語の控え", fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x).s).at(-1), "【" + c.why[0].from + "】" + c.out.slice(c.why.at(-1).at + c.why.at(-1).len));
+      if (process.platform !== "win32") check("控えは自分だけが読める", fs.statSync(path.join(dir, "wrong.jsonl")).mode & 0o077, 0);
+
+      check("名前を足す", [await a.act({ what: "name", name: "しずか" }), (await a.conv("「しずかさん、そうだよ」")).text, (await a.conv("しずかな夜だ。")).text, (await a.conv("「しずかさん、そうだよ」", "g2")).text], [200, "「しずかさん、さうだよ」", "しづかな夜だ。", "「しづかさん、さうだよ」"]);
+      await a.conv("しずかと海へ行った。");
+      check("いつも残す", [await a.act({ what: "name", name: "しずか", always: true }), (await a.conv("しずかと海へ行った。")).text], [200, "しずかと海へ行つた。"]);
+      await a.conv("【ひまり】\\n「おはよう」");
+      const g = (await a.state()).game;
+      check("頁に出す名前と候補", [g.names, g.candidates], [[{ name: "しずか", always: true, words: ["静か"], common: false }], ["ひまり", "かおり"]]);
+      for (const b of [{ name: "" }, { name: "あ" }, { name: "<b>" }, { name: "な\nお" }, { name: 3 }, { name: "いおり", remove: true }, { name: "さえ", always: true }]) check(`おかしな名前 ${JSON.stringify(b)}`, await a.act({ what: "name", ...b }), 400);
+
+      check("試験の字", [await a.act({ what: "probe", value: true }), (await a.conv("{思/おも}い出[l]そうだ", "g1")).text, (await a.conv("Hello", "g1")).text], [200, PROBE + "[l]{思/おも}", PROBE]);
+      await a.ask("POST", "/hello", { plugin: 2, game: "w", hooks: [["EOHV@1", 0]] });
+      check("元の文の上に書くフックでは、試験の字も長くしない", (await a.conv("そうだ[l]", "w")).text, PROBE.slice(0, 3) + "[l]");
+      a.stop();
+
+      const b = await start({ ...base, ...known(openStore(dir).settings()) });
+      check("起動し直しても、設定とゲームの字の種類が残る", [(await b.conv("毎日そうだ")).text, openStore(dir).settings()], ["毎日さうだ", { kyuji: false }]);
+      check("名前も残る", (await b.conv("「しずかさん、そうだよ」")).text, "「しずかさん、さうだよ」");
+      check("ゲームの字の種類", [(await b.state()).settings.charset, (await b.state()).game.title], ["unicode", "試しのゲーム"]);
+      check("前の合い言葉では入れない", (await b.ask("GET", "/state", undefined, a.page)).status, 403);
+      b.stop();
+      fs.writeFileSync(path.join(dir, "settings.json"), "{");
+      const log = console.error; console.error = () => {};
+      check("壊れた設定は名前を変えて残す", [openStore(dir).settings(), fs.existsSync(path.join(dir, "settings.json.broken"))], [{}, true]);
+      console.error = log;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
   if (fails.length) { console.log(`✗ ${fails.length} / ${n} 件が期待と違う:`); for (const f of fails) console.log("  " + f); process.exit(1); }

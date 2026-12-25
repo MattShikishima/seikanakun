@@ -9,6 +9,7 @@
 //   (texthook.py の __safechecktransresult)。だから {漢字/かんじ} のルビや [ruby text="かんじ"] の読みは変えられない。
 //   親文字は解析の手がかりにだけ使う。
 "use strict";
+const { openNames } = require("./names.cjs");
 
 const KANJI = "一-鿿㐀-䶿豈-﫿々〆ヶ";
 const KANA = "ぁ-ゖァ-ヺー";
@@ -125,37 +126,103 @@ function joins(items, i) {
 }
 
 // ---- 2. 変換 --------------------------------------------------------------------------
-function convertItems(items, engine, opts) {
+//   opts.nameList: このゲームの名前 [{ name, always }](names.cjs)。見つけた所は、解析の時だけ PERSON と読み、書いてあるとおりに残す。
+//   ただし、ふつうに変換しても名前が変わらず、切れ目も合っているなら、その結果を使う(そらの…はいり の そら を人と読むと、離れた語の判定まで変わる)
+//   why: 配列を渡すと、変えた所の訳を入れる({ at, len, from, to, rules, p, base, word })。結果は同じ。
+//   制御記号で割れた語は、同じ word の訳が 2 つ以上になる
+const PERSON = "山田";
+let names = null;
+function nameFinder(engine) {
+  if (!names || names.engine !== engine) names = { engine, ...openNames(engine) };
+  return names;
+}
+
+function convertItems(items, engine, opts, why) {
   const { SK, tokenizer } = engine;
-  const run = (strings) => SK.convertRun(strings, tokenizer, opts.odoriji, true, opts);   // true: 仮名書き和語の補正。拡張機能と同じくいつも使う
   const out = items.map((it) => it.raw);
+  // segs: { item, raw, plain, keep(変えられない), at(その item の中の位置) }
+  const run = (segs) => {   // true: 仮名書き和語の補正。拡張機能と同じくいつも使う
+    const strings = segs.map((s) => s.plain);
+    if (!why) return { res: SK.convertRun(strings, tokenizer, opts.odoriji, true, opts), marks: [] };
+    const { out: res, marks } = SK.explainRun(strings, tokenizer, opts.odoriji, true, opts);
+    return { res, marks };
+  };
+  // person: 名前を PERSON と読むか(読まない時は、書いてある字のまま読む。変えないのは同じ)
+  const cut = (group, found, person) => {
+    const segs = group.map((i) => ({ item: i, raw: items[i].raw, plain: plain(items[i]), keep: items[i].type === "context" }));
+    if (!found.length) return segs;
+    const res = [];
+    let pos = 0;
+    for (const s of segs) {
+      const start = pos, end = pos + s.plain.length;
+      pos = end;
+      if (s.keep) { res.push(s); continue; }
+      let p = start;
+      for (const f of found) {
+        const a = Math.max(start, f.at), b = Math.min(end, f.at + f.name.length);
+        if (a >= b) continue;
+        if (a > p) res.push({ item: s.item, raw: s.raw.slice(p - start, a - start), plain: s.plain.slice(p - start, a - start), keep: false });
+        // 記号で割れた名前(か\C[1]おり)は、初めの切れ端だけを人の名と読む
+        res.push({ item: s.item, raw: s.raw.slice(a - start, b - start), plain: !person ? s.plain.slice(a - start, b - start) : a === f.at ? PERSON : "", keep: true });
+        p = b;
+      }
+      if (p < end) res.push({ item: s.item, raw: s.raw.slice(p - start), plain: s.plain.slice(p - start), keep: false });
+    }
+    return res;
+  };
   let group = [];
   const flush = () => {
     if (group.some((i) => items[i].type === "text")) {
-      const src = group.map((i) => plain(items[i]));
-      const res = run(src);
-      // 語が context にまたがって長さが変わると、変えられない側へ字が移って消える。その時は context で切って変換し直す
-      const resized = (k) => k >= 0 && k < res.length && res[k].length !== src[k].length;
-      const lost = group.some((i, k) => items[i].type === "context" && res[k] !== src[k] && (resized(k - 1) || resized(k) || resized(k + 1)));
-      if (!lost) group.forEach((i, k) => { if (items[i].type === "text") out[i] = res[k]; });
-      else {
-        for (let a = 0; a < group.length;) {
-          if (items[group[a]].type === "context") { a++; continue; }
-          let b = a;
-          while (b < group.length && items[group[b]].type === "text") b++;
-          run(src.slice(a, b)).forEach((s, k) => { out[group[a + k]] = s; });
-          a = b;
-        }
+      const list = opts.nameList && opts.nameList.length, found = list ? nameFinder(engine).find(group.map((i) => plain(items[i])).join(""), opts.nameList) : [];
+      let segs = null, all = null;
+      if (found.length && found.every((f) => f.cut)) {
+        segs = cut(group, found, false); all = run(segs);
+        if (segs.some((s, k) => s.keep && all.res[k] !== s.plain)) segs = null;
       }
+      if (!segs) { segs = cut(group, found, true); all = run(segs); }
+      const done = segs.map((s) => s.raw), notes = [];
+      const take = (part, first, { res, marks }) => {
+        part.forEach((s, k) => { if (!s.keep) done[first + k] = res[k]; });
+        for (const m of marks) if (!part[m.seg].keep) notes.push({ ...m, seg: first + m.seg, word: group[0] + ":" + first + ":" + m.start });
+      };
+      const { res } = all;
+      // 語が変えられない所にまたがって長さが変わると、そちらへ字が移って消える。その時は、そこで切って変換し直す
+      const resized = (k) => k >= 0 && k < res.length && res[k].length !== segs[k].plain.length;
+      const lost = segs.some((s, k) => s.keep && res[k] !== s.plain && (resized(k - 1) || resized(k) || resized(k + 1)));
+      if (!lost) take(segs, 0, all);
+      else for (let a = 0; a < segs.length;) {
+        if (segs[a].keep) { a++; continue; }
+        let b = a;
+        while (b < segs.length && !segs[b].keep) b++;
+        take(segs.slice(a, b), a, run(segs.slice(a, b)));
+        a = b;
+      }
+      const at = [], size = new Map();
+      segs.forEach((s, k) => {
+        if (!size.has(s.item)) { size.set(s.item, 0); out[s.item] = ""; }
+        at[k] = size.get(s.item);
+        out[s.item] += done[k];
+        size.set(s.item, at[k] + done[k].length);
+      });
+      if (why) for (const m of notes) why.push({ ...m, item: segs[m.seg].item, at: at[m.seg] + m.at });
     }
     group = [];
   };
   items.forEach((it, i) => {
     if (it.type === "text" || it.type === "context") group.push(i);
-    else if (it.type === "reading") out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
+    else if (it.type === "reading") {
+      out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
+      if (why && out[i] !== it.raw) why.push({ item: i, at: 0, len: out[i].length, from: it.raw, to: out[i], rules: ["reading"], word: "r" + i });
+    }
     else if (it.type === "label" || (it.type === "break" && !joins(items, i))) flush();
   });
   flush();
+  if (why) {
+    const start = [];
+    out.reduce((n, s, i) => { start[i] = n; return n + s.length; }, 0);
+    for (const m of why) m.at += start[m.item];
+    why.sort((a, b) => a.at - b.at);
+  }
   return out.join("");
 }
 
@@ -198,7 +265,8 @@ function fitSjis(SK, src, out) {
 }
 
 // engine: engine.cjs の load() の結果 / opts: SK.convertRun の style と odoriji・charset("sjis" か "unicode")
-function convertLine(src, engine, opts) {
+// why: 配列を渡すと、変えた所の訳を入れる(サーバーの頁で見せる)。at は結果の文の中の位置
+function convertLine(src, engine, opts, why) {
   if (!JP.test(src)) return src;
   const items = parse(src);
   const tries = [opts];
@@ -207,11 +275,15 @@ function convertLine(src, engine, opts) {
     if (opts.oldwords) tries.push({ ...opts, odoriji: false, oldwords: false });
   }
   for (const o of tries) {
-    let out = convertItems(items, engine, o);
-    if (opts.charset !== "unicode") out = fitSjis(engine.SK, src, out);
-    if (out !== null) return sameMarks(src, out) ? out : src;
+    if (why) why.length = 0;
+    const all = convertItems(items, engine, o, why), out = opts.charset !== "unicode" ? fitSjis(engine.SK, src, all) : all;
+    if (out === null) continue;
+    if (why && out.length !== all.length) why.length = 0;   // 字の数が変わると位置が合わない(面の外の旧字体)
+    if (sameMarks(src, out)) return out;
+    break;
   }
+  if (why) why.length = 0;
   return src;
 }
 
-module.exports = { convertLine, parse, sameMarks, sjisChars };
+module.exports = { convertLine, nameFinder, parse, sameMarks, sjisChars, LUNA_MARKS };

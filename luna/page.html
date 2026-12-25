@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>正仮名くん ノベルゲーム</title>
+<style nonce="{{nonce}}">
+  :root { color-scheme: light dark; --bg: #fff; --fg: #222; --muted: #6b6b6b; --line: #ddd8d0; --soft: #f6f3ee; --accent: #b22222; --accent-fg: #fff; --good: #2e6b3a; --mark: #fbe3df;
+    --text-font: "Noto Serif JP", "Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #262626; --fg: #e8e6e3; --muted: #a8a49e; --line: #45413c; --soft: #313030; --accent: #e0675e; --accent-fg: #1d1d1d; --good: #7fbf8c; --mark: #59302c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.65 sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 20px 60px; }
+  h1 { font-size: 20px; margin: 0; } h1 small { color: var(--muted); font-weight: normal; font-size: 13px; margin-left: 8px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  p { margin: 6px 0; } .muted { color: var(--muted); font-size: 13px; } [hidden] { display: none !important; }
+  #state { margin: 12px 0 0; padding: 10px 14px; background: var(--soft); border-left: 4px solid var(--muted); }
+  #state.good { border-color: var(--good); } #state.bad { border-color: var(--accent); }
+  #advice { list-style: none; margin: 10px 0 0; padding: 0; }
+  #advice li { padding: 6px 12px; margin: 6px 0; border-left: 4px solid var(--accent); background: var(--soft); } #advice li.note { border-color: var(--muted); }
+  #advice b { display: block; font-weight: 600; }
+  button, select, input[type=text] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; }
+  button { border-color: var(--accent); color: var(--accent); cursor: pointer; } button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); } button:disabled { opacity: .6; cursor: default; }
+  select { background: var(--bg); } input { accent-color: var(--accent); } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; } .cols label { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+  #names { list-style: none; margin: 0; padding: 0; } #names li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 4px 0; } #names b { font: 18px/1.6 var(--text-font); min-width: 5em; }
+  #lines { list-style: none; margin: 0; padding: 0; }
+  #lines li { padding: 8px 0; border-bottom: 1px solid var(--line); } #lines .out { font: 18px/1.8 var(--text-font); white-space: pre-wrap; overflow-wrap: anywhere; } #lines .src { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #lines mark { background: var(--mark); color: inherit; border-radius: 3px; cursor: pointer; padding: 1px 0; border: 0; font: inherit; } #lines mark[aria-expanded=true] { outline: 2px solid var(--accent); }
+  .why { margin: 6px 0 2px; padding: 8px 12px; background: var(--soft); border-radius: 6px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 8px 0; } .row label { display: flex; gap: 6px; align-items: center; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; } #copyrow { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>正仮名くん<small id="ver"></small></h1>
+  <div id="state" role="status"></div>
+  <ul id="advice"></ul>
+
+  <section id="gamebox" hidden>
+    <h2>ゲーム</h2>
+    <p id="game"></p>
+    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">押してゐる間、ゲームの文がすべて「<span id="probeline"></span>」になります。出ない字や化ける字が一目で分かります。</span></div>
+    <p class="muted" id="probenote" hidden>試験の後は、もう一度押して止め、ゲームを起動し直してください（出た文はゲームが覚えてゐます）。</p>
+    <details><summary>動く・動かないの表に足す行を作る</summary>
+      <div class="cols" id="checks"></div>
+      <div class="row"><label><input type="checkbox" id="withtitle">題名も入れる</label><button id="copy">行を写す</button><span class="muted" id="copied" role="status"></span></div>
+      <input type="text" id="copyrow" readonly aria-label="表の行">
+    </details>
+  </section>
+
+  <section id="namebox" hidden>
+    <h2>このゲームの名前</h2>
+    <p class="muted">ここに入れた名前は、ゲームの書いたとほりに残します。入れない名前は、ほかの語と同じに変換します。</p>
+    <ul id="names"></ul>
+    <form class="row" id="addname"><input type="text" id="newname" maxlength="20" placeholder="かおり" aria-label="足す名前"><button>足す</button><span class="muted" id="nameerror" role="status"></span></form>
+    <div class="row" id="candidates" hidden><span class="muted">候補（名札と LunaTranslator の人物表から）</span></div>
+  </section>
+
+  <section>
+    <h2>設定</h2>
+    <div class="cols" id="settings"></div>
+    <p class="muted">次に出る文から変はります。ゲームがもう出した文は、ゲームを起動し直すまで前のままです。</p>
+  </section>
+
+  <section>
+    <h2>最近の文</h2>
+    <div class="row"><label><input type="checkbox" id="only">変へた文だけ</label><button id="forget">消す</button></div>
+    <p class="muted">色の付いた語を押すと、変へた訳が出ます。「違ふ」を押した文だけを、このパソコンの中に控へます<span id="where"></span>。ほかの文は残しません。</p>
+    <ul id="lines"></ul>
+    <p class="muted" id="none">まだ文が届いてゐません。</p>
+  </section>
+</main>
+<script nonce="{{nonce}}">
+"use strict";
+const FACTS = {{facts}};
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const LABELS = { kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など）も使ふ（このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ",
+  names: "名前も変換する", kata: "片仮名も変換する", sense: "仮名で書いた語を見分ける", model: "前後の文から推定する" };
+let seen = 0, view = null, lines = [], open = null, dead = false;
+
+async function call(path, body) {
+  const res = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Token": FACTS.token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body) });
+  if (res.status === 403) { dead = true; status("bad", "サーバーが起動し直されました。この頁を読み込み直してください。"); throw new Error("reload"); }
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+const act = (what, more) => call("/do", { what, ...more }).then(poll);
+
+function status(kind, text) { const s = $("state"); if (s.className !== kind) s.className = kind; if (s.textContent !== text) s.textContent = text; }
+function showState() {
+  const c = view.counts, ago = Math.round((Date.now() - view.last) / 1000);
+  if (!view.last) return status("", "サーバーは動いてゐます。LunaTranslator からは、まだ文が届いてゐません。ゲームの文を 1 つ進めても届かない時は、カスタム翻訳がオンか、原文言語が「自動」か、「組み込み」がオンかを見てください。");
+  const bad = view.old || (view.info && view.info.plugin < FACTS.plugin);
+  if (bad) return status("bad", "LunaTranslator の側の selfbuild.py が古い物です。luna/selfbuild.py を写し直してください。");
+  if (view.probe) return status("bad", "試験の字を出してゐます。");
+  const when = ago < 60 ? "たつた今" : ago < 3600 ? Math.round(ago / 60) + " 分前" : Math.round(ago / 3600) + " 時間前";
+  status("good", `つながつてゐます。最後の文は${when}。届いた文 ${c.all}・変へた文 ${c.changed}` + (c.own ? `・送り返されて来た文 ${c.own}` : "") + (c.failed ? `・失敗 ${c.failed}` : "") + `・最も遅い変換 ${Math.ceil(c.slowest)} ミリ秒`);
+}
+function showAdvice() {
+  const key = JSON.stringify(view.advice);
+  if ($("advice").dataset.key === key) return;
+  $("advice").dataset.key = key;
+  $("advice").replaceChildren(...view.advice.map((a) => el("li", { className: a.level }, el("b", { textContent: a.text }), a.fix)));
+}
+
+function showGame() {
+  $("gamebox").hidden = !view.info && !view.game.id;
+  const i = view.info || {}, sets = [...new Set(view.hooks.map((h) => h.charset).filter(Boolean))].join("・");
+  $("game").textContent = [view.game.title || "（題名なし）", i.engine && "エンジン " + i.engine, sets && "文字コード " + sets, view.hooks.length && "組み込みの行 " + view.hooks.length].filter(Boolean).join("　");
+  $("probe").setAttribute("aria-pressed", view.probe); $("probe").textContent = view.probe ? "試験の字を止める" : "試験の字を出す";
+  if (view.probe) $("probenote").hidden = false;
+}
+
+function showNames() {
+  $("namebox").hidden = !view.game.id;
+  const key = JSON.stringify([view.game.names, view.game.candidates]);
+  if ($("names").dataset.key === key) return;
+  $("names").dataset.key = key;
+  $("names").replaceChildren(...view.game.names.map((n) => {
+    const li = el("li", {}, el("b", { textContent: n.name }));
+    if (n.common) li.append(el("span", { className: "muted", textContent: "よく使ふ語と同じ形なので、さん・ちゃんの前や、呼ぶ所など、名前と分かる所だけ残します。" }));
+    else if (n.words.length) {
+      const pick = el("select", {}, el("option", { value: "", textContent: "名前と分かる所だけ残す" }), el("option", { value: "1", textContent: "いつも残す" }));
+      pick.value = n.always ? "1" : ""; pick.setAttribute("aria-label", n.name + " を残す所");
+      pick.addEventListener("change", () => act("name", { name: n.name, always: !!pick.value }).catch(() => {}));
+      li.append(pick, el("span", { className: "muted", textContent: (n.words[0] === n.name ? "ほかの語と同じ形です。" : "「" + n.words.join("・") + "」とも読めます。") + (n.always ? "その語も変へずに残ることがあります。" : "さん・ちゃんの前や、呼ぶ所などで残します。") }));
+    }
+    const del = el("button", { textContent: "外す" }); del.addEventListener("click", () => act("name", { name: n.name, remove: true }).catch(() => {}));
+    li.append(del); return li;
+  }));
+  const box = $("candidates"); box.hidden = !view.game.candidates.length;
+  while (box.children.length > 1) box.lastChild.remove();
+  for (const c of view.game.candidates) { const b = el("button", { textContent: "＋ " + c }); b.addEventListener("click", () => act("name", { name: c }).catch(() => {})); box.append(b); }
+}
+$("addname").addEventListener("submit", (e) => {
+  e.preventDefault(); const name = $("newname").value.trim(); if (!name) return;
+  act("name", { name }).then(() => { $("newname").value = ""; $("nameerror").textContent = ""; }, () => { $("nameerror").textContent = "2〜20 字の仮名か漢字で入れてください。"; });
+});
+
+const CHECKS = [["甲", "甲 ゐゑヰヱ"], ["乙", "乙 旧字体"], ["丙", "丙 Shift-JIS に無い字"], ["丁", "丁（最後の字）"], ["text", "せりふ・地の文"], ["name", "名前の欄"], ["choice", "選択肢"], ["log", "履歴"], ["ruby", "ルビ"], ["save", "セーブとロード"]];
+for (const [k, label] of CHECKS) $("checks").append(el("label", {}, el("select", { id: "c-" + k }, ...["？", "○", "△", "×", "無い"].map((v) => el("option", { textContent: v }))), label));
+$("checks").append(el("label", {}, el("select", { id: "c-all" }, ...["？", "○", "△", "×", "落ちる"].map((v) => el("option", { textContent: v }))), "全体"));
+function makeRow() {
+  const i = view.info || {}, v = (k) => $("c-" + k).value, clean = (s) => String(s || "？").replace(/[|\n]/g, " ");
+  const hooks = [...new Set(view.hooks.map((h) => (h.charset || "？") + (h.dynamic ? "・D" : "") + (h.overwrite ? "・上書き" : "")))].join(" / ");
+  return "| " + [clean(i.engine) + ($("withtitle").checked ? "（" + clean(view.game.title) + "）" : ""), hooks || "？", v("甲") + v("乙") + v("丙") + v("丁"), v("text"), v("name"), v("choice"), v("log"), v("ruby"), v("save"), v("all"), "LunaTranslator " + clean(i.luna)].join(" | ") + " |";
+}
+$("copy").addEventListener("click", async () => {
+  $("copyrow").value = makeRow(); $("copyrow").select();
+  try { await navigator.clipboard.writeText($("copyrow").value); $("copied").textContent = "写しました"; } catch { $("copied").textContent = "下の行を写してください"; }
+});
+$("probe").addEventListener("click", () => act("probe", { value: !view.probe }));
+
+for (const [k, label] of Object.entries(LABELS)) {
+  const box = el("input", { type: "checkbox", id: "s-" + k });
+  box.addEventListener("change", () => act("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked }).catch(() => {}));
+  $("settings").append(el("label", {}, box, label));
+}
+function showSettings() { for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; } }
+
+const reason = (m) => m.rules.map((r) => (r === "verb" || r === "adj" ? (r === "verb" ? "動詞" : "形容詞") + "「" + m.base + "」の規則" : r === "sense" ? "同じ読みの語の見分け" + (m.p ? "（確信 " + Math.floor(m.p * 100) + "%）" : "") : FACTS.rules[r] || r)).join("・") || "語の表";
+function whyBox(l, m) {
+  const want = el("input", { type: "text", placeholder: "正しい形（無くてもよい）" }), btn = el("button", { textContent: "違ふ" });
+  btn.addEventListener("click", async () => { btn.disabled = true; try { await call("/do", { what: "wrong", id: l.id, at: m.at, want: want.value }); btn.textContent = view.saves ? "控へました" : "（残さない設定です）"; } catch { btn.disabled = false; } });
+  return el("div", { className: "why" }, el("span", {}, m.from + " → " + m.to), el("span", { className: "muted" }, reason(m)), want, btn);
+}
+function lineItem(l) {
+  const out = el("div", { className: "out" });
+  let at = 0;
+  for (const m of l.why.slice().sort((a, b) => a.at - b.at)) {
+    if (m.at < at) continue;
+    const mark = el("mark", { textContent: l.out.substr(m.at, m.len), tabIndex: 0 });
+    mark.setAttribute("role", "button"); mark.setAttribute("aria-expanded", "false");
+    const toggle = () => {
+      const was = open && open.mark === mark;
+      if (open) { open.box.remove(); open.mark.setAttribute("aria-expanded", "false"); open = null; }
+      if (!was) { const box = whyBox(l, m); out.after(box); mark.setAttribute("aria-expanded", "true"); open = { mark, box }; }
+    };
+    mark.addEventListener("click", toggle); mark.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    out.append(l.out.slice(at, m.at), mark); at = m.at + m.len;
+  }
+  out.append(l.out.slice(at));
+  const item = el("li", {}, out);
+  if (l.kind === "changed") item.append(el("div", { className: "src", textContent: l.src }));
+  else { item.dataset.plain = "1"; item.append(el("div", { className: "src", textContent: { same: "変へる所なし", own: "前に変へた文が送り返されて来た", probe: "試験の字", failed: "変換に失敗した（元の文のまま）" }[l.kind] })); }
+  return item;
+}
+function showLines(fresh) {
+  for (const l of fresh) { const li = lineItem(l); li.hidden = $("only").checked && !!li.dataset.plain; $("lines").prepend(li); }
+  while ($("lines").children.length > 200) $("lines").lastChild.remove();
+  $("none").hidden = $("lines").children.length > 0;
+}
+$("only").addEventListener("change", () => { for (const li of $("lines").children) li.hidden = $("only").checked && !!li.dataset.plain; });
+$("forget").addEventListener("click", () => act("forget").then(() => { open = null; $("lines").replaceChildren(); $("none").hidden = false; }));
+
+let polling = null;
+function poll() { return polling = polling || (async () => {
+  try {
+    view = await call("/state?since=" + seen);
+    if (view.lines.length) seen = view.lines[view.lines.length - 1].id;
+    showState(); showAdvice(); showGame(); showNames(); showSettings(); showLines(view.lines);
+  } catch (e) { if (!dead) status("bad", "サーバーが止まつてゐます。"); }
+  finally { polling = null; }
+})(); }
+$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("where").textContent = FACTS.data ? "（" + FACTS.data + "）" : "";
+poll(); setInterval(() => { if (!dead && !document.hidden) poll(); }, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !dead) poll(); });
+</script>
+</body>
+</html>

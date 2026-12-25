@@ -9,6 +9,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import types
 import urllib.request
@@ -37,12 +38,61 @@ class Session:
 
 
 class basetrans:
+    """LunaTranslator の basetranslator.py から、使う所だけ。作るたびに _fythread のスレッドを 1 つ立てる。"""
+
+    srclang_1, tgtlang_1 = "auto", "ja"
+
     def __init__(self, typename):
         self.proxysession = Session()
         self.init()
+        threading.Thread(target=self._fythread, daemon=True).start()
 
     def init(self):
         pass
+
+    def _fythread(self):
+        threading.Event().wait()
+
+
+class Luna:
+    """LunaTranslator の中の、selfbuild.py が読む所の代わり。"""
+
+    def __init__(self):
+        self.globalconfig = {"toppest_translator": "selfbuild", "autorun": True}
+        self.post = {"fulltohalf": {"use": True, "isExUse": True}}
+        self.games = {"g1": {"title": "試しのゲーム", "embedablehook": [["EHQ@1", 1, 2, 1]], "namemap2": [{"key": "かおり", "value": "かおり"}, {"value": "x"}]}}
+        games = self.games
+
+        class Source:
+            engine = "KiriKiri"
+            embedconfig = {"changefont": True, "changefont_font": "MS Gothic"}
+
+            @property
+            def hconfig(self):
+                return games["g1"]
+
+        class Base:
+            gameuid = "g1"
+            translators = {"selfbuild": 1, "google": 2}
+            textsource = Source()
+
+        self.base = Base()
+        modules = {
+            "gobject": {"base": self.base},
+            "myutils": {},
+            "myutils.config": {"globalconfig": self.globalconfig, "postprocessconfig": self.post, "savehook_new_data": self.games},
+            "myutils.utils": {"getcurrexe": lambda: "x.exe"},
+            "NativeUtils": {"QueryVersion": lambda exe: (12, 1, 4, 11)},
+        }
+        for name, attrs in modules.items():
+            sys.modules[name] = types.ModuleType(name)
+            for k, v in attrs.items():
+                setattr(sys.modules[name], k, v)
+
+    @staticmethod
+    def remove():
+        for name in ("gobject", "myutils", "myutils.config", "myutils.utils", "NativeUtils"):
+            sys.modules.pop(name, None)
 
 
 def load_plugin():
@@ -67,30 +117,64 @@ def other_addresses():
     return [] if found.startswith("127.") else [found]
 
 
-def raises_within(ts, seconds):
-    start = time.time()
+def fails(ts, text="そうだ"):
     try:
-        ts.translate("そうだ")
+        ts.translate(text)
     except Exception:
-        return time.time() - start < seconds
+        return True
     return False
+
+
+def view(url):
+    """頁と同じやり方で、サーバーが知っていることを読む。"""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    html = opener.open(urllib.request.Request(url, headers={"Accept": "text/html"})).read().decode("utf-8")
+    token = re.search(r'"token":"([^"]+)"', html).group(1)
+    return json.loads(opener.open(urllib.request.Request(url + "state", headers={"X-Token": token})).read())
 
 
 def main():
     plugin = load_plugin()
     with open(os.path.join(HERE, "server.cjs"), encoding="utf-8") as f:
         port = re.search(r"const PORT = (\d+);", f.read()).group(1)
-    assert plugin.URL == "http://127.0.0.1:%s/convert" % port, "selfbuild.py と server.cjs のポートが違う"
-    assert sum(plugin.TIMEOUT) < 2, "LunaTranslator の既定の待ち時間(2 秒)より短くする"
+    assert plugin.URL == "http://127.0.0.1:%s/" % port, "selfbuild.py と server.cjs のポートが違う"
+    assert sum(plugin.TIMEOUT) < 1.5, "advice.cjs が勧める待ち時間(1.5 秒)より短くする"
 
-    server = subprocess.Popen(["node", os.path.join(HERE, "server.cjs"), "--port", "0", "--sense", "--kyuji"], stdout=subprocess.PIPE, encoding="utf-8")
+    server = subprocess.Popen(["node", os.path.join(HERE, "server.cjs"), "--port", "0", "--no-save", "--sense", "--kyuji"], stdout=subprocess.PIPE, encoding="utf-8")
     try:
         url = re.search(r"http://127\.0\.0\.1:(\d+)/", server.stdout.readline())
-        plugin.URL = url.group(0) + "convert"
+        plugin.URL = url.group(0)
+
+        # LunaTranslator の中の名前が 1 つも読めなくても、変換はできる
         ts = plugin.TS("selfbuild")
         ts.init()  # LunaTranslator は init を 2 回呼ぶ
         assert ts.translate("「そうだろう？」\n") == "「さうだらう？」\n"
         assert ts.translate("国がかじになった。") == "國がくわじになつた。", "--sense と --kyuji が効いていない"
+        assert ts.translate("花。") == "花。", "優先かどうか分からない時は、変わらない文も返す"
+
+        luna = Luna()
+        plugin.STATE["luna"] = None
+        assert ts.translate("そうだ") == "さうだ"
+        info = view(plugin.URL)["info"]
+        want = {"plugin": plugin.VERSION, "luna": "12.1.4.11", "game": "g1", "title": "試しのゲーム", "engine": "KiriKiri", "hooks": [["EHQ@1", 1]], "names": ["かおり"]}
+        assert {k: info[k] for k in want} == want, info
+        settings = {"preferred": True, "others": 1, "autorun": True, "samelang": False, "normalize": True, "displaymode": 0, "cleartext": False, "kanji": False, "limit": False, "font": "MS Gothic", "wait": 2}
+        assert info["settings"] == settings, info["settings"]
+        luna.games["g1"].update({"textproc_follow_default": False, "save_text_process_info": {"postprocessconfig": {"fulltohalf": {"use": False}}}})
+        ts.translate("そうだ")
+        assert view(plugin.URL)["info"]["settings"]["normalize"] is False, "ゲームごとの設定が変わったら知らせ直す"
+
+        # 変わらない文は "" にして、フックに覚えさせない
+        assert ts.translate("花。") == ""
+        assert [ts.translate("鳥。") for _ in range(4)] == ["", "", "鳥。", "鳥。"], "毎こまきかれる文は覚えさせる"
+        luna.globalconfig["toppest_translator"] = None
+        assert ts.translate("花。") == "花。", "ほかの翻訳の訳が出ないように、優先でなければ元の文を返す"
+        luna.base.translators.pop("google")
+        assert ts.translate("月。") == "", "カスタム翻訳だけなら優先と同じ"
+        hooks = luna.games["g1"].pop("embedablehook")
+        assert ts.translate("雪。") == "雪。", "LunaTranslator の窓に出すだけなら、変わらない文も返す"
+        luna.games["g1"]["embedablehook"] = hooks
+
         for host in other_addresses():
             with socket.socket() as s:
                 s.settimeout(1)
@@ -99,13 +183,43 @@ def main():
         server.terminate()
         server.wait()
         server.stdout.close()
-    assert raises_within(ts, 2), "サーバーが止まっている時は例外にする(元の文を返さない)"
+
+    # サーバーが止まった: 1 度だけ知らせ、後は待たせずに元の文を出させる。スレッドは残さない
+    assert fails(ts), "初めの 1 度は例外にして、LunaTranslator の窓に出す"
+    threads = threading.active_count()
+    start = time.time()
+    for i in range(200):
+        assert ts.translate("そうだ") == ""
+        if i % 10 == 0:
+            ts = plugin.TS("selfbuild")  # 例外の後は作り直される
+    assert time.time() - start < 0.5, "止まっている間は 1 行ごとに待たせない"
+    time.sleep(0.1)
+    assert threading.active_count() <= threads, "スレッドが残る"
+    luna.base.translators["google"] = 1
+    assert fails(ts) and fails(ts), "優先でなければ、いつも例外にする(元の文を返さない)"
+    luna.base.translators.pop("google")
 
     with socket.socket() as hang:  # つながるが返事をしない
         hang.bind(("127.0.0.1", 0))
         hang.listen(1)
-        plugin.URL = "http://127.0.0.1:%d/convert" % hang.getsockname()[1]
-        assert raises_within(ts, 2), "返事が無い時は 2 秒より早くあきらめる"
+        plugin.URL = "http://127.0.0.1:%d/" % hang.getsockname()[1]
+        plugin.STATE["until"] = 0
+        start = time.time()
+        assert ts.translate("そうだ") == "" and time.time() - start < 1.5, "返事が無い時は 1.5 秒より早くあきらめる"
+        assert plugin.STATE["wait"] <= 8, "待つ時間は 8 秒まで"
+
+    # また動き出したら、続きから変換する
+    server = subprocess.Popen(["node", os.path.join(HERE, "server.cjs"), "--port", "0", "--no-save"], stdout=subprocess.PIPE, encoding="utf-8")
+    try:
+        plugin.URL = re.search(r"http://127\.0\.0\.1:\d+/", server.stdout.readline()).group(0)
+        plugin.STATE["until"] = 0
+        assert ts.translate("そうだ") == "さうだ" and plugin.STATE["wait"] == 0
+        assert view(plugin.URL)["info"]["title"] == "試しのゲーム", "サーバーが起動し直されたら、知らせ直す"
+    finally:
+        server.terminate()
+        server.wait()
+        server.stdout.close()
+    Luna.remove()
     print("✓ selfbuild.py は期待どおり")
 
 
