@@ -8,18 +8,8 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 
-// 同梱の kuromoji はブラウザ用で、辞書を XMLHttpRequest で読む。使う分だけをファイルの読み込みで置き換える。
-class FileRequest {
-  open(method, url) { this.url = url; }
-  send() {
-    fs.readFile(this.url, (err, buf) => {
-      if (err) { this.onerror(err); return; }
-      this.status = 200;
-      this.response = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
-      this.onload();
-    });
-  }
-}
+// 同梱の kuromoji はブラウザ用で、辞書を fetch で読む。Node の fetch はファイルを読めないので、読み込む間だけ置き換える。
+const fetchFile = async (file) => new Response(await fs.promises.readFile(file));
 
 // → Promise<{ SK, tokenizer, version }>。sense: 仮名で書いた語の見分けの重み(約 8 MB)も読む
 function load({ sense = false } = {}) {
@@ -30,11 +20,11 @@ function load({ sense = false } = {}) {
   if (sense) globalThis.SK.senseLoadFiles(path.join(ROOT, "src/engine/sense-model"));
   const kuromoji = require(path.join(ROOT, scripts.find((f) => f.startsWith("src/vendor/"))));
   return new Promise((resolve, reject) => {
-    const had = globalThis.XMLHttpRequest;
-    globalThis.XMLHttpRequest = FileRequest;
+    const had = globalThis.fetch;
+    globalThis.fetch = fetchFile;
     // dicPath + ファイル名 を単純に連結するので、末尾の / が要る(README「kuromoji 同梱のメモ」)
     kuromoji.builder({ dicPath: path.join(ROOT, "dict") + "/" }).build((err, tokenizer) => {
-      globalThis.XMLHttpRequest = had;
+      globalThis.fetch = had;
       if (err) reject(err instanceof Error ? err : new Error(String(err)));
       else resolve({ SK: globalThis.SK, tokenizer, version: manifest.version });
     });

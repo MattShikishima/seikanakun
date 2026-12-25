@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // server.cjs — LunaTranslator の埋め込み翻訳から使う、変換だけの小さなサーバー(試験中)。使い方は luna/README.md。
 //
-//   node luna/server.cjs [--port N] [--unicode] [--kyuji --sense --oldwords --common --odoriji] [--no-names --no-kata --no-model --no-fallback]
+//   node luna/server.cjs [--port N] [--unicode] [--kyuji --oldwords --common --odoriji] [--no-sense --no-names --no-kata --no-model]
 //
 //   POST /convert  {"text": "…"} → {"text": "…"}
 //   GET  /         動いているかの確認(版数と設定)
@@ -14,13 +14,13 @@ const { convertLine } = require("./convert-line.cjs");
 
 const PORT = 17871;            // selfbuild.py の URL と合わせる
 const MAX_BODY = 64 * 1024;
-// 同じ記号が何千字も続くと、kuromoji の時間とメモリーが字数の 2 乗で増え、1 万字ほどでサーバーごと落ちる。
+// 同じ記号が続く文は遅く、2000 字で 0.6 秒ほどかかる。これより長いと selfbuild.py の待つ時間(1 秒)に間に合わない。
 // LunaTranslator が埋め込むのは 1000 バイトまでなので、これで足りる
 const MAX_CHARS = 2000;
 
 // 既定は拡張機能(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。
 // 合略仮名・変体仮名は、ゲームのフォントではまず表示できないので用意しない。
-const DEFAULTS = { odoriji: false, fallback: true, model: true, kyuji: false, kata: true, oldwords: false, sense: false, common: false, names: true };
+const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 
 function parseArgs(args) {
   const opts = { ...DEFAULTS, charset: "sjis" };

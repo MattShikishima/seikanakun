@@ -103,17 +103,7 @@ function parse(src) {
     else buf += src[pos++];
   }
   flush();
-  return items.flatMap(hideSurrogates);
-}
-
-// 絵文字や 𠮷 などのサロゲート対は解析器に渡さず、句点に見せる。続けて並ぶと、kuromoji が語の長さを数え違えて
-// 後ろの字を落とすため(やった😀😀！！ → やつた😀😀)
-const SURROGATES = /[\ud800-\udfff]+/;
-function hideSurrogates(it) {
-  if (it.type === "reading") return SURROGATES.test(it.raw + it.base) ? { type: "mark", raw: it.raw } : it;
-  if (it.type === "context") return { ...it, base: it.base.replace(/[\ud800-\udfff]+/g, "。") };
-  if (it.type !== "text" || !SURROGATES.test(it.raw)) return it;
-  return it.raw.split(/([\ud800-\udfff]+)/).filter(Boolean).map((s) => (SURROGATES.test(s) ? { type: "context", raw: s, base: "。" } : { type: "text", raw: s }));
+  return items;
 }
 
 // ---- 改行の前後は 1 つの文か ----------------------------------------------------------
@@ -137,7 +127,7 @@ function joins(items, i) {
 // ---- 2. 変換 --------------------------------------------------------------------------
 function convertItems(items, engine, opts) {
   const { SK, tokenizer } = engine;
-  const run = (strings) => SK.convertRun(strings, tokenizer, opts.odoriji, opts.fallback, opts);
+  const run = (strings) => SK.convertRun(strings, tokenizer, opts.odoriji, true, opts);   // true: 仮名書き和語の補正。拡張機能と同じくいつも使う
   const out = items.map((it) => it.raw);
   let group = [];
   const flush = () => {
@@ -162,7 +152,7 @@ function convertItems(items, engine, opts) {
   };
   items.forEach((it, i) => {
     if (it.type === "text" || it.type === "context") group.push(i);
-    else if (it.type === "reading") out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, opts.fallback, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
+    else if (it.type === "reading") out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
     else if (it.type === "label" || (it.type === "break" && !joins(items, i))) flush();
   });
   flush();
@@ -207,7 +197,7 @@ function fitSjis(SK, src, out) {
   return s;
 }
 
-// engine: engine.cjs の load() の結果 / opts: SK.convertRun の style と odoriji・fallback・charset("sjis" か "unicode")
+// engine: engine.cjs の load() の結果 / opts: SK.convertRun の style と odoriji・charset("sjis" か "unicode")
 function convertLine(src, engine, opts) {
   if (!JP.test(src)) return src;
   const items = parse(src);
