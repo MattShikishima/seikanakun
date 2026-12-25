@@ -71,7 +71,7 @@ Work on a branch `0.13.0-dev`; `main` is the published web version. Planned them
 - `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
 - Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
 
-Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい部屋, 外はくらいので), ほうほうの体 → ほうはう (should be はふはふ), ゆうせん (湧泉, in kana or in 《》) → いうせん, 為体（ていたらく） → てゐたらく; missed: いた (居た) at the start of a sentence or after 、 (そこに、いた。), そうかい before ？ or ！ (あ、そうかい？ is read as 爽快), 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
+Known mistakes of 0.12.0: くらい (暗い) → くらゐ (とてもくらい部屋, 外はくらいので), ほうほうの体 → ほうはう (should be はふはふ), ゆうせん (湧泉, in kana or in 《》) → いうせん, 為体（ていたらく） → てゐたらく; missed: 「いた！」 (居た, left alone because it can be a cry of pain), 反省の弁 → 辯, かっこう (the bird) → くわくこう, じしん (地震) and せいじ (政治) in short sentences. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
 
 ## Architecture
 

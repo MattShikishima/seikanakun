@@ -93,6 +93,44 @@ globalThis.SK = globalThis.SK || {};
   // 規則の結果 v が確かな所。文脈モデルにも語の見分け(sense.js)にも直させない。v を返す。
   const sure = (t, v) => { t.skHold = true; t.skFix = true; return v; };
   const aux0 = (nx) => !!nx && ((nx.pos === "助動詞" && /^(ます|た|ない)$/.test(nx.basic_form)) || (nx.pos === "助詞" && nx.surface_form === "て"));
+  // 句切れの後の いた(そこに、いた。・昔、いた人・いたぞ)。要る の過去は 要った なので 居た と読めるが、痛い の叫び(「ああ、いた、いた」)と紛れる。
+  //   叫びには付かない語が続く時か、前の句が場所・主題・時などで終わる時、地の文の いた。 だけを 居た とみる。「いた！」「あ、いた」は決められないので変えない。
+  //   せりふの中の いた！・いた…… は、場所に続く時だけ(「中に、いた……」。「もう、いた……」「転んで、いた！」は 痛い かもしれない)
+  const ITA_PLACE = /^(に|で|が|は|も|から|まで|だけ|しか|さえ|こそ|ばかり)$/;
+  const ITA_NOUN = /^(人|人々|人間|人物|者|方|奴|やつ|連中|頃|ころ|時|とき|時期|時代|間|あいだ|事|こと|もの|所|ところ|場所|せい|ため|まま|はず|わけ|訳|よう|みたい|だけ|くらい|ぐらい|ほう)$/;
+  function itaOk(tokens, i) {
+    const n = tokens[i + 2], n2 = tokens[i + 3], end = !n || n.pos === "記号", s = sf(n);
+    let k = i - 1;
+    while (k >= 0 && tokens[k].pos === "記号") k--;
+    const marks = tokens.slice(k + 1, i).map(sf).join(""), q = tokens[k], clause = before(tokens, k + 1);
+    const opened = /[「『（(〈《]/.test(marks), joined = !!q && !/[「『（(〈《」』）)〉》。．！？!?]/.test(marks);   // joined: 前の句と 1 つの文
+    if (joined && (/を$/.test(clause) || q.pos === "連体詞")) return false;      // 矢を、いた(射た)・この、いたさ(痛さ)
+    if (/^[…―─・]/.test(s) && /^[いっ]/.test(sf(tokens.slice(i + 2).find((t) => !/^[…―─・]+$/.test(t.surface_form))))) return false;   // いた……い
+    if (sf(tokens[i + 1]) === "たら") return true;                             // もし、いたら(至らない は いたら|ない と割れる)
+    if (/^[？?]/.test(s)) return true;                                       // いた？
+    if (!end) {
+      if (/^(よ|ぞ|ぜ|わ|ね|な|か|けど|けれど|けれども|から|ので|のに|なら|だろ|らしい|らしく|らしかっ)$/.test(s)) return true;
+      if (/^[がさ]$/.test(s)) return !n2 || n2.pos === "記号";                 // 板が・痛さに
+      if (s === "の" || s === "ん") return !n2 || n2.pos === "記号" || /^(だ|だっ|だろ|です|でし|でしょ|は|を|が|に|か|よ|ね|も|なら)$/.test(sf(n2));   // 板の間
+      if (s === "と") return !!n2 && n2.pos === "動詞";
+      return n.pos === "名詞" && ITA_NOUN.test(s) && !(s === "間" && /^の間/.test(sf(tokens[i + 1]) + s));
+    }
+    let m = i + 2;
+    while (tokens[m] && tokens[m].pos === "記号") m++;
+    if (sf(tokens[m]) === "い" && sf(tokens[m + 1]) === "た" && (!tokens[m + 2] || tokens[m + 2].pos === "記号" || sf(tokens[m + 2]) === "た")) return false;   // いた、いた
+    let depth = 0;                                                           // かぎ括弧の中(せりふ)か
+    for (let j = 0; j < i; j++) { if (/^[「『]/.test(sf(tokens[j]))) depth++; else if (/^[」』]/.test(sf(tokens[j]))) depth = Math.max(0, depth - 1); }
+    const shout = /^[！!]/.test(s) || (depth > 0 && /^[…―─・ー～〜]/.test(s));
+    const cry = !q || /^(感動詞|フィラー)$/.test(q.pos) || /(いた|いたい|痛|痛い)$/.test(clause) || /^[あいうえおわくぐきぎひ]+[っー]*$/.test(clause);
+    if (joined) {
+      if (cry) return false;
+      if (q.pos === "助詞" && ITA_PLACE.test(sf(q))) return (/^(に|から|まで)$/.test(sf(q)) || !ILL.test(sf(tokens[k - 1]))) && (!shout || (/^(に|から|まで)$/.test(sf(q)) && (tokens[k - 1] || {}).pos_detail_1 !== "形容動詞語幹" && !/(ほんと|ほんとう|本当|マジ|まじ)に$/.test(clause)));   // 足が、いた
+      if (q.pos === "助詞" && /^[てで]$/.test(sf(q))) return !depth && s === "。";   // 待って、いた。
+      return !shout && (q.pos === "副詞" || q.pos_detail_1 === "副詞可能" || QTY.test(sf(q)) || counted(tokens, k));   // すでに、いた・昔、いた・三人、いた
+    }
+    // 文の頭。せりふの中の いた。 は叫びかもしれないので、地の文だけ
+    return s === "。" && !opened && !depth && !(q && cry);
+  }
   function iruOk(tokens, i) {
     const t = tokens[i], pv = tokens[i - 1], nx = tokens[i + 1], s = t.surface_form;
     if (s === "い" && !followsIchidanStem(nx)) return false;
@@ -105,9 +143,9 @@ globalThis.SK = globalThis.SK || {};
     if (t.pos_detail_1 === "非自立") return !!pv && pv.pos === "助詞"; // 〜て いる / 〜ては いない
     // 「居て いる」とは言わない。靴は|い|て|い|て は 履いて いて(吐いて・掃いて も同じ)
     if (s === "い" && sf(nx) === "て" && tokens[i + 2] && tokens[i + 2].basic_form === "いる" && tokens[i + 2].pos_detail_1 === "非自立") return hold(t);
-    // 文頭・記号の直後: 「います」「いない」だけ(「ああ、いた、いた」は 痛た とも読める)
+    // 文頭・記号の直後: 「います」「いない」と、痛い の叫びではない「いた」
     if (s === "い" && sf(nx) === "ぬ" && (!pv || pv.pos === "記号" || (sf(pv) === "は" && !/^[てで]$/.test(sf(tokens[i - 2]))))) return hold(t);   // 犬(これはいぬです・（いぬ）)。生きてはいぬ は 居ぬ
-    if (!pv || pv.pos === "記号") return s === "い" && !!nx && nx.pos === "助動詞" && /^(ます|ない|ぬ)$/.test(nx.basic_form);
+    if (!pv || pv.pos === "記号") return s === "い" && !!nx && nx.pos === "助動詞" && (/^(ます|ない|ぬ)$/.test(nx.basic_form) || (nx.basic_form === "た" && itaOk(tokens, i) && (t.skHold = t.skFix = true)));   // 文脈モデルに戻させない
     // 40人近くいます・3人以上いた。２週間ほどいた|だく は別
     if (s === "い" && aux0(nx) && /^(以上|以下|近く|ほど|程度|あまり|余り|前後|も)$/.test(pv.surface_form) && counted(tokens, i - 2) && !(sf(nx) === "た" && /^(だ|[いきくけこ])/.test(sf(tokens[i + 2])))) return true;
     // 昭和にいたり・結論にいたり は 至り
@@ -197,7 +235,7 @@ globalThis.SK = globalThis.SK || {};
       hold(t); return s;
     }
     // 家に|いたん|だ。・子が|いたん|だけど は 居た。椅子がいたんでいる・冷蔵庫にいたんだ野菜 は 傷む
-    if (basic === "いたむ" && s === "いたん" && /^(だ|です|でし|でしょ)$/.test(sf(nx)) && pv && pv.pos === "助詞" && (!tokens[i + 2] || /^(助詞|助動詞|記号)$/.test(tokens[i + 2].pos)) &&
+    if (basic === "いたむ" && s === "いたん" && /^(だ|です|でし|でしょ)$/.test(sf(nx)) && pv && pv.pos === "助詞" && (!tokens[i + 2] || /^(助詞|助動詞|記号)$/.test(tokens[i + 2].pos) || sf(tokens[i + 2]) === "よっ") &&
         !ILL.test(sf(tokens[i - 2])) && (pv.surface_form === "に" || (/^(が|も|は|と)$/.test(pv.surface_form) && PERSON.test(sf(tokens[i - 2]))))) return sure(t, "ゐたん");
     if (basic === "いたむ" && s === "いたん" && sf(nx) === "で" && sf(pv) === "が" && PERSON.test(sf(tokens[i - 2]).replace(/隊$/, "者")) && !ILL.test(sf(tokens[i - 2])) && !/^(い|る|は|も|し)/.test(sf(tokens[i + 2]))) return sure(t, "ゐたん");
     if (cls === "5" && basic === "おる") {
