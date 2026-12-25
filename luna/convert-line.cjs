@@ -176,7 +176,9 @@ function convertItems(items, engine, opts, why) {
       const list = opts.nameList && opts.nameList.length, text = list ? group.map((i) => plain(items[i])).join("") : "";
       const found = list ? nameFinder(engine).find(text, opts.nameList, !items.slice(0, group[0]).some((it) => plain(it).trim())) : [];
       let segs = null, all = null;
-      if (found.length && found.every((f) => f.cut)) {
+      // ひよりいないの？・ひよりは……いる: 居る か 要る かは、その語が人だと分からないと決まらないので、PERSON と読む
+      const living = (f) => /^(?:[はがも]?[…‥、 　]*)(?:い[なるたまねて]|お[らるっり])/.test(text.slice(f.at + f.name.length));
+      if (found.length && found.every((f) => f.cut && !living(f))) {
         segs = cut(group, found, false); all = run(segs);
         if (segs.some((s, k) => s.keep && all.res[k] !== s.plain)) segs = null;
       }

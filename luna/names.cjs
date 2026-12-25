@@ -153,15 +153,22 @@ function openNames({ SK, tokenizer }) {
       || /(?:^|\n)[ 　]*[［〔〈]$/.test(left) && /^[］〕〉]/.test(right)
       || /(?:^|\n)[ 　]*$/.test(left) && /^(?:（[^（）\n]{1,8}）)?[ 　]*[「『]/.test(right)) return true;
     // 呼ぶ所。「か、かおり！」「しずか、しずか！」も
-    const again = left.replace(new RegExp(`(?:(?:${name}|${name[0]})[っッー〜～]*[、…‥！!？? 　]+)+$`), ""), rest = right.replace(new RegExp(`^(?:[っッー〜～]*[、…‥！!？? 　]+${name})+`), "");
+    const again = left.replace(new RegExp(`(?:(?:${name}|(?<![ぁ-ゖ])${name[0]})[っッー〜～]*[、…‥！!？? 　]+)+$`), ""), rest = right.replace(new RegExp(`^(?:[っッー〜～]*[、…‥！!？? 　]+${name})+`), "");
     if (!SHOUT.test(name) && /(?:^|[「『（(\n])(?:(?:おい|おーい|ねえ|ねぇ|なあ|なぁ|よう)[、…っ 　]*)?$/.test(again)
       && /^(?:っ|ッ|ー|〜|～|ぁ|ぃ|ぅ|ぇ|ぉ)*[…‥]*[！!][！!？?…‥]*(?:$|[」』）)\n 　])/.test(rest)) return true;
+    if (!SHOUT.test(name) && name.length > 2 && /(?:^|[「『（(\n])(?:(?:おい|おーい|ねえ|ねぇ|なあ|なぁ|よう)[、…っ 　]*)?$/.test(again) && /^(?:っ|ッ)+(?:[…‥、]|$|[」』])/.test(rest)) return true;      // 「しずかっ……」
+    if (!SHOUT.test(name) && name.length > 2 && !rivals(name).has("adj") && /[^はがもをにで]、$/.test(left) && /^(?:っ|ッ)+[！!]+(?:$|[」』])/.test(right)) return true;      // 「待ってくれ、しずかっ！」
+    // 助詞を落として 居る が続く: ひよりいないの？・さくらいますか(日和・桜・灯り に 居る は続かない)
+    if (name.length > 2 && !rivals(name).has("func") && !rivals(name).has("adv") && /(?:^|[^ぁ-ゖ]|[はがもにでとや]|もう|まだ|いま)$/.test(left)
+      && /^い(?:な[いかくき]|ま(?:す(?:[^ぁ-ゖ]|[かよねがけ]|$)|せん(?!たく)|し(?:た(?!く)|て|ょ))|ね[えぇー]|た(?:$|[？?。！!…」]|の|よ|っけ|ん)|る(?:$|[？?。！!…」]|の|よ|ん|じゃ|から))/.test(right)) return true;
     if (PIECES[name] && (PIECES[name][0].test(left) || PIECES[name][1].test(right))) return false;
     let from = at, to = end;   // 句切れまで。長い文では時間がかかるので、前後 30 字まで
     while (from > 0 && at - from < 30 && !EDGE.test(text[from - 1])) from--;
     while (to < text.length && to - end < 30 && !EDGE.test(text[to])) to++;
     if (to < text.length && /[、。]/.test(text[to])) to++;
-    const { across, inside, before, after } = weigh(text.slice(from, to), at - from, name), sure = always && !common(name);
+    // 勢いの っ・ー は、句切れとみる(しずかっ……・待ってくれ、いずみっ！)。解析器は 1 つの知らない語に読む
+    const calm = /^[っッーぁぃぅぇぉ〜～]+(?=[！!？?…‥。、」』）♪♡ 　\n]|$)/.exec(right);
+    const { across, inside, before, after } = weigh(calm ? text.slice(from, end) : text.slice(from, to), at - from, name), sure = always && !common(name);
     if ((across < ACROSS(name) && !(sure && name.length > 2 && /^って/.test(right))) || inside < INSIDE(name)) return false;
     if (before && before.type === "UNKNOWN" && KANJI.test(before.surface_form) && !names.some((n) => left.endsWith(n.name))) return false;   // 絡|いつき
     const kinds = rivals(name);

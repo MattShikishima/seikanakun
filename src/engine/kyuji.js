@@ -160,6 +160,11 @@
     }
     // 弁が立つ は 辯(答弁が立つ とは言はない)
     for (let i = text.indexOf("弁が立"); i >= 0; i = text.indexOf("弁が立", i + 1)) if (bound.has(i) && !hold[i] && !forced.has(i)) forced.set(i, "辯");
+    // 反省の弁・就任の弁を語る・弁の立つ人 は 辯(花の弁・安全の弁 は、分類器に任せる)
+    for (const m of text.matchAll(/(?:反省|就任|退任|辞任|引退|勝利|敗戦|敗北|受賞|優勝|喜び|感謝|謝罪|お?詫び|お?礼|決意|抱負|釈明|弁明|開会|閉会|出馬|惜別|別れ)の弁(?![当護論償髪膜])|弁(?=の立[つちた])/g)) {
+      const i = m.index + m[0].length - 1;
+      if (bound.has(i) && !hold[i] && !forced.has(i)) forced.set(i, "辯");
+    }
     // 弁ずる・弁じる・弁ぜず: 型のはつきりした時だけ決め、ほかは変えない(分類器にも渡さない)
     for (let i = text.indexOf("弁"); i >= 0; i = text.indexOf("弁", i + 1)) {
       const nx = text[i + 1];
