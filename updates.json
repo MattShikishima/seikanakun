@@ -3,9 +3,9 @@
     "seikanakun@mattshikishima.github.io": {
       "updates": [
         {
-          "version": "0.12.0",
-          "update_link": "https://github.com/MattShikishima/seikanakun/releases/download/v0.12.0/seikanakun-0.12.0.xpi",
-          "update_hash": "sha256:5fd2a3a26b20241ef679111276b7fff81e7e9113d83f4bb859ae4b2eff580c45",
+          "version": "0.13.0",
+          "update_link": "https://github.com/MattShikishima/seikanakun/releases/download/v0.13.0/seikanakun-0.13.0.xpi",
+          "update_hash": "sha256:295f0125c9a4d391047bf802bc23d90808a0b70dc9255b00f3aff23dd5d5680f",
           "applications": {
             "gecko": {
               "strict_min_version": "140.0"
