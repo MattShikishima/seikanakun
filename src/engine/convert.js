@@ -446,9 +446,18 @@ globalThis.SK = globalThis.SK || {};
     if (s === "いこ" && basic === "いく" && startsU(nx) && pv && /^(で|に|へ)$/.test(pv.surface_form)) return sure(t, "いか");
     // 〜を|さそ|う: 刺さう・差さう か 誘ふ か、前の語で決まるもの(lexicon.js)のほかは変えない。さそうと|する・思う、さそうだ。 は 刺さう
     if (s === "さそ" && basic === "さす" && sf(nx) === "う" && /^(?:を|も|へ|また|でも|だれか|誰か|どうやって)$/.test(sf(pv)) && !/^(?:と|として|とし|とする)$/.test(sf(tokens[i + 2])) && !/^だ(?:[。、！!？?…」]|$)/.test(following(tokens, i + 1))) { hold(t); return s; }
+    let jimau = false;
     if (/^(ちゃう|じゃう)$/.test(basic) && kana) {
       t.skHold = true;
       if (/^(ちゃ|じゃ)い$/.test(s) && nx && nx.basic_form === "られる") return s === "ちゃい" ? "ちゃゐ" : "ぢゃゐ";      // 話しちゃ|いられない(ては居られない)
+    }
+    // 死ん|じまう・脱い|じまう(〜でしまふ)は ぢまふ。食い|じまい(仕舞ひ)は じまひ のまま。なん|じまえ は 何時前(じまへ)、肯ん|じまい は まい
+    if (basic === "じまう" && pv) {
+      if (pv.pos === "動詞" && pv.basic_form !== "なる" && (/ん$/.test(sf(pv)) || (/い$/.test(sf(pv)) && /ぐ$/.test(pv.basic_form)))) {
+        t.skHold = true;                                                                                     // 文脈モデルは じまつた に戻しがち
+        if (cf === "未然形" && /^[あぁア]/.test(sf(nx))) return "ぢまわ";                                        // 死んじまわあ(しまふわ)
+        jimau = true;
+      } else if (/ん$/.test(sf(pv))) return s === "じまえ" && sf(pv) === "なん" ? "じまへ" : s;
     }
     // 事故に|あい|、: 遭ふ
     if (s === "あい" && basic === "あう" && pv && pv.surface_form === "に" && /(事故|被害|詐欺|目|反対|反撃|逆襲|災難|盗難|災害|渋滞)$/.test(sf(tokens[i - 2])) && (!nx || nx.pos === "記号")) return sure(t, "あひ");
@@ -500,6 +509,7 @@ globalThis.SK = globalThis.SK || {};
     const h = kana ? (stemLen >= 2 && own(SK.STEM, basic + "|" + cls) ? SK.STEM[basic + "|" + cls] : null)
                    : (own(SK.VSTEM, basic) ? SK.VSTEM[basic] : null);
     if (h) stem = h;
+    if (jimau) stem = "ぢま";
 
     // 見よ|う|によって・考えよ|う|次第: 意志ではなく 様(やう)
     if (cls === "1" && cf === "未然ウ接続" && /よ$/.test(s) && startsU(nx) && /^(によ[っりる]|次第)/.test(sf(tokens[i + 2]))) { hold(t); return stem + tail.slice(0, -1) + "や"; }

@@ -45,7 +45,7 @@ node luna/scenes.cjs luna/talk.txt --show            # the same for ordinary dia
 node luna/shake.cjs                                  # changes dialogue slightly (っ！, ……, a dropped particle); the conversion should stay the same
 ```
 
-Counts of 0.12.0 with the default settings (right / wrong change / wrong form / missed): dev works 30,752 / 628 / 169 / 1,771. Right / missed / wrong / rightly kept: kana words 14,436 / 2,217 / 480 / 12,867; hand-made 105 / 19 / 2 / 41. 0.13.0: 30,809 / 625 / 163 / 1,744; 14,535 / 2,120 / 472 / 12,873; 106 / 18 / 2 / 41; `luna/talk.txt` 4,113 right / 11 missed / 0 wrong (0.12.0: 3,848 / 266 / 37, but the lines were used for the fixes).
+Counts of 0.12.0 with the default settings (right / wrong change / wrong form / missed): dev works 30,752 / 628 / 169 / 1,771. Right / missed / wrong / rightly kept: kana words 14,436 / 2,217 / 480 / 12,867; hand-made 105 / 19 / 2 / 41. 0.13.0: 30,810 / 625 / 162 / 1,744; 14,535 / 2,120 / 472 / 12,873; 106 / 18 / 2 / 41; `luna/talk.txt` 4,116 right / 11 missed / 0 wrong (0.12.0: 3,848 / 266 / 37, but the lines were used for the fixes).
 
 - `aozora/pairs/dev` is for tuning. `aozora/pairs/test` is for the final check only: never tune rules, tables or thresholds on it. The training data also leaves out every author in it.
 - **Look for mistakes in ordinary new text, not in made-up traps.** In 0.13.0 two rounds of adversarial sentences mostly found faults of the rules written the day before; reading freshly written, natural dialogue found real, common misses (担いで, 気のせい, へやじゅう). New rules for speech should list the forms that may be converted, not the exceptions: the lists of exceptions never ended (docs/evaluation.md「ノベルゲーム風の場面」).
@@ -78,7 +78,7 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 - `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
 - Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
 
-Known mistakes and misses that stay on purpose or are still open: 「いた！」 (居た, left alone because it can be a cry of pain), じしん (地震, 自信, 自身) and せいじ (政治, also a name) where the sentence does not decide, `GAPS` in `luna/vn-cases.cjs`. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
+Known mistakes and misses that stay on purpose or are still open: 「いた！」 (居た, left alone because it can be a cry of pain), じしん (地震, 自信, 自身) and せいじ (政治, also a name) where the sentence does not decide, スイカズラ (スイカヅラ, should be スヒカヅラ: `kata-table.js` is made on the main PC), words read across a bare `<br>` (な / お母さん → なほ母さん; a fix must not harm hard-wrapped text), `GAPS` in `luna/vn-cases.cjs`. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
 
 ## Architecture
 
