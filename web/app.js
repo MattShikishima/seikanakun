@@ -2,7 +2,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
-// 版の番号(index.html の ?0.13.0)を、フォント・worker・エンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
+// 版の番号(index.html の ?0.14.0)を、フォント・worker・エンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
 const VER = new URL(document.currentScript.src).search;
 // 変体仮名のフォント(src/signfont.js)
 const font = seikanaFont(() => Promise.all([["1 599", "medium"], ["600 1000", "black"]].map(async ([weight, name]) => {
