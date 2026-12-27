@@ -1,7 +1,7 @@
 // store.cjs — サーバーの頁で決めたことを、リポジトリーの外に残す。
 //
 //   settings.json       頁で変えた設定
-//   games/<番号>.json   ゲームごとの設定と名前({ id, title, names: [{ name, always }], charset, ligature, hentaigana })
+//   games/<番号>.json   ゲームごとの設定と名前({ id, title, names: [{ name, always }], charset })
 //   wrong.jsonl         「違ふ」「変へ残し」で控えた文だけ(1 行に 1 つ)。ゲームの文なので、公開の場所には置かない
 //
 //   ゲームの文は、頁で控えた時のほかは書かない。フォルダーは自分だけが読めるようにする。

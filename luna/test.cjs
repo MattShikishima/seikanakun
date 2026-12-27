@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { load, ROOT } = require("./engine.cjs");
 const { convertLine, sameMarks, sjisChars } = require("./convert-line.cjs");
-const { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE, PROBE_SIGNS } = require("./server.cjs");
+const { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE } = require("./server.cjs");
 const { openStore, defaultDir } = require("./store.cjs");
 const { advice, hookKind } = require("./advice.cjs");
 const http = require("http");
@@ -142,7 +142,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
   {
     const src = fs.readFileSync(path.join(ROOT, "src/content.js"), "utf8");
     const ext = new Function("return " + /const DEFAULTS = (\{.*?\});/s.exec(src)[1])();
-    for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームごとに選ぶ
+    for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームでは表示できない(README.md「設定」)
     const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
     check("既定の設定が src/content.js と同じ", sorted(DEFAULTS), sorted(ext));
     check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null, idle: 0 });
@@ -184,14 +184,6 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     }
     const why = [];
     convertLine("【かおり】\n「思\\C[1]い出、今日《きょう》いる？」", engine, base, why);
-    // 変体仮名: 元の仮名に戻せば、使わない時と同じ(名前の一覧があっても)。字は割れず、訳の位置も合う。Shift-JIS のゲームでは働かない
-    const { NAMES } = require("./vn-cases.cjs"), plain = engine.SK.hentaiPlain, list = NAMES.list.map((name) => ({ name, always: false })), uni = { ...base, charset: "unicode", nameList: list };
-    let off = 0;
-    for (const s of [...srcs.filter((_, i) => i < 300 || i % 3 === 0), ...NAMES.kept.map((x) => x[0]), ...NAMES.words, "「はるかにおい、しっかりしろ。」"]) {
-      const why = [], out = convertLine(s, engine, { ...uni, hentaigana: "meiji" }, why);
-      n++;
-      if ((!out.isWellFormed() && s.isWellFormed() || plain(out) !== convertLine(s, engine, uni) || why.some((m) => !out.substr(m.at, m.len).isWellFormed() && s.isWellFormed()) || convertLine(s, engine, { ...base, hentaigana: "meiji", ligature: true }) !== convertLine(s, engine, base)) && off++ < 5) fails.push(`[変体仮名] ${JSON.stringify(s)} → ${JSON.stringify(out)}`);
-    }
     check("変換の訳の中身", why.map((m) => [m.from, m.to]), [["思い出", "思ひ出"], ["思い出", "思ひ出"], ["きょう", "けふ"], ["いる", "ゐる"]]);
   }
 
@@ -301,27 +293,6 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
 
       check("設定を変える", [await a.act({ what: "set", key: "kyuji", value: true }), (await a.conv("学校へ行こう")).text], [200, "學校へ行かう"]);
       check("字の種類はゲームごと", [await a.act({ what: "set", key: "charset", value: "unicode" }), (await a.conv("毎日歩く")).text, (await a.conv("毎日歩く", "g2")).text], [200, "每日步く", "毎日歩く"]);
-      {
-        const set = (key, value, game = "g1") => a.act({ what: "set", key, value, game }), say = async (t, g = "g1") => (await a.conv(t, g)).text, S = "彼は東京に行ったが、しばらくすれば帰ることだ。", W = "彼𛂞東京𛂌行つた𛀚゙、𛁈ばらくすれ𛂞゙歸る", P = "彼は東京に行つたが、しばらくすれば歸ることだ。";      // 旧字体は入れてある
-        check("変体仮名と合略仮名もゲームごと。字と所は拡張機能と同じ", [await set("hentaigana", "meiji"), await set("ligature", true), await say(S), await say(S, "g2")], [200, 200, W + "𛄣だ。", P]);
-        check("知らない値は受けない", [await set("hentaigana", "edo"), await set("hentaigana", true), await set("ligature", "x"), await say(S)], [400, 400, 400, W + "𛄣だ。"]);
-        check("変体仮名のある文が送り返されて来た時", [await say(W + "𛄣だ。"), (await a.state()).lines.at(-1).kind], [W + "𛄣だ。", "own"]);
-        check("変体仮名のある行と新しい行が続いて来た時は、新しい行だけを変える", [await say(W + "𛄣だ。\nもう帰ろうと思う。"), (await a.state()).lines.at(-1).kind], [W + "𛄣だ。\nもう歸らうと思ふ。", "changed"]);
-        check("変体仮名のある文の訳の位置", (await a.state()).lines.filter((l) => l.out.startsWith(W)).slice(0, 1).map((l) => l.why.map((m) => l.out.substr(m.at, m.len)))[0], ["歸る", "𛄣"]);
-        check("Shift-JIS のゲームでは使わない", [await set("charset", "sjis"), await say(S), await set("charset", "unicode")], [200, P, 200]);
-        await a.ask("POST", "/hello", { plugin: 2, game: "ov", hooks: [["EOHQ@1", 0]] }); await a.conv("花。", "ov");
-        check("元の文の上に書くフックで長くなる時は、変体仮名だけをあきらめる", [await set("charset", "unicode", "ov"), await set("hentaigana", "meiji", "ov"), await say("今日はそうだろう。", "ov"), (await a.state()).lines.at(-1).kind, (await a.state()).lines.at(-1).why.length > 0], [200, 200, "今日はさうだらう。", "changed", true]);
-        // 自分の書いた旧仮名の行は、変体仮名をあきらめる時にも、もう一度変えない
-        await say("やめろ、もうそうとしか見えない", "ov"); const kept = (await a.state()).lines.at(-1).out;
-        check("書いた行と新しい行(長くなるフック)", (await say(kept + "\n今日はそうだろう。", "ov")).split("\n")[0], kept);
-        // フックの種類の分からない始めの一文には、変体仮名を使わない
-        await a.ask("POST", "/convert", { plugin: 5, game: "nw", text: "花。" }); await set("charset", "unicode", "nw"); await set("hentaigana", "meiji", "nw");
-        const first = async () => JSON.parse((await a.ask("POST", "/convert", { plugin: 5, game: "nw", text: "今日は暑い。" })).text).text;
-        check("フックの種類が分かるまで", [await first(), (await a.ask("POST", "/hello", { plugin: 5, game: "nw", hooks: [["EHQ@1", 0]] })).status, await first()], ["今日は暑い。", 200, "今日𛂞暑い。"]);
-        await set("charset", "unicode", "g1"); await a.conv("もう{向/む}かおうか。", "g1"); const wl = (await a.state()).lines.at(-1); await a.act({ what: "wrong", id: wl.id, at: wl.why[0].at });
-        check("変体仮名のある文の、変えられない {…} の控え", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8").trim().split("\n").at(-1)).s.includes("【"), true); fs.rmSync(path.join(dir, "wrong.jsonl"));
-        check("戻す", [await set("hentaigana", ""), await set("ligature", false)], [200, 200]);
-      }
       check("頁に出ていたゲームに付ける(押すまでに別のゲームの文が届いても)", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g1" }), (await a.conv("毎日歩く", "g2")).text], [200, "毎日歩く"]);
       check("知らないゲームには付けない", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g9" }), await a.act({ what: "name", name: "しずか", game: "g9" })], [400, 400]);
       for (const b of [{ what: "set", key: "kyuji", value: "x" }, { what: "set", key: "__proto__", value: true }, { what: "constructor" }, { what: "wrong", id: 999 }, { what: "wrong", id: v.lines[0].id, at: 77 }, {}]) check(`頁からのおかしな頼み ${JSON.stringify(b)}`, await a.act(b), 400);
@@ -369,8 +340,6 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("試験の字にしない名前と短い文(ゲームが覚えて、試験の後も残る)", await now(kept), kept);
       await a.ask("POST", "/hello", { plugin: 2, game: "w", hooks: [["EOHV@1", 0]] });
       check("元の文の上に書くフックでは、試験の字も長くしない", await now(["そうだそうだ、そうだったのか。[l]", "HP100/MP20"], "w"), [PROBE.slice(0, 15) + "[l]", "HP100/MP20"]);
-      check("変体仮名の試験の字", [await a.act({ what: "probe", value: "signs" }), (await a.state()).probe, ...await now(["【かおり】「うん、そうだよ。もう帰ろうか」", "ざくろ"])], [200, "signs", "【かおり】" + PROBE_SIGNS, "ざくろ"]);
-      for (const n of [12, 13, 14, 15, 16, 17, 18, 19]) { const [s] = await now(["あ".repeat(n - 1) + "。"], "w"); check("変体仮名の試験の字を短くしても、字を割らない(" + n + " 字)", [s.isWellFormed(), Buffer.byteLength(s) <= 3 * n], [true, true]); }
       await a.act({ what: "probe", value: false });
       check("元の文の上に書くフックでは、長くなる文を変えない", [(await a.conv("かじになった。", "w")).text, (await a.conv("そうだろう。", "w")).text, (await a.conv("かじになった。", "g2")).text], ["かじになった。", "さうだらう。", "くわじになつた。"]);
       check("深い入れ子の知らせでも止まらない", [(await a.ask("POST", "/hello", { plugin: 2, game: "w", settings: { x: JSON.parse("[".repeat(1000) + "]".repeat(1000)), wait: 2 } })).status, (await a.state()).info.settings], [200, { wait: 2 }]);
