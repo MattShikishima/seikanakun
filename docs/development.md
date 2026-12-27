@@ -10,7 +10,7 @@ npm test                     # 回帰テスト(node test-engine.cjs と node lun
 npm run accuracy             # 精度の数字をまとめて測る(node measure.cjs、8 スレッドで 50 秒ほど)。規則や表を変える前と後に走らせて比べる
 node luna/scenes.cjs --show  # ノベルゲーム風の場面 600 行を採点し、違う所を出す(数秒)
 node luna/shake.cjs          # せりふを少し揺らして(っ！・……・助詞抜き)、変換の崩れる所を探す(1 分ほど)
-npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 4 分、4 スレッドで 8 分ほど)
+npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 7 分、4 スレッドで 17 分ほど)
 npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リリース」を参照)
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/

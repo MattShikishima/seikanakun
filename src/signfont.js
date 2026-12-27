@@ -31,7 +31,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const PLAIN = new Map();      // 同じく、目印の要らなかつた要素の代表 → [要素, その時の答へ(way)]。縦書きに変はれば、要るやうになる
   let mine = new WeakSet();     // name で見た要素。頁が innerHTML や cloneNode で写した要素には、目印はあつても、ここには無い
   let main = null, trial = null;       // 目印 "3" の規則 / 代表("p3")の規則。代表だけを外して読めるやうに、分けてある
-  let loading = null, asking = false, watch = null, timer = 0, last = 0, cost = 0;
+  let loading = null, asking = false, watch = null, timer = 0, deep = 0, next = 0, keep = 0, last = 0, cost = 0;
 
   // 並び list で字がどう出るか。頁に入れない canvas で測るので、頁には何も起こらない。canvas の使へない頁では「無い」と同じに見る
   function measure(list, bold) {
@@ -52,9 +52,9 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   }
   // 並び list に足す名前。"" = 足さなくてよい / null = 何を足しても出ない(頁のフォントを使はない設定など)。縦書きで正しく並ぶフォントは見つかつてゐない
   function way(list, bold, vertical) {
-    const key = [bold, vertical, list].join(), family = list.split("\n")[0], add = (font) => use(font) && measure(font + ", " + family, bold);
+    const key = [bold, vertical, list].join(), add = (font) => use(font) && measure(font + ", " + list, bold);
     if (!WAYS.has(key)) {
-      const own = vertical ? null : measure(family, bold);
+      const own = vertical ? null : measure(list, bold);
       let to = own && own.good ? "" : null, r;
       if (own && !own.good && !own.missing && (r = add(LOCAL)) && r.good && alike(own, r)) to = LOCAL;
       if (to === null && (r = add(PACK)) && r.good) to = PACK;
@@ -96,12 +96,22 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     set(true);
     try { return f(); } finally { set(false); }
   }
-  // 頁の決めた並び。親の目印から受け継いだこちらの名前は取る。"monospace" だけの並びは、名前を足すと字が大きくなる(13px → 16px)ので、大きさも覚えて書く
+  // 頁の決めた並び。親の目印から受け継いだこちらの名前は取る
   const OURS = new RegExp(`^(?:"?(?:${LOCAL}|${PACK})"?,\\s*)+`);
+  // 四つ目は、目印を付けない所: 閉ぢた <select> は <option> でなく <select> の書体で字を出し(一覧は頁の外で描く)、
+  // 部品(shadow DOM)の中へ差し込まれる字は、親でなく <slot> の周りの書体を受け継ぐ。"monospace" だけの並びは、名前を足すと字の大きさが変はる
+  // (13px → 16px。大きさも書けば、頁の 文字の大きさ のボタンが効かなくなる)。ブラウザが自分で正しく出す時だけ、字を使ふ
   function read(el) {
-    const s = getComputedStyle(el), f = s.fontFamily.replace(OURS, "");
-    return [f === "monospace" ? f + "\n" + s.fontSize : f, s.fontWeight >= 600, s.writingMode !== "horizontal-tb"];
+    const at = real(el), s = getComputedStyle(at), f = s.fontFamily.replace(OURS, "");
+    return [f, s.fontWeight >= 600, s.writingMode !== "horizontal-tb", at !== el || f === "monospace"];
   }
+  function real(el) {
+    if (/^option$/i.test(el.localName)) return el.closest("select") || el;
+    let root = el.shadowRoot;                        // 閉ぢた部品の中は、Firefox では要素に、Chrome では browser.dom に尋ねる
+    if (!root && el.localName.includes("-")) try { const { dom } = globalThis.browser || {}; root = el.openOrClosedShadowRoot || (dom && dom.openOrClosedShadowRoot(el)); } catch (e) { /* <font-face> など、HTML でない要素 */ }
+    return (root && root.querySelector("slot:not([name])")) || el;
+  }
+  const choose = ([list, bold, vertical, fixed], s) => { const to = way(list, bold, vertical); return fixed && wants(to, s) ? null : to; };
   // 番号だけの違ふ id・class(c1・c2)は同じ種類と見る。代表は LIMIT まで。頁が次々に取り替へる要素(会話・コメント)を、いつまでも持たないやうに
   const LIMIT = 200, same = (s) => String(s || "").replace(/[\d,]+/g, "0");
   const kind = (el, n) => { const p = el.parentElement, c = (x) => x ? x.localName + "." + same(x.getAttribute("class")) : ""; return [n, c(el), p && same(p.id), c(p)].join(); };
@@ -113,22 +123,23 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   function mark(el, font, list) {
     let n = LISTS.findIndex((l) => l[0] === font && l[1] === list);
     if (n < 0) n = LISTS.push([font, list]) - 1;
-    const t = el.localName, [family, size] = list.split("\n");
+    const t = el.localName;
     if (!RULES.has(n + " " + t)) {
       RULES.add(n + " " + t);
       // 要素名は、Firefox が頁の全部を見直さずに済むやうに。:not(#_) は、頁の #id の !important に負けないやうに
-      const rule = (v) => `${CSS.escape(t)}[${MARK}="${v}"]:not(#_):not(#_) { font-family: ${font}, ${family} !important; ${size ? `font-size: ${size} !important` : ""} }`;
+      const rule = (v) => `${CSS.escape(t)}[${MARK}="${v}"]:not(#_):not(#_) { font-family: ${font}, ${list} !important }`;
       main.insertRule(rule(n)); trial.insertRule(rule("p" + n));
     }
     const k = kind(el, n), v = ((PROBES.has(k) ? PROBES.get(k) === el : room(PROBES, (x) => x)) ? "p" : "") + n;
     if (v[0] === "p") PROBES.set(k, el);
-    if (el.getAttribute(MARK) !== v) el.setAttribute(MARK, v);
+    if (el.getAttribute(MARK) === v) return false;
+    el.setAttribute(MARK, v); return true;
   }
   function pass(el, font) { const k = kind(el, font), was = PLAIN.get(k); if (was ? !was[0].isConnected : room(PLAIN, (x) => x[0])) PLAIN.set(k, [el, font]); }
 
-  // 目印を付けても字の出ない所。閉ぢた <select> は、中の字を <select> の書体で出す / 頁の規則の方が強い(style 属性や @layer の !important) / 頭の一字だけ書体が違ふ(::first-letter)
-  const HEAD = new RegExp(`^[\\s\\p{P}]*[${SIGNS.join("")}]`, "u"), option = (el) => /^option$/i.test(el.localName);
-  const loses = (el) => !OURS.test(getComputedStyle(el).fontFamily) || (HEAD.test(text(el)) && !OURS.test(getComputedStyle(el, "::first-letter").fontFamily));
+  // 目印を付けても字の出ない所。頁の規則の方が強い(style 属性や @layer の !important) / 頭の一字か一行目だけ書体が違ふ(::first-letter・::first-line)
+  const HEAD = new RegExp(`^[\\s\\p{P}]*[${SIGNS.join("")}]`, "u");
+  const loses = (el) => !OURS.test(getComputedStyle(el).fontFamily) || !OURS.test(getComputedStyle(el, "::first-line").fontFamily) || (HEAD.test(text(el)) && !OURS.test(getComputedStyle(el, "::first-letter").fontFamily));
 
   // 字を書いたテキストノードの親に、要るなら目印を付ける。書いたのと同じ仕事の中で呼ぶ(間に画面が出ない)。
   // 答へは、何を足しても字の正しく出ない要素のノード。content.js が、ふつうの仮名に戻す
@@ -141,10 +152,10 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
       if (el.hasAttribute(MARK)) continue;
       const s = text(el);
       if (!SIGN.test(s)) continue;
-      const [list, bold, vertical] = read(el), font = way(list, bold, vertical);
+      const now = read(el), font = choose(now, s);
       mine.add(el);
-      if (font === null || (option(el) && wants(font, s))) bad.push(...own);
-      else if (wants(font, s)) found.push([el, font, list]);
+      if (font === null) bad.push(...own);
+      else if (wants(font, s)) found.push([el, font, now[0]]);
       else pass(el, font);
     }
     if (found.length) attach();
@@ -163,37 +174,44 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
       const n = k.split(",")[0], next = Array.from(document.querySelectorAll(`[${MARK}="${n}"]`)).find((e) => kind(e, n) === k);
       if (next) mark(next, ...LISTS[n]);
     }
-    const moved = (el) => { const now = read(el), [font, list] = LISTS[el.getAttribute(MARK).slice(1)]; return now[0] !== list || way(...now) !== font; };
-    if (Array.from(PROBES.values()).some(loses) || bared([trial], () => Array.from(PROBES.values()).some(moved)) || Array.from(PLAIN.values()).some(([el, font]) => el.isConnected && way(...read(el)) !== font)) again();
+    const moved = (el) => { const now = read(el), [font, list] = LISTS[el.getAttribute(MARK).slice(1)]; return now[0] !== list || choose(now, text(el)) !== font; };
+    if (Array.from(PROBES.values()).some(loses) || bared([trial], () => Array.from(PROBES.values()).some(moved)) || Array.from(PLAIN.values()).some(([el, font]) => el.isConnected && choose(read(el), text(el)) !== font)) again();
   }
   function again() {                                 // 目印のある要素と、name で見た要素を、初めから見直す
-    const all = new Set(document.querySelectorAll(`[${MARK}]`)), w = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
-    while (w.nextNode()) { const el = w.currentNode.parentElement; if (mine.has(el) && SIGN.test(w.currentNode.nodeValue)) all.add(el); }
-    const list = Array.from(all), now = bared([main, trial], () => list.map(read));
+    const all = new Set([...document.querySelectorAll(`[${MARK}^="p"]`), ...document.querySelectorAll(`[${MARK}]`)]), w = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);      // 今の代表から(要らずに書き換へないやうに)
+    while (w.nextNode()) { const el = w.currentNode.parentElement; if (mine.has(el) && SIGN.test(w.currentNode.nodeValue) && !el.isContentEditable) all.add(el); }
+    const list = Array.from(all), own = list.map(text), now = bared([main, trial], () => list.map(read)), fonts = now.map((r, i) => choose(r, own[i])), lost = [], fresh = [];
     PROBES.clear(); PLAIN.clear();
-    if (list.length) attach();
-    const lost = [];
-    list.forEach((el, i) => { const font = way(...now[i]), on = wants(font, text(el)); if (font === null || (on && option(el))) lost.push(el); else if (on) mark(el, font, now[i][0]); else { unmark(el); pass(el, font); } });
-    lost.push(...list.filter((el) => el.hasAttribute(MARK) && !lost.includes(el) && loses(el)));
+    if (fonts.some((f, i) => wants(f, own[i]))) attach();      // 何も要らない頁には、スタイルシートも付けない
+    list.forEach((el, i) => { const font = fonts[i]; if (font === null) lost.push(el); else if (wants(font, own[i])) { if (mark(el, font, now[i][0])) fresh.push(el); } else { unmark(el); pass(el, font); } });
+    lost.push(...(Array.from(PROBES.values()).some(loses) ? list.filter((el) => el.hasAttribute(MARK)) : fresh).filter((el) => !lost.includes(el) && loses(el)));      // 並びが同じでも、後から !important が付くことがある
     lost.forEach(unmark);
     if (redo && lost.length) redo(lost);
   }
 
   // いつ見るか。字を書いてから始める。続けて変はる頁では、見るのに掛かる時間の 20 倍は休む
-  function check() { timer = 0; if (document.hidden) return; const t = performance.now(); look(); last = performance.now(); cost = last - t; }
-  function soon() {
-    const rest = last + Math.min(5000, Math.max(200, cost * 20)) - performance.now();
-    if (!timer) if (rest <= 0) check(); else timer = setTimeout(check, rest);
+  // 代表に変はりが無くても、離れた親の規則で、同じ種類の要素の書体だけが変はることがある(#a .box p と #b .box p)ので、一秒の後に全部も見る(all)
+  function check(all) { clearTimeout(timer); timer = 0; if (document.hidden) return; const t = performance.now(); if (all) { again(); next = performance.now() * 101 - t * 100; } else { look(); last = performance.now(); cost = last - t; } }
+  function soon(all = true) {
+    const now = performance.now(), rest = last + Math.min(5000, Math.max(200, cost * 20)) - now;
+    if (all && !deep) deep = setTimeout(() => { deep = 0; check(true); }, Math.max(1000, next - now));      // 変はり続ける頁では、見るのに掛かる時間の 100 倍は休む
+    if (!timer) if (rest <= 0) check(false); else timer = setTimeout(check, rest, false);
   }
-  const late = () => { setTimeout(soon, 50); setTimeout(soon, 1000); };       // 押した後に頁の書く規則(insertRule・:checked)には、知らせが無い
+  const late = () => { setTimeout(soon, 50); setTimeout(soon, 1000); }, go = () => soon();       // 押した後に頁の書く規則(insertRule・:checked)には、知らせが無い
   const sheet = (e) => { if (/^(link|style)$/i.test(e.target.nodeName)) soon(); };
   const styles = (n) => /^(link|style)$/i.test(n.nodeName) || (n.nodeType === Node.ELEMENT_NODE && !!n.querySelector("link, style"));
-  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", soon], [window, "pageshow", soon], [document, "visibilitychange", soon]];      // 要素の load は、窓までは届かない
+  // 足された物に、もう字がある = 頁が、変換した所を移したか写した(別の書体の箱へ移つたかもしれない)
+  const shifted = (n) => n.nodeType === Node.ELEMENT_NODE && SIGN.test(n.textContent);
+  // 全部を見るのは、こちらの字のある所か、その親が変はつた時だけ(飾りだけが動き続ける頁では見ない)
+  const wide = (m) => m.type !== "attributes" || /^(link|style)$/i.test(m.target.nodeName) || m.target.hasAttribute(MARK) || !!m.target.querySelector(`[${MARK}]`) || (PLAIN.size > 0 && SIGN.test(m.target.textContent));
+  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", go], [window, "pageshow", go], [window, "load", go], [document, "visibilitychange", go]];      // 要素の load は、窓までは届かない
   // name の度に呼ぶ(何度呼んでも、二重には付かない)。頁は <body> を取り替へることがあり、document.open() は listener を消す(その時は content.js の listen からも呼ぶ)
   function listen() {
     if (!PROBES.size && !PLAIN.size && !main) return;
     for (const [at, e, f] of EVENTS) at.addEventListener(e, f, true);
-    if (!watch) watch = new MutationObserver((muts) => { if ((main && !Array.from(document.adoptedStyleSheets).includes(main)) || muts.some((m) => m.type === "attributes" || /^style$/i.test(m.target.nodeName) || [...m.addedNodes, ...m.removedNodes].some(styles))) soon(); });
+    // 頁が adoptedStyleSheets や document.fonts を書き直しても、知らせは無い。外れてゐないかを、一秒ごとに見る(外れてゐなければ何もしない)
+    if (!keep) keep = setInterval(() => { if (main && !document.hidden) attach(); }, 1000);
+    if (!watch) watch = new MutationObserver((muts) => { if (muts.some((m) => m.type === "attributes" || /^style$/i.test(m.target.nodeName) || [...m.addedNodes, ...m.removedNodes].some(styles) || Array.from(m.addedNodes).some(shifted))) soon(!deep && muts.some(wide)); });
     watch.observe(document, { subtree: true, childList: true, attributeFilter: ["class", "style", "id", "lang", "media", "disabled", "href", "rel"] });
     for (const el of [document.documentElement, document.body]) if (el) watch.observe(el, { attributes: true });      // data-theme など
   }
@@ -205,7 +223,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   function off() {                                   // 全部やめる
     strip(document);
     if (watch) { watch.disconnect(); watch = null; }
-    clearTimeout(timer); timer = 0;
+    clearTimeout(timer); clearTimeout(deep); clearInterval(keep); timer = deep = keep = 0;
     for (const [at, e, f] of EVENTS) at.removeEventListener(e, f, true);
     if (main) document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).filter((s) => s !== main && s !== trial);
     for (const f of [...FACES[LOCAL], ...FACES[PACK]]) document.fonts.delete(f);
@@ -216,8 +234,8 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   function one(el, s) {
     if (el.hasAttribute(MARK)) unmark(el);
     if (!SIGN.test(s)) return true;
-    const [list, bold, vertical] = read(el), font = way(list, bold, vertical);
-    if (font !== null && wants(font, s)) { attach(); mark(el, font, list); }
+    const now = read(el), font = choose(now, s);
+    if (wants(font, s)) { attach(); mark(el, font, now[0]); }
     return font !== null;
   }
   // 字をふつうの仮名に戻す

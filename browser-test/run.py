@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run.py — 拡張機能を本物のブラウザ(ヘッドレス)に入れて確かめる。content.js・explain.js・background.js・service-worker.js を直したら走らせる。
 
-  python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 4 分、4 スレッドで 8 分ほど)
+  python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 7 分、4 スレッドで 17 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
   python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 136 通り。変体仮名でも) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
@@ -329,7 +329,7 @@ def signs(b, url, out, none, ext):
     for name, q in (("ふつうの頁", ""), ("CSP の厳しい頁", "?csp=" + urllib.parse.quote("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"))):
         T = fresh(q); out.ok(f"{name}: 字", [text(b, T, i) for i in ("m", "g", "b", "v", "n")], [L, L, L, L, "今日も暑い。"]); wait(lambda: not b.page(T, "return bad()"), 4)
         out.ok(f"{name}: 濁点の悪い所(縦書きは除く)", [x for x in b.page(T, "return bad()") if x != "v"], []); out.ok(f"{name}: 縦書き・字の無い段落", b.page(T, "return [document.getElementById('v').hasAttribute(M), document.getElementById('n').hasAttribute(M)]"), [True, False])
-        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length, document.getElementById('hard').textContent]"), [7, 7, T0])
+        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length, document.getElementById('hard').textContent]"), [6, 6, T0])
         if q: b.close_tab(T)
     out.ok("行の高さ", b.page(T := fresh(), "const h = (i) => document.getElementById(i).getClientRects()[0].height; const a = document.createElement('p'); a.textContent = 'あ'; a.style.fontFamily = 'serif'; document.body.append(a); return h('n') === h('m') || h('m') === a.getClientRects()[0].height || [h('m'), a.getClientRects()[0].height]"), True)
     # 頁の書体の切り替へ
@@ -345,6 +345,16 @@ def signs(b, url, out, none, ext):
     # 目印を付けても出ない所(閉ぢた <select>・頭の一字だけ書体の違ふ段落・後から付いた !important)では、ふつうの仮名にする
     r = b.page(T, "document.body.insertAdjacentHTML('beforeend', '<style>#fl::first-letter { font-family: sans-serif } #se { font-family: serif }</style><select id=se><option value=1>雨が降れば、行く</option></select><p id=fl>しばらくすれば行く。</p><p id=im class=im>雨が降れば、行く。</p><p id=hd>しばらくすれば<span id=sp>しばらくすれば</span><b id=bo>しかし</b></p>'); await zz(1200); const $ = (i) => document.getElementById(i), sg = (e) => /[\\u{1B000}-\\u{1B12F}]/u.test(e.textContent); const a = sg($('im')); $('im').style.setProperty('font-family', 'sans-serif', 'important'); await zz(1500); return [a, sg($('se')) && !good($('se')), sg($('fl')) && $('fl').hasAttribute(M), sg($('im')) && !good($('im')), ...['hd', 'sp', 'bo'].map((i) => sg($(i)) && good($(i)))]")
     out.ok("目印を付けても出ない所", r, [True, False, False, False, True, True, True])
+    r = b.page(T, "const x = document.getElementById('x'); return [x.hasAttribute(M), !all().includes(x) || good(x)]"); out.ok("monospace だけの並びには、目印を付けない(字の大きさが変はるので)", r, [False, True])
+    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', '<style>#f1::first-line { font-family: sans-serif }</style><p id=f1>雨が降れば、行く。</p>'); await zz(1200); const p = document.getElementById('f1'); return [sg(p), p.hasAttribute(M), good(p)]".replace("sg(p)", "all().includes(p)")); out.ok("一行目だけ書体の違ふ段落", bool(r[1] or r[0] and not r[2]), False)
+    # 部品(shadow DOM)に差し込まれた字は、親でなく <slot> の周りの書体を受け継ぐ。閉ぢた部品・後から出来る部品も
+    r = b.page(T, "const roots = {}, make = (n, mode) => customElements.define(n, class extends HTMLElement { constructor() { super(); roots[n] = this.attachShadow({ mode }); roots[n].innerHTML = '<style>div { font: 20px sans-serif }</style><div><slot></slot></div>'; } }); make('x-open', 'open'); make('x-shut', 'closed'); document.body.insertAdjacentHTML('beforeend', '<div style=\"font-family: serif\">' + ['open', 'shut', 'late'].map((n) => `<x-${n}>雨が降れば、行く。</x-${n}>`).join('') + '</div>'); await zz(1200); make('x-late', 'closed'); document.body.classList.toggle('late'); await zz(2500); return Object.keys(roots).map((n) => { const e = document.querySelector(n); return [n, /[\\u{1B000}-\\u{1B12F}]/u.test(e.textContent) && !good(roots[n].querySelector('slot'))] })")
+    out.ok("部品の中へ差し込まれた字(字の悪い所)", r, [["x-open", False], ["x-shut", False], ["x-late", False]])
+    r = b.page(T, "const e = document.createElementNS('http://www.w3.org/2000/svg', 'x-svg'); e.textContent = '雨が降れば、行く。'; const p = document.createElement('p'); p.id = 'af'; p.textContent = '雨が降れば、行く。'; document.body.append(e, p); await zz(1200); return [all().includes(p), good(p)]"); out.ok("名前に - のある、HTML でない要素の後の段落", r, [True, True])
+    # 離れた親の規則で、形の同じ二つの箱の片方だけが変はる / 頁が段落を別の箱へ移す / 頁が、知らせの無い所でこちらの規則とフォントを捨てる
+    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', '<style>#w1, #w2 { font-family: serif } .w #w2 .in p { font-family: sans-serif } #w3 { font-family: sans-serif } #w4 { writing-mode: vertical-rl; height: 9em; font-family: serif }</style>' + ['w1', 'w2'].map((i) => `<div id=${i}><div class=in>${'<p>雨が降れば、行く。</p>'.repeat(3)}</div></div>`).join('') + '<div id=w3></div><div id=w4></div>'); await zz(1500); document.documentElement.classList.add('w'); await zz(2500); return ['w1', 'w2'].map((i) => [...document.querySelectorAll('#' + i + ' p')].map(own))"); out.ok("形の同じ二つの箱の、片方だけの切り替へ", r, [["serif"] * 3, ["sans-serif"] * 3])
+    r = b.page(T, "const p = [...document.querySelectorAll('#w1 p')], f = (e) => getComputedStyle(e).fontFamily; document.getElementById('w3').append(p[0]); document.getElementById('w4').append(p[1]); await zz(2500); return [own(p[0]), good(p[0]), f(p[1]).includes('SeikanakunHentaigana')]"); out.ok("別の箱へ移した段落", r, ["sans-serif", True, True])
+    r = b.page(T, "await zz(1500); setTimeout(() => { document.adoptedStyleSheets = []; document.fonts.clear(); }, 300); await zz(2500); return bad().filter((x) => x !== 'v')"); out.ok("頁の捨てたスタイルシートとフォント", r, [])
     # ふつうの仮名に戻した所にも、変換の訳の色が付く
     P1 = b.popup(); b.front(T); b.click(P1, "explain"); r = b.page(T, "const p = document.getElementById('hard'); p.textContent = '友達は家に帰るが、会うと言う。'; await zz(2500); return [...CSS.highlights.get('seikana-kun')].filter((h) => p.contains(h.startContainer)).map((h) => h.startContainer.data.slice(h.startOffset, h.endOffset))"); out.ok("字の出ない段落の、変換の訳の色", r, ["会ふ", "言ふ"])
     P1 = b.popup(); b.front(T); b.click(P1, "explain")
