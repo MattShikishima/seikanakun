@@ -22,7 +22,7 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --model -
 `src/engine` の写しを同じように測れる（隣に `vendor/kuromoji.js` があれば、解析器もその版のものを使う）。`npm run test:browser -- --only cases` のように、ブラウザの試験の一部だけを走らせることもできる
 （使い方は `browser-test/run.py` の頭）。ページの字を書き換える `content.js` を直した時は、必ず走らせる。
 
-要る物は Node（20 以降。26 で確かめている）と、Firefox 140 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）、`build:chrome` に `unzip`。
+要る物は Node（20 以降。26 で確かめている）と、Firefox 153 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）、`build:chrome` に `unzip`。
 モデルや表を作り直す時だけ、[engine.md](engine.md) と [models.md](models.md) の各節に書いた大きなデータと PyTorch などが要る。
 
 ## Firefox に読み込む
@@ -101,6 +101,7 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 3. `main` を push し（ウェブ版もこれで新しくなる）、署名済みの `.xpi` を `seikanakun-<版>.xpi` の名前で GitHub の Release に添付する。
 4. **その後で**、自動更新の案内を作って push する: `node make-updates.cjs 署名済みの.xpi > updates.json`。版数・置き場所・sha256 が入る。
    先に出すと、Firefox が無いファイルを取りに行く。Firefox は sha256 が合わないファイルを入れない。
+   Firefox 140〜152 で使える最後の版（0.13.0）の案内も、`make-updates.cjs` が並べて残す。
 
 注意:
 

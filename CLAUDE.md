@@ -61,7 +61,7 @@ Counts of 0.12.0 with the default settings (right / wrong change / wrong form / 
 
 A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, `content.js`, the settings and the web version, and for all tests above. Also:
 
-- Node 20 or later (26 is in use), Python 3.9 or later (standard library only), `unzip` (for `build:chrome`), Firefox 140+ and/or Chrome 148+ on the PATH (or in `$FIREFOX` / `$CHROME`).
+- Node 20 or later (26 is in use), Python 3.9 or later (standard library only), `unzip` (for `build:chrome`), Firefox 153+ and/or Chrome 148+ on the PATH (or in `$FIREFOX` / `$CHROME`).
 - **Set the git identity of the clone before the first commit** to the one in `git log -1 --format='%an <%ae>'` (`git config user.name …`, `git config user.email …`); the repository is public.
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
 - Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`), `names-table.js` (`node train/names.cjs`) and `lone-table.js` (`node train/lone.cjs`), so retrain on the main PC.

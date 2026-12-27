@@ -9,7 +9,7 @@
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
   python3 browser-test/run.py --old OLD.xpi        # 前の版からの更新も確かめる(Firefox)
 
-要る物: Python 3.9 以降、npm install、Firefox 140 以降か Chrome 148 以降。自分の Firefox・Chrome には触らない。
+要る物: Python 3.9 以降、npm install、Firefox 153 以降か Chrome 148 以降。自分の Firefox・Chrome には触らない。
 random の食ひ違ひは、すぐに誤りとは限らない。知られてゐるのは:
   * <rt> の中で語を割る。割るのと書き足しが同じ瞬間に起きる(切つた後に 1 語残る)
   * s_mark・s_split の後の f_data など: 印を付ける所を字数で決めるので、綴りの長さが変はる文では、二つの木で違ふ所に付く(試験の方の都合)

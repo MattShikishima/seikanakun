@@ -1547,6 +1547,15 @@ loadTokenizer(engine, async (err, tok) => {
     const want = /^## (\d+\.\d+\.\d+)/m.exec(fs.readFileSync(path.join(__dirname, "CHANGELOG.md"), "utf8"))[1], got = [...fs.readFileSync(path.join(__dirname, "index.html"), "utf8").matchAll(/<script src="[^"?]*(?:\?([^"]*))?"/g)].map((m) => m[1]);
     if (!got.length || got.some((v) => v !== want)) fails.push(`[index.html] スクリプトの版の番号 ${got} が CHANGELOG の ${want} と違う`);
   }
+  // 配る物に要る許諾の文が揃っているか(IPADIC の文は 0.13.0 まで抜けていた)
+  {
+    const read = (f) => (fs.existsSync(path.join(__dirname, f)) ? fs.readFileSync(path.join(__dirname, f), "utf8") : "");
+    for (const [f, words] of [["NOTICE", ["Nara Institute of Science", "NO WARRANTY", "Atilika Inc.", "licenses/Apache-2.0.txt", "licenses/kuromoji-parts-MIT.txt"]], ["licenses/Apache-2.0.txt", ["Version 2.0, January 2004"]], ["licenses/kuromoji-parts-MIT.txt", ["Caolan McMahon", "imaya", "Permission is hereby granted"]]]) {
+      n++;
+      const text = read(f), lost = words.filter((w) => !text.includes(w));
+      if (lost.length) fails.push(`[許諾の文] ${f} に ${lost.join("・")} が無い`);
+    }
+  }
   if (fails.length) { console.log(`✗ ${fails.length} / ${n} 件が期待と違う:`); for (const f of fails) console.log("  " + f); process.exit(1); }
   console.log(`✓ ${n} 件すべて期待どおり`);
 });

@@ -12,9 +12,9 @@ const m = JSON.parse(inZip("manifest.json")), gecko = m.browser_specific_setting
 let signed = true;
 try { signed = inZip("META-INF/mozilla.rsa").length > 0; } catch { signed = false; }
 if (!signed && !test) { console.error(`${path.basename(file)} には Mozilla の署名が無い(npm run build の出力ではなく、npm run sign の出力を渡す)`); process.exit(1); }
-process.stdout.write(JSON.stringify({ addons: { [gecko.id]: { updates: [{
-  version: m.version,
-  update_link: url || `https://github.com/MattShikishima/seikanakun/releases/download/v${m.version}/seikanakun-${m.version}.xpi`,
-  update_hash: "sha256:" + crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex"),
-  applications: { gecko: { strict_min_version: gecko.strict_min_version } }
-}] } } }, null, 2) + "\n");
+const link = (v) => `https://github.com/MattShikishima/seikanakun/releases/download/v${v}/seikanakun-${v}.xpi`;
+const entry = (version, update_link, sha256, min) => ({ version, update_link, update_hash: "sha256:" + sha256, applications: { gecko: { strict_min_version: min } } });
+// 古い Firefox で使へる最後の版。Firefox は、入れられる版のうち一番新しい物を選ぶので、並べておけば、0.12.0 以前の人もここまでは更新される
+const LAST = [entry("0.13.0", link("0.13.0"), "295f0125c9a4d391047bf802bc23d90808a0b70dc9255b00f3aff23dd5d5680f", "140.0")];      // 0.14.0 から Firefox 153 以降
+const now = entry(m.version, url || link(m.version), crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex"), gecko.strict_min_version);
+process.stdout.write(JSON.stringify({ addons: { [gecko.id]: { updates: [...LAST.filter((e) => e.version !== m.version), now] } } }, null, 2) + "\n");

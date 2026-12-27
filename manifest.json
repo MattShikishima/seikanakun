@@ -7,7 +7,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "seikanakun@mattshikishima.github.io",
-      "strict_min_version": "140.0",
+      "strict_min_version": "153.0",
       "update_url": "https://mattshikishima.github.io/seikanakun/updates.json",
       "data_collection_permissions": {
         "required": [
@@ -16,7 +16,7 @@
       }
     },
     "gecko_android": {
-      "strict_min_version": "142.0"
+      "strict_min_version": "153.0"
     }
   },
   "minimum_chrome_version": "148",
