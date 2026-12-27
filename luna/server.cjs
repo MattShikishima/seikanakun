@@ -38,6 +38,9 @@ const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwor
 
 // 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている
 const PROBE = "甲ゐゑヰヱヂヅ　乙學國澤　丙步每歷　丁";
+// 変体仮名と合略仮名が出るかを見る試験の字。戊 に変体仮名(は に し か)、己 に濁る変体仮名(ば が。濁点は別の字 U+3099)、庚 に より、辛 に こと の合略仮名。
+// 変体仮名と 𛄣 は UTF-16 で 2 つに分かれる字で、1 つずつ描くエンジンでは化ける。止まるゲームもあるかもしれないので、上の行には混ぜない
+const PROBE_SIGNS = "戊\u{1B09E}\u{1B08C}\u{1B048}\u{1B01A}　己\u{1B09E}\u3099\u{1B01A}\u3099　庚ゟ　辛\u{1B123}　丁";
 // 試験の字にするのは、せりふか地の文と分かる長さの文だけ。出した文はゲームの側のフックがゲームを終えるまで覚えるので、
 // 何度も出て来る名前(ざくろ・クラスメイト（女）)や短い文(「え？」・セーブしますか？)まで替えると、試験を止めた後もそこに試験の字が出続ける。
 // 句読点のある文は 12 字から、無い文(選択肢や題かもしれない)は 30 字から。名前の付いた文では、名前を数えず、替えもしない
@@ -84,7 +87,8 @@ function ruleNames() {
 // ---- 変換と、その記録 --------------------------------------------------------------------
 function createBridge(engine, opts, store = openStore(null)) {
   const state = {
-    opts: { ...opts }, probe: false, current: "", next: 1, lines: [], infos: new Map(), counts: new Map(), old: false, last: 0,
+    opts: { ...opts }, probe: "",      // probe: 出している試験の字("" = 出さない / "main" / "signs")
+    current: "", next: 1, lines: [], infos: new Map(), counts: new Map(), old: false, last: 0,
     labels: new Map(),   // ゲームごとの、名札にあった名前と回数。頁で名前の候補に出すだけで、変換には使わない
     outputs: new Map()   // 自分の変換した文。ゲームが履歴などで送り返して来た時に、もう一度変換しない
   };
@@ -148,8 +152,8 @@ function createBridge(engine, opts, store = openStore(null)) {
     const head = speech(text), body = text.slice(head.length), said = bare(body).normalize("NFKC").replace(/[^ぁ-ゖァ-ヺー一-鿿㐀-䶿々]/g, "").length;
     if (said < (SENTENCE.test(body.normalize("NFKC")) || SENTENCE.test(body) ? SENTENCE_LEN : PLAIN_LEN)) return null;
     const marks = LUNA_MARKS.flatMap((re) => body.match(re) || []).join("");
-    let p = PROBE;
-    while (p && tooLong(text, head + p + marks, id)) p = p.slice(0, -1);
+    let p = state.probe === "signs" ? PROBE_SIGNS : PROBE;
+    while (p && tooLong(text, head + p + marks, id)) p = [...p].slice(0, -1).join("");      // 2 つに分かれる字を割らない
     return head + p + marks;
   }
 
@@ -239,7 +243,7 @@ function createBridge(engine, opts, store = openStore(null)) {
       } else return false;
       return true;
     },
-    probe({ value }) { state.probe = !!value; return true; },
+    probe({ value }) { state.probe = value === "signs" ? "signs" : value ? "main" : ""; return true; },
     wrong({ id, at, want }) {
       const l = state.lines.find((x) => x.id === id), m = l && explained(l).why.find((x) => x.at === at);
       if (!l || (at !== undefined && !m)) return false;
@@ -261,7 +265,7 @@ function createServer(engine, opts, { store } = {}) {
   const bridge = createBridge(engine, opts, store), token = crypto.randomBytes(18).toString("base64url");
   const pluginVersion = Number((/^VERSION = (\d+)$/m.exec(fs.readFileSync(path.join(__dirname, "selfbuild.py"), "utf8")) || [])[1]);
   const page = fs.readFileSync(path.join(__dirname, "page.html"), "utf8");
-  const facts = { version: engine.version, probe: PROBE, plugin: pluginVersion, rules: ruleNames(), token, data: bridge.store.dir };
+  const facts = { version: engine.version, probe: PROBE, signs: PROBE_SIGNS, plugin: pluginVersion, rules: ruleNames(), token, data: bridge.store.dir };
 
   // maxHeaderSize: /xunity は文を番地に入れて送る(仮名 1 字が 9 バイト)
   const server = http.createServer({ maxHeaderSize: MAX_BODY }, (req, res) => {
@@ -356,4 +360,4 @@ async function main() {
 
 if (require.main === module) main().catch((e) => { console.error("起動できませんでした:", e); process.exit(1); });
 
-module.exports = { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE };
+module.exports = { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE, PROBE_SIGNS };

@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { load, ROOT } = require("./engine.cjs");
 const { convertLine, sameMarks, sjisChars } = require("./convert-line.cjs");
-const { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE } = require("./server.cjs");
+const { createServer, createBridge, parseArgs, known, ruleNames, DEFAULTS, PROBE, PROBE_SIGNS } = require("./server.cjs");
 const { openStore, defaultDir } = require("./store.cjs");
 const { advice, hookKind } = require("./advice.cjs");
 const http = require("http");
@@ -340,6 +340,8 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("試験の字にしない名前と短い文(ゲームが覚えて、試験の後も残る)", await now(kept), kept);
       await a.ask("POST", "/hello", { plugin: 2, game: "w", hooks: [["EOHV@1", 0]] });
       check("元の文の上に書くフックでは、試験の字も長くしない", await now(["そうだそうだ、そうだったのか。[l]", "HP100/MP20"], "w"), [PROBE.slice(0, 15) + "[l]", "HP100/MP20"]);
+      check("変体仮名の試験の字", [await a.act({ what: "probe", value: "signs" }), (await a.state()).probe, ...await now(["【かおり】「うん、そうだよ。もう帰ろうか」", "ざくろ"])], [200, "signs", "【かおり】" + PROBE_SIGNS, "ざくろ"]);
+      for (const n of [12, 13, 14, 15, 16, 17, 18, 19]) { const [s] = await now(["あ".repeat(n - 1) + "。"], "w"); check("変体仮名の試験の字を短くしても、字を割らない(" + n + " 字)", [s.isWellFormed(), Buffer.byteLength(s) <= 3 * n], [true, true]); }
       await a.act({ what: "probe", value: false });
       check("元の文の上に書くフックでは、長くなる文を変えない", [(await a.conv("かじになった。", "w")).text, (await a.conv("そうだろう。", "w")).text, (await a.conv("かじになった。", "g2")).text], ["かじになった。", "さうだらう。", "くわじになつた。"]);
       check("深い入れ子の知らせでも止まらない", [(await a.ask("POST", "/hello", { plugin: 2, game: "w", settings: { x: JSON.parse("[".repeat(1000) + "]".repeat(1000)), wait: 2 } })).status, (await a.state()).info.settings], [200, { wait: 2 }]);

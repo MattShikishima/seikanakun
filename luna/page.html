@@ -43,6 +43,7 @@
     <h2>ゲーム</h2>
     <p id="game"></p>
     <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">もう一度押すまで、ゲームの文が「<span id="probeline"></span>」になります（名前と、短い文や選択肢はそのままです）。出ない字や化ける字が一目で分かります。</span></div>
+    <div class="row"><button id="probesigns" aria-pressed="false">変体仮名の試験の字を出す</button><span class="muted">同じやうに「<span id="signsline"></span>」を出します。<b>先にセーブしてください</b>（ふつうの試験の字と違つて、止まるゲームがあるかもしれません）。Shift-JIS のゲームでは出ません。□ や空きになる時は、変体仮名のあるフォント（Noto Serif Hentaigana など）を LunaTranslator の「ゲームフォントを変更」で選ぶと出ることがあります。</span></div>
     <p class="muted" id="probenote" hidden>試験の後は、もう一度押して止め、ゲームを起動し直してください（試験の間に出た文は、それまで試験の字のままです）。</p>
     <details><summary>動く・動かないの表に足す行を作る</summary>
       <div class="cols" id="checks"></div>
@@ -111,6 +112,7 @@ function showAdvice() {
   $("advice").replaceChildren(...view.advice.map((a) => el("li", { className: a.level }, el("b", { textContent: a.text }), a.fix)));
 }
 
+const PROBES = [["probe", "main", "試験の字"], ["probesigns", "signs", "変体仮名の試験の字"]];
 let shown = null;   // 頁に出してゐるゲーム
 function showGame() {
   if (shown !== view.game.id) {   // 別のゲームに移つたら、前のゲームを見た結果を残さない
@@ -120,7 +122,7 @@ function showGame() {
   $("gamebox").hidden = !view.info && !view.game.id;
   const i = view.info || {}, sets = [...new Set(view.hooks.map((h) => h.charset).filter(Boolean))].join("・");
   $("game").textContent = [view.game.title || "（題名なし）", i.engine && "エンジン " + i.engine, sets && "文字コード " + sets, view.hooks.length && "組み込みの行 " + view.hooks.length].filter(Boolean).join("　");
-  $("probe").setAttribute("aria-pressed", view.probe); $("probe").textContent = view.probe ? "試験の字を止める" : "試験の字を出す";
+  for (const [id, kind, name] of PROBES) { const now = view.probe === kind; $(id).setAttribute("aria-pressed", now); $(id).textContent = now ? name + "を止める" : name + "を出す"; }
   if (view.probe) $("probenote").hidden = false;
 }
 
@@ -161,19 +163,19 @@ $("addname").addEventListener("submit", (e) => {
   });
 });
 
-const CHECKS = [["甲", "甲 ゐゑヰヱ"], ["乙", "乙 旧字体"], ["丙", "丙 Shift-JIS に無い字"], ["丁", "丁（最後の字）"], ["text", "せりふ・地の文"], ["name", "名前の欄"], ["choice", "選択肢"], ["log", "履歴"], ["ruby", "ルビ"], ["save", "セーブとロード"]];
+const CHECKS = [["甲", "甲 ゐゑヰヱ"], ["乙", "乙 旧字体"], ["丙", "丙 Shift-JIS に無い字"], ["丁", "丁（最後の字）"], ["戊", "戊 変体仮名"], ["己", "己 濁る変体仮名"], ["庚", "庚 ゟ"], ["辛", "辛 こと の合字"], ["text", "せりふ・地の文"], ["name", "名前の欄"], ["choice", "選択肢"], ["log", "履歴"], ["ruby", "ルビ"], ["save", "セーブとロード"]];
 for (const [k, label] of CHECKS) $("checks").append(el("label", {}, el("select", { id: "c-" + k }, ...["？", "○", "△", "×", "無い"].map((v) => el("option", { textContent: v }))), label));
 $("checks").append(el("label", {}, el("select", { id: "c-all" }, ...["？", "○", "△", "×", "落ちる"].map((v) => el("option", { textContent: v }))), "全体"));
 function makeRow() {
   const i = view.info || {}, v = (k) => $("c-" + k).value, clean = (s) => String(s || "？").replace(/[|\n]/g, " ");
   const hooks = [...new Set(view.hooks.map((h) => (h.charset || "？") + (h.dynamic ? "・D" : "") + (h.overwrite ? "・上書き" : "")))].join(" / ");
-  return "| " + [clean(i.engine) + ($("withtitle").checked ? "（" + clean(view.game.title) + "）" : ""), hooks || "？", v("甲") + v("乙") + v("丙") + v("丁"), v("text"), v("name"), v("choice"), v("log"), v("ruby"), v("save"), v("all"), "LunaTranslator " + clean(i.luna)].join(" | ") + " |";
+  return "| " + [clean(i.engine) + ($("withtitle").checked ? "（" + clean(view.game.title) + "）" : ""), hooks || "？", v("甲") + v("乙") + v("丙") + v("丁"), ["戊", "己", "庚", "辛"].every((k) => v(k) === "？") ? "？" : v("戊") + v("己") + v("庚") + v("辛"), v("text"), v("name"), v("choice"), v("log"), v("ruby"), v("save"), v("all"), "LunaTranslator " + clean(i.luna)].join(" | ") + " |";
 }
 $("copy").addEventListener("click", async () => {
   $("copyrow").value = makeRow(); $("copyrow").select();
   try { await navigator.clipboard.writeText($("copyrow").value); $("copied").textContent = "写しました"; } catch { $("copied").textContent = "下の行を写してください"; }
 });
-$("probe").addEventListener("click", () => change("probe", { value: !view.probe }));
+for (const [id, kind] of PROBES) $(id).addEventListener("click", () => change("probe", { value: view.probe === kind ? "" : kind }));
 
 for (const [k, label] of Object.entries(LABELS)) {
   const box = el("input", { type: "checkbox", id: "s-" + k });
@@ -262,7 +264,7 @@ function poll() { return polling = polling || (async () => {
   } catch (e) { if (!dead) status("bad", "サーバーが止まつてゐます。"); }
   finally { polling = null; }
 })(); }
-$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("where").textContent = FACTS.data ? "「違ふ」か「変へ残し」で控へた文だけを、このパソコンの中に控へます（" + FACTS.data + "）。ほかの文は残しません。" : "何も残さない設定（--no-save）なので、「違ふ」を押した文も控へません。";
+$("ver").textContent = FACTS.version; $("probeline").textContent = FACTS.probe; $("signsline").textContent = FACTS.signs; $("where").textContent = FACTS.data ? "「違ふ」か「変へ残し」で控へた文だけを、このパソコンの中に控へます（" + FACTS.data + "）。ほかの文は残しません。" : "何も残さない設定（--no-save）なので、「違ふ」を押した文も控へません。";
 poll(); setInterval(() => { if (!dead && !document.hidden) poll(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !dead) poll(); });
 </script>
