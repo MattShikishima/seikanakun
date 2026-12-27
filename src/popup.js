@@ -7,6 +7,7 @@ const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS];
 // 保存の無い時の値。content.js の DEFAULTS と同じ(「標準」ではない。理由は background.js の FIRST)
 const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 const radios = [...document.querySelectorAll("input[name=preset]")], hentai = [...document.querySelectorAll("input[name=hentaigana]")];
+const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }));      // 変体仮名のフォント(signfont.js)
 const style = () => (hentai.find((r) => r.checked) || {}).value || "";      // 変体仮名の書き方
 
 async function load() {
@@ -29,8 +30,11 @@ async function show() {
   document.body.classList.toggle("off", !$("enabled").checked);
   const msg = { type: "convert", runs: [[SAMPLE]], hentaigana: style() };
   for (const k of KEYS) msg[k] = $(k).checked;
-  const res = await browser.runtime.sendMessage(msg).catch(() => undefined);
-  if (n === shown) $("sample").textContent = res ? res.runs[0][0] : SAMPLE; // 古い返事は捨てる
+  const [res] = await Promise.all([browser.runtime.sendMessage(msg).catch(() => undefined), style() ? font.ready() : null]);
+  if (n !== shown) return;                           // 古い返事は捨てる
+  const s = res ? res.runs[0][0] : SAMPLE;
+  $("sample").textContent = font.one($("sample"), s) ? s : font.plain(s);
+  font.one($("henhint"), $("henhint").textContent);
 }
 
 async function save() {

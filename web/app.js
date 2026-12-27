@@ -2,6 +2,12 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
+// 変体仮名のフォント(src/signfont.js)
+const font = seikanaFont(() => Promise.all([["1 599", "medium"], ["600 1000", "black"]].map(async ([weight, name]) => {
+  const r = await fetch(`src/fonts/hentaigana-${name}.woff2`);
+  if (!r.ok) throw new Error(r.status);
+  return [weight, await r.arrayBuffer()];
+})));
 const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS]; // 設定の名前と書き方の組み合はせは src/presets.js
 
 // 版の番号(index.html の ?0.13.0)を worker とエンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
@@ -28,6 +34,7 @@ worker.onmessage = (e) => {
     button.disabled = false;
     return;
   }
+  font.one(output, m.out);                            // 字の出るフォントが無くても、写せるやうに字はそのまま出す
   output.value = m.out;
   status.textContent = note;
   button.disabled = false;
@@ -54,6 +61,7 @@ function show() {
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
   $("henhint").textContent = HENTAI[style()];
+  if (style()) font.ready().then(() => { font.one($("henhint"), $("henhint").textContent); if (output.value) font.one(output, output.value); });
 }
 // 設定を変えたら、変換済みの時だけ出力を作り直す
 function changed() { show(); if (output.value) convert(); }

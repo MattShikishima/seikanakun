@@ -3,7 +3,7 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 4 分、4 スレッドで 8 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
@@ -15,7 +15,7 @@ random の食ひ違ひは、すぐに誤りとは限らない。知られてゐ�
   * s_mark・s_split の後の f_data など: 印を付ける所を字数で決めるので、綴りの長さが変はる文では、二つの木で違ふ所に付く(試験の方の都合)
 はつきりしない時は、--ext で前の版と同じ seed を比べる。random だけの食ひ違ひでは、終了コードは 0 のまま。
 """
-import argparse, collections, functools, http.server, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, zipfile
+import argparse, collections, functools, html, http.server, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
@@ -159,6 +159,15 @@ def basic(b, url, out, ext, old, old_ext):
         out.ok("前の版からの更新: 開いてゐる頁", b2.page(A2, "return document.body.textContent"), before); T = b2.open(page + "?1"); converted(b2, T); out.ok("更新の後に開いた頁", text(b2, T), CONV)
         P = b2.popup(); out.ok("更新しても、書き方は変はらず、何も保存しない", [b2.ext(P, chosen), b2.ext(P, "browser.storage.local.get(null).then((r) => Object.keys(r))")], ["kana", []])
     finally: b2.close()
+
+
+# ---- 0.13.0 の設定のままで更新した時(--old に署名済みの 0.13.0)。前の書き方 → 更新の後の書き方・変体仮名・頁の字
+UPDATES = {"kana": ("", "", "今日は良い天気だつたので、友達と川へ行つた。"), "standard": ("kana", "", "今日は良い天気だつたので、友達と川へ行つた。"), "prewar": ("prewar", "", "今日は良い天氣だつたので、友達と川へ行つた。"),
+           "meiji": ("prewar", "meiji", "今日\U0001B09E良い天氣だつたので、友達と川へ行つた。"), "hentaigana": ("kana", "meiji", "今日\U0001B09E良い天気だつたので、友達と川へ行つた。")}
+def update(b, url, out, ext, way):
+    want = UPDATES[way]; P = b.popup(); b.ext(P, "document.getElementById('hentaigana').click()" if way == "hentaigana" else f"document.querySelector('input[value={way}]').click()"); time.sleep(.6); was = b.ext(P, "browser.storage.local.get(null)"); b.close_tab(P)
+    b.install(ext); time.sleep(2); T = b.open(url + "page.html"); wait(lambda: text(b, T) == want[2], 10); P = b.popup(); v = lambda n: b.ext(P, f"(document.querySelector('input[name={n}]:checked') || {{}}).value || ''")
+    out.ok(f"{way} からの更新", [v("preset"), v("hentaigana"), text(b, T)], list(want)); out.ok("  保存してある設定", b.ext(P, "browser.storage.local.get(null)"), was)
 
 
 # ---- 枠(iframe)の中。外の頁は 127.0.0.1、よその枠は localhost(番地が違えば、ブラウザは別のサイトと見る)
@@ -305,6 +314,40 @@ def langs(b, url, out):
         out.ok(f"漢字だけの枠({name})", got(), want); b.close_tab(T)
 
 
+# ---- 変体仮名の字と濁点が正しく見えるか(signfont.js)。none: 字のあるフォントが、パソコンに一つも無い時(Linux だけ)
+def signs(b, url, out, none):
+    S = "雨\U0001B01A\u3099降れ\U0001B09E\u3099、私\U0001B09E家\U0001B08C居た。"; L = S + "\U0001B048ばらくすれ\U0001B09E\u3099行く\U0001B01A\u3099。"; T0 = "雨が降れば、私は家に居た。"; T1 = T0 + "しばらくすれば行くが。"
+    P = b.popup(); b.ext(P, "browser.storage.local.set({ hentaigana: 'meiji' })"); time.sleep(.5)
+    def fresh(q=""): t = b.open(url + "signs.html" + q); wait(lambda: text(b, t, "box") == S, 12); time.sleep(.4); return t
+    for name, q in (("ふつうの頁", ""), ("CSP の厳しい頁", "?csp=" + urllib.parse.quote("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"))):
+        T = fresh(q); out.ok(f"{name}: 字", [text(b, T, i) for i in ("m", "g", "b", "v", "n")], [L, L, L, L, "今日も暑い。"]); wait(lambda: not b.page(T, "return bad()"), 4)
+        out.ok(f"{name}: 濁点の悪い所(縦書きは除く)", [x for x in b.page(T, "return bad()") if x != "v"], []); out.ok(f"{name}: 縦書き・字の無い段落", b.page(T, "return [document.getElementById('v').hasAttribute(M), document.getElementById('n').hasAttribute(M)]"), [True, False])
+        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length]"), [7, 7])
+        if q: b.close_tab(T)
+    out.ok("行の高さ", b.page(T := fresh(), "const h = (i) => document.getElementById(i).getClientRects()[0].height; const a = document.createElement('p'); a.textContent = 'あ'; a.style.fontFamily = 'serif'; document.body.append(a); return h('n') === h('m') || h('m') === a.getClientRects()[0].height || [h('m'), a.getClientRects()[0].height]"), True)
+    # 頁の書体の切り替へ
+    r = b.page(T, "const p = document.querySelector('#sw p'), a = own(p); document.body.className = 'g'; await zz(900); return [a, own(p), bad().filter((x) => x !== 'v')]"); out.ok("頁の 明朝/ゴシック の切り替へ", r, ["serif", "sans-serif", []])
+    # 編集欄に写した物には、字も目印も残さない。頁が写した物は、写した先の書体で測り直す
+    r = b.page(T, "const e = document.createElement('div'); e.contentEditable = 'true'; e.innerHTML = document.getElementById('box').innerHTML; document.body.append(e); const c = document.createElement('div'); c.style.fontFamily = 'sans-serif'; c.innerHTML = document.getElementById('box').innerHTML; document.body.append(c); await zz(900); return [e.innerHTML, c.textContent, own(c.firstChild), good(c.firstChild)]")
+    out.ok("編集欄への写しと、頁の中の写し", r, [f"<p>{T0}</p>", S, "sans-serif", True])
+    r = b.page(T, "const e = document.getElementById('box'); e.contentEditable = 'true'; await zz(500); return e.innerHTML"); out.ok("後から編集欄になつた所", r, f"<p>{T0}</p>")
+    r = b.page(T, "const p = document.querySelector('#sw p'); p.textContent = 'abc'; await zz(400); const a = p.hasAttribute(M); p.textContent = '雨が'; await zz(900); return [a, p.textContent, good(p)]"); out.ok("頁が書き換へた段落", r, [False, "雨\U0001B01A\u3099", True])
+    # 切つた時・変体仮名をやめた時は、頁に何も残らない
+    P2 = b.popup(); b.front(T); left = "return [marks(), document.adoptedStyleSheets.length, document.fonts.size, document.getElementById('m').textContent]"
+    b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("切つた時", b.page(T, left), [0, 0, 0, T1]); b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == L, 5); out.ok("入れ直した時", [text(b, T, "m"), [x for x in b.page(T, "return bad()") if x != "v"]], [L, []])
+    b.ext(P2, "document.querySelector('input[name=hentaigana][value=\"\"]').click()"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("「使はない」にした時", b.page(T, left), [0, 0, 0, T1])
+    # 設定の画面の例文
+    b.ext(P2, "document.querySelector('input[name=hentaigana][value=meiji]').click()"); s = lambda: b.ext(P2, "document.getElementById('sample').textContent"); wait(lambda: "\U0001B09E" in s(), 5); out.ok("設定の画面の例文", ["\U0001B09E" in s(), b.ext(P2, "['sample', 'henhint'].every((i) => document.getElementById(i).hasAttribute('data-seikana-font'))") if none else True], [True, True])
+
+
+def no_signs(tmp):
+    """変体仮名のあるフォントを全部隠す設定(fontconfig)。使へない所では None"""
+    if not shutil.which("fc-list"): return None
+    names = sorted({f.strip().replace("\\", "") for l in subprocess.run(["fc-list", ":charset=1b09e", "family"], capture_output=True, text=True).stdout.splitlines() for f in l.split(",")} - {""}); p = os.path.join(tmp, "fonts.conf")
+    with open(p, "w", encoding="utf-8") as f: f.write('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include><selectfont><rejectfont>' + "".join(f'<pattern><patelt name="family"><string>{html.escape(n)}</string></patelt></pattern>' for n in names) + "</rejectfont></selectfont></fontconfig>")
+    return {"FONTCONFIG_FILE": p}
+
+
 # ---- 拡張機能の更新の前から開いている Chrome の頁には、top.js がいない。後から出来たよその枠も、サイトごとの切り替えに従う(top.js を空にした物で確かめる)
 def mute(b, url, out):
     far = url.replace("127.0.0.1", "localhost"); FO, FC = "枠の中でも、言う通りになった。", "枠の中でも、言ふ通りになつた。"; A = b.open(url + "frames.html"); converted(b, A)
@@ -350,7 +393,7 @@ def without_top(tmp, folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
+    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "signs", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
     ap.add_argument("--seed", type=int, default=random.randrange(1, 100000)); ap.add_argument("--sets", default=",".join(SETS)); ap.add_argument("--rounds", type=int, default=20)
     ap.add_argument("--jobs", type=int, default=max(1, min(5, (os.cpu_count() or 2) * 2 // 3))); o = ap.parse_args()
     use = [c for c in (Firefox, Chrome) if o.browser in (None, c.name)]
@@ -363,6 +406,10 @@ def main():
         def do_GET(self):
             if self.path.startswith("/slow"): time.sleep(int(self.path.split("?")[1])); self.path = "/slow.js"      # 読み込みの遅い頁
             super().do_GET()
+        def end_headers(self):
+            csp = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("csp")
+            if csp: self.send_header("Content-Security-Policy", csp[0])
+            super().end_headers()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=os.path.join(HERE, "www"))); threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     try:
@@ -371,8 +418,12 @@ def main():
         if o.only in (None, "frames") and not o.names: without = without_top(tmp, folder)
         for c in use:
             if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old, bool(o.ext))))
+            if o.old and c is Firefox and o.only in (None, "basic") and not o.names: jobs += [(c, f"更新 {w}", lambda b, out, w=w: update(b, url, out, xpi, w), (o.old, None)) for w in UPDATES]
             if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
             if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))
+            if o.only in (None, "signs") and not o.names:
+                hide = no_signs(tmp); jobs.append((c, "signs", lambda b, out: signs(b, url, out, False)))
+                if hide: jobs.append((c, "signs フォントの無い時", lambda b, out: signs(b, url, out, True), (xpi, folder, hide)))
             if o.only in (None, "cases"):
                 m = max(1, min(5, len(names) // 8))
                 for k in range(m): jobs.append((c, f"cases {k + 1}/{m}", lambda b, out, p=names[k::m]: cases(b, url, out, p)))
@@ -381,10 +432,10 @@ def main():
         print(f"{len(jobs)} 件を {o.jobs} つづつ({'・'.join(c.name for c in use)}、seed {o.seed})", flush=True); total = collections.Counter()
 
         def run(job):
-            c, name, fn, *other = job; out = Out(); b = None; t = time.time(); x, d = other[0] if other else (xpi, folder)
+            c, name, fn, *other = job; out = Out(); b = None; t = time.time(); x, d, *env = other[0] if other else (xpi, folder)
             try:
-                b = c(x if c is Firefox else d, tmp)
-                if name != "basic": plain(b, bool(o.ext))
+                b = c(x if c is Firefox else d, tmp, *env)
+                if name != "basic" and not name.startswith("更新"): plain(b, bool(o.ext))
                 fn(b, out)
             except Exception as e: out.bad += 1; out.say(f"✗ 途中で止まつた: {type(e).__name__} {str(e)[:300]}")
             finally:

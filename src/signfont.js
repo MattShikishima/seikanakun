@@ -1,0 +1,204 @@
+// signfont.js — 変体仮名の字と濁点が、頁の中で正しく見えるやうにする(content.js・設定の画面・ウェブ版が使ふ)
+//
+// 濁点の付いた変体仮名には一字の符号が無く、字と濁点(U+3099)の二つで書く。並べ方はフォント次第で、濁点が次の字に載るフォントや、
+// 縦書きで崩れるフォントが多い。それで、頁の書体の並びごとに、ブラウザの出す形を測つてから(measure)、足りない所だけを直す:
+//   1. そのままで正しい並び            → 何もしない(頁にも書かない)
+//   2. 濁点だけが悪い                  → 濁点のある段落だけ、字形の同じ別のフォントがパソコンにあれば、それを使ふ(LOCAL)
+//   3. 字が無い・2 のフォントも無い・縦書き → 拡張機能に入れてある小さいフォントを使ふ(PACK)。四字と濁点だけ
+// 2 と 3 では、字のある要素に目印(MARK)を付け、こちらのスタイルシートで、頁の並びの頭に名前を一つ足す。要素の style には書かない
+// (書くと、頁の 明朝/ゴシック の切り替へが効かなくなり、頁が写した時に編集欄にも残る)。
+// 末尾でなく頭に足すのは、serif のやうな総称の中に、濁点の悪いフォントが既に入つてゐることがあるため(Linux の Firefox)。
+// unicode-range が四字と濁点だけなので、ほかの字と行の高さは変はらない。
+"use strict";
+
+// get: 小さいフォントを貰ふ関数。答へは [太さの範囲, 中身(base64 か ArrayBuffer)] の組
+function seikanaFont(get) {
+  const MARK = "data-seikana-font", LOCAL = "SeikanakunLocal", PACK = "SeikanakunHentaigana";
+  const SIGNS = ["\u{1B09E}", "\u{1B08C}", "\u{1B048}", "\u{1B01A}"], DAKUTEN = "\u3099";      // は に し か。src/fonts/ の字と同じ(train/hentaigana.py)
+  const EMPTY = "\u{1B12F}";                         // 字の無い符号。フォントに無い字の見え方(箱)を知るため
+  const SIGN = new RegExp(`[${SIGNS.join("")}]`, "u"), VOICED = new RegExp(`[${SIGNS.join("")}]${DAKUTEN}`, "u");
+  const RANGE = SIGNS.concat(DAKUTEN).map((c) => "U+" + c.codePointAt(0).toString(16)).join();
+  // 濁点の正しく付く、パソコンにあるかもしれないフォント。UniHentaiKana は、濁点の悪い 一点明朝正字(I.Ming Seiji)と字形が同じ
+  const INSTALLED = 'local("UniHentaiKana-Regular"), local("UniHentaiKana Regular")';
+
+  const FACES = { [LOCAL]: [], [PACK]: [] };
+  const LISTS = [];             // 番号 → [足す名前, 頁の並び]。増やすだけなので、頁が写した目印の番号も、いつまでも通じる
+  const RULES = new Set();      // もう書いた規則("番号 要素名")
+  const WAYS = new Map();       // 頁の並び → 足す名前
+  const PROBES = new Map();     // 種類(kind)→ その代表の要素。頁が書体を変へたかどうかは、代表だけで見る
+  let mine = new WeakSet();     // こちらで目印を付けた要素。頁が innerHTML や cloneNode で写した要素には、目印はあつても、ここには無い
+  let main = null, trial = null;       // 目印 "3" の規則 / 代表("p3")の規則。代表だけを外して読めるやうに、分けてある
+  let loading = null, watch = null, timer = 0, last = 0, cost = 0;
+
+  // 並び list で字がどう出るか。頁に入れない canvas で測るので、頁には何も起こらない。canvas の使へない頁では「無い」と同じに見る
+  function measure(list, bold) {
+    const c = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas").getContext("2d");
+    if (!c) return { signs: [], missing: true, good: false };
+    c.font = (bold ? "bold " : "") + "100px " + list;
+    const box = (s) => { const m = c.measureText(s); return [m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent]; };
+    const none = String(box(EMPTY)), signs = SIGNS.map(box), missing = signs.some((b) => String(b) === none);
+    const ka = signs[3], ga = box(SIGNS[3] + DAKUTEN), out = ga[2] - ka[2];       // 正しい濁点は、か の右肩に少し出る(17〜23)。次の字に載れば 117、左に寄れば 0
+    return { signs, missing, good: !missing && Math.abs(ga[0] - ka[0]) < 5 && out > 5 && out < 45 };
+  }
+  // 字形が同じか。幅(初めの数)は比べない。太字のフォントが無い時に Firefox が作る太字は、パソコンのフォントでだけ幅が 2 ふえる
+  const alike = (a, b) => a.signs.every((x, i) => x.every((v, k) => !k || Math.abs(v - b.signs[i][k]) < 2));
+
+  function use(font) {
+    for (const f of FACES[font]) if (!document.fonts.has(f)) document.fonts.add(f);
+    return FACES[font].length > 0;
+  }
+  // 並び list に足す名前。"" = 足さなくてよい / null = 何を足しても出ない(頁のフォントを使はない設定など)。縦書きで正しく並ぶフォントは見つかつてゐない
+  function way(list, bold, vertical) {
+    const key = [bold, vertical, list].join(), family = list.split("\n")[0], add = (font) => use(font) && measure(font + ", " + family, bold);
+    if (!WAYS.has(key)) {
+      const own = vertical ? null : measure(family, bold);
+      let to = own && own.good ? "" : null, r;
+      if (own && !own.good && !own.missing && (r = add(LOCAL)) && r.good && alike(own, r)) to = LOCAL;
+      if (to === null && (r = add(PACK)) && r.good) to = PACK;
+      WAYS.set(key, to);                             // 後で測り直さない。一つの頁に二つの字形が混ざらないやうに
+    }
+    return WAYS.get(key);
+  }
+
+  // フォントを読んでおく。変換を頼むのと同時に呼び、答へを書く前に必ず待つ(字の無い答へでも。でないと、後の答へが先の答へを追ひ越す)。
+  // 背景から字として貰ふので、頁の CSP に掛からず、web_accessible_resources も要らない
+  function ready() {
+    if (loading) return loading;
+    // Firefox は、起動して 1〜2 秒の間、まだ読んでゐないフォントの字を「無い」と答へる。一度尋ねると読み始める。
+    // それまでの頁には PACK を使ひ、読み終はつた頃に一度だけ測り直して、パソコンのフォントで足りれば、それに戻す
+    if (measure("serif").missing) setTimeout(() => { if (!measure("serif").missing) { WAYS.clear(); if (main) again(); } }, 2500);
+    return loading = (async () => {
+      const got = await Promise.resolve(get()).catch(() => null);
+      const load = async (font, src, more) => { try { FACES[font].push(await new FontFace(font, src, { unicodeRange: RANGE, ...more }).load()); } catch (e) { /* 入つてゐない */ } };
+      if (!got) loading = null;                      // 次の変換の時に、もう一度頼む
+      await Promise.all([FACES[LOCAL].length ? null : load(LOCAL, INSTALLED), ...(got || []).map(([weight, b64]) => load(PACK, typeof b64 === "string" ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer : b64, { weight }))]);
+      WAYS.clear();
+    })();
+  }
+
+  // スタイルシートを頁に付ける。document.open() や adoptedStyleSheets の書き直しで外れることがあるので、使ふたびに確かめる
+  function attach() {
+    if (!main) { main = new CSSStyleSheet(); trial = new CSSStyleSheet(); RULES.clear(); }
+    const on = document.adoptedStyleSheets;
+    for (const s of [main, trial]) if (!Array.from(on).includes(s)) on.push(s);
+    for (const font of [LOCAL, PACK]) if (LISTS.some((l) => l[0] === font)) use(font);
+  }
+  function bared(sheets, f) {                        // こちらの規則を外して読む。同じ仕事の中で戻すので、画面には出ず、頁にも伝はらない
+    for (const s of sheets) s.disabled = true;
+    try { return f(); } finally { for (const s of sheets) s.disabled = false; }
+  }
+  // 頁の決めた並び。親の目印から受け継いだこちらの名前は取る。"monospace" だけの並びは、名前を足すと字が大きくなる(13px → 16px)ので、大きさも覚えて書く
+  const OURS = new RegExp(`^(?:"?(?:${LOCAL}|${PACK})"?,\\s*)+`);
+  function read(el) {
+    const s = getComputedStyle(el), f = s.fontFamily.replace(OURS, "");
+    return [f === "monospace" ? f + "\n" + s.fontSize : f, s.fontWeight >= 600, s.writingMode !== "horizontal-tb"];
+  }
+  const kind = (el, n) => { const p = el.parentElement, c = (x) => x ? x.localName + "." + x.getAttribute("class") : ""; return [n, c(el), p && p.id, c(p)].join(); };
+  const unmark = (el) => { el.removeAttribute(MARK); mine.delete(el); };
+
+  function mark(el, font, list) {
+    let n = LISTS.findIndex((l) => l[0] === font && l[1] === list);
+    if (n < 0) n = LISTS.push([font, list]) - 1;
+    const t = el.localName, [family, size] = list.split("\n");
+    if (!RULES.has(n + " " + t)) {
+      RULES.add(n + " " + t);
+      // 要素名は、Firefox が頁の全部を見直さずに済むやうに。:not(#_) は、頁の #id の !important に負けないやうに
+      const rule = (v) => `${CSS.escape(t)}[${MARK}="${v}"]:not(#_):not(#_) { font-family: ${font}, ${family} !important; ${size ? `font-size: ${size} !important` : ""} }`;
+      main.insertRule(rule(n)); trial.insertRule(rule("p" + n));
+    }
+    const k = kind(el, n), v = PROBES.has(k) && PROBES.get(k) !== el ? String(n) : "p" + n;
+    if (v[0] === "p") PROBES.set(k, el);
+    if (el.getAttribute(MARK) !== v) el.setAttribute(MARK, v);
+    mine.add(el);
+  }
+
+  const text = (el) => Array.from(el.childNodes, (n) => n.nodeType === Node.TEXT_NODE ? n.nodeValue : "\n").join("");
+  const wants = (font, s) => font === PACK || (font === LOCAL && VOICED.test(s));
+
+  // 字を書いたテキストノードの親に、要るなら目印を付ける。書いたのと同じ仕事の中で呼ぶ(間に画面が出ない)。
+  // 答へは、何を足しても字の正しく出ない要素のノード。content.js が、ふつうの仮名に戻す
+  function name(nodes) {
+    const parents = new Map(), bad = [];
+    for (const n of nodes) if (n.parentElement && n.isConnected) { const el = n.parentElement; if (parents.has(el)) parents.get(el).push(n); else parents.set(el, [n]); }
+    for (const el of parents.keys()) if (el.hasAttribute(MARK) && (!mine.has(el) || !SIGN.test(text(el)))) unmark(el);
+    const found = [];                                // 先に全部読んでから書く。交互にすると、頁の全部を何度も計算し直す
+    for (const [el, own] of parents) {
+      if (el.hasAttribute(MARK)) continue;
+      const s = text(el);
+      if (!SIGN.test(s)) continue;
+      const [list, bold, vertical] = read(el), font = way(list, bold, vertical);
+      if (font === null) bad.push(...own);
+      else if (wants(font, s)) found.push([el, font, list]);
+    }
+    if (!found.length) return bad;
+    attach(); listen();
+    for (const f of found) mark(...f);
+    for (const [el] of found) if (!OURS.test(getComputedStyle(el).fontFamily)) { unmark(el); bad.push(...parents.get(el)); }      // 頁の規則の方が強い(style 属性や @layer の !important)
+    return bad;
+  }
+
+  // 頁が書体を変へたか。代表に変はりが無ければ、何も書かない
+  function look() {
+    if (!main) return;
+    attach();
+    for (const [k, el] of PROBES) {                  // 代表が頁から外れたら、同じ種類の別の要素に代はる
+      if (el.isConnected && /^p/.test(el.getAttribute(MARK))) continue;
+      PROBES.delete(k);
+      const n = k.split(",")[0], next = Array.from(document.querySelectorAll(`[${MARK}="${n}"]`)).find((e) => kind(e, +n) === k);
+      if (next) mark(next, ...LISTS[n]);
+    }
+    if (bared([trial], () => Array.from(PROBES.values()).some((el) => read(el)[0] !== LISTS[el.getAttribute(MARK).slice(1)][1]))) again();
+  }
+  function again() {
+    const all = Array.from(document.querySelectorAll(`[${MARK}]`)), now = bared([main, trial], () => all.map(read));
+    PROBES.clear();
+    all.forEach((el, i) => { const font = way(...now[i]); if (wants(font, text(el))) mark(el, font, now[i][0]); else unmark(el); });
+  }
+
+  // いつ見るか。目印を付けてから始める。続けて変はる頁では、見るのに掛かる時間の 20 倍は休む
+  function check() { timer = 0; if (document.hidden) return; const t = performance.now(); look(); last = performance.now(); cost = last - t; }
+  function soon() {
+    const rest = last + Math.min(5000, Math.max(200, cost * 20)) - performance.now();
+    if (!timer) if (rest <= 0) check(); else timer = setTimeout(check, rest);
+  }
+  const late = () => { setTimeout(soon, 50); setTimeout(soon, 1000); };       // 押した後に頁の書く規則(insertRule・:checked)には、知らせが無い
+  const sheet = (e) => { if (/^(link|style)$/i.test(e.target.nodeName)) soon(); };
+  const styles = (n) => /^(link|style)$/i.test(n.nodeName) || (n.nodeType === Node.ELEMENT_NODE && !!n.querySelector("link, style"));
+  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", soon], [window, "pageshow", soon], [document, "visibilitychange", soon]];      // 要素の load は、窓までは届かない
+  function listen() {                                // document.open() は listener を消すので、その時にも呼ぶ(content.js の listen)
+    if (!main) return;
+    for (const [at, e, f] of EVENTS) at.addEventListener(e, f, true);
+    if (watch) return;
+    watch = new MutationObserver((muts) => { if (muts.some((m) => m.type === "attributes" || /^style$/i.test(m.target.nodeName) || [...m.addedNodes, ...m.removedNodes].some(styles))) soon(); });
+    watch.observe(document, { subtree: true, childList: true, attributeFilter: ["class", "style", "id", "lang", "media", "disabled", "href", "rel"] });
+    for (const el of [document.documentElement, document.body]) if (el) watch.observe(el, { attributes: true });      // data-theme など
+  }
+
+  function strip(root) {                             // root から下の目印を取る(元の字に戻した時・編集欄になつた時)
+    if (root.nodeType === Node.ELEMENT_NODE && root.hasAttribute(MARK)) unmark(root);
+    if (root.querySelectorAll) for (const el of root.querySelectorAll(`[${MARK}]`)) unmark(el);
+  }
+  function off() {                                   // 全部やめる
+    strip(document);
+    if (watch) { watch.disconnect(); watch = null; }
+    clearTimeout(timer); timer = 0;
+    for (const [at, e, f] of EVENTS) at.removeEventListener(e, f, true);
+    if (main) document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).filter((s) => s !== main && s !== trial);
+    for (const f of [...FACES[LOCAL], ...FACES[PACK]]) document.fonts.delete(f);
+    main = trial = null; mine = new WeakSet(); PROBES.clear();
+  }
+
+  // 一つの要素に字を出す所(設定の画面の例文・ウェブ版の出力欄)。答へは、字が正しく出るか
+  function one(el, s) {
+    if (el.hasAttribute(MARK)) unmark(el);
+    if (!SIGN.test(s)) return true;
+    const [list, bold, vertical] = read(el), font = way(list, bold, vertical);
+    if (font !== null && wants(font, s)) { attach(); mark(el, font, list); }
+    return font !== null;
+  }
+  // 字をふつうの仮名に戻す
+  const KANA = ["は", "に", "し", "か"], DULL = ["ば", "に", "じ", "が"];
+  const plain = (s) => s.replace(new RegExp(`(${SIGNS.join("|")})(${DAKUTEN}?)`, "gu"), (_, c, d) => (d ? DULL : KANA)[SIGNS.indexOf(c)]);
+
+  return { ready, name, one, plain, look, listen, strip, off };
+}

@@ -28,7 +28,7 @@ class Firefox:
     name = "firefox"
     exe = staticmethod(lambda: find("FIREFOX", ["firefox", "firefox-esr", "firefox-bin", "/Applications/Firefox.app/Contents/MacOS/firefox"]))
 
-    def __init__(self, ext, tmp):
+    def __init__(self, ext, tmp, env=None):
         self.dir = tempfile.mkdtemp(prefix="fx", dir=tmp)
         with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
         prefs = {"marionette.port": port, "app.update.disabledForTesting": True, "browser.shell.checkDefaultBrowser": False, "datareporting.policy.dataSubmissionEnabled": False,
@@ -36,7 +36,7 @@ class Firefox:
                  "extensions.update.enabled": False, "xpinstall.signatures.required": False, "browser.sessionhistory.max_total_viewers": 8,
                  "dom.min_background_timeout_value": 4, "dom.timeout.enable_budget_timer_throttling": False}       # 後ろのタブの時計を遅らせない
         with open(self.dir + "/user.js", "w") as f: f.writelines(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items())
-        self.p = subprocess.Popen([self.exe(), "--headless", "--no-remote", "--marionette", "--remote-allow-system-access", "--profile", self.dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen([self.exe(), "--headless", "--no-remote", "--marionette", "--remote-allow-system-access", "--profile", self.dir], env={**os.environ, **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         def connect():
             try: return socket.create_connection(("127.0.0.1", port), 2)
@@ -132,11 +132,11 @@ class Chrome:
     name = "chrome"
     exe = staticmethod(lambda: find("CHROME", ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "/opt/google/chrome/chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]))
 
-    def __init__(self, ext, tmp):
+    def __init__(self, ext, tmp, env=None):
         self.dir = tempfile.mkdtemp(prefix="cr", dir=tmp); r1, self.w = os.pipe(); self.r, w2 = os.pipe()
         self.p = subprocess.Popen(["bash", "-c", f'exec "$0" "$@" 3<&{r1} 4>&{w2}', self.exe(), "--headless=new", "--disable-gpu", "--disable-popup-blocking", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.dir}",
                                    "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
-                                   "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "about:blank"], pass_fds=(r1, w2), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "about:blank"], pass_fds=(r1, w2), env={**os.environ, **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(r1); os.close(w2); self.n = 0; self.buf = b""; self.tabs = {}
         self.id = self.cmd("Extensions.loadUnpacked", {"path": os.path.abspath(ext)})["id"]; time.sleep(1.5)
 

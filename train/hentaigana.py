@@ -1,0 +1,43 @@
+"""hentaigana.py — 變體假名の小さいフォント(signfont.js が、パソコンのフォントでは足りない時に使ふ)を作る
+
+  python3 train/hentaigana.py src/fonts/        fontTools と brotli が要る
+
+Noto Serif Hentaigana(SIL OFL 1.1)から、使ふ字だけを抜く。元の字形は変へず、次の所だけを直す:
+  ・縦書きの寸法(vhea・vmtx)を足す。元のフォントには無いので、縦に並べると一字が 1.44 字分の長さになる
+  ・上下の寸法を 1em ちやうど(880/-120)にする。元は 1.44em で、line-height: normal の行が高くなる
+  ・名前を変へる。パソコンに入つてゐる元のフォントと取り違へないやうに
+濁点(U+3099)の付いた字は、元のフォントの ccmp が一つの字形(幅 1em)にしてくれるので、それも残す。
+太さは二つ: Medium は明朝のふつうの字と、Black は太字と、線の太さが合ふ。
+"""
+import os, sys
+from fontTools import subset
+from fontTools.ttLib import TTFont, newTable
+
+SIGNS = [0x1B09E, 0x1B08C, 0x1B048, 0x1B01A]       # は に し か。signfont.js の SIGNS と同じ
+FROM = "/usr/share/fonts/noto/NotoSerifHentaigana-%s.ttf"
+NAME = "Seikanakun Hentaigana"
+UP, DOWN = 880, -120
+
+
+def make(weight, out):
+    t = TTFont(FROM % weight, recalcTimestamp=False)
+    o = subset.Options(); o.layout_features = ["ccmp"]; o.notdef_outline = False; o.name_IDs = [0, 7, 8, 9, 11, 13, 14]; o.hinting = False; o.glyph_names = False
+    s = subset.Subsetter(o); s.populate(unicodes=SIGNS + [0x3099]); s.subset(t)
+    glyf, wide = t["glyf"], t["hmtx"].metrics
+    v = t["vhea"] = newTable("vhea"); m = t["vmtx"] = newTable("vmtx"); v.tableVersion = 0x00011000
+    v.ascent, v.descent, v.lineGap, v.caretSlopeRise, v.caretSlopeRun, v.caretOffset, v.metricDataFormat = 500, -500, 0, 0, 1, 0, 0
+    v.reserved1 = v.reserved2 = v.reserved3 = v.reserved4 = 0; v.numberOfVMetrics = len(wide)
+    m.metrics = {n: (1000 if wide[n][0] else 0, UP - getattr(glyf[n], "yMax", UP)) for n in t.getGlyphOrder()}
+    v.advanceHeightMax = 1000; v.minTopSideBearing = min(b for _, b in m.metrics.values()); v.minBottomSideBearing = 0; v.yMaxExtent = 1000
+    h, w = t["hhea"], t["OS/2"]
+    h.ascent = w.sTypoAscender = w.usWinAscent = UP; h.descent = w.sTypoDescender = DOWN; w.usWinDescent = -DOWN; h.lineGap = w.sTypoLineGap = 0
+    for i, x in ((1, NAME), (2, "Regular"), (3, f"1.000;{NAME} {weight}"), (4, f"{NAME} {weight}"), (5, "Version 1.000"), (6, f"SeikanakunHentaigana-{weight}")): t["name"].setName(x, i, 3, 1, 0x409)
+    t.flavor = "woff2"; t.save(out)
+    c = TTFont(out); assert set(c.getBestCmap()) == set(SIGNS + [0x3099]), sorted(map(hex, c.getBestCmap()))
+    assert len(c.getGlyphOrder()) == 1 + len(SIGNS) + 1 + 3, c.getGlyphOrder()       # .notdef・字・濁点・か゛し゛は゛
+    print(out, os.path.getsize(out), c["name"].getDebugName(0))
+
+
+if __name__ == "__main__":
+    to = sys.argv[1] if len(sys.argv) > 1 else "."
+    make("Medium", os.path.join(to, "hentaigana-medium.woff2")); make("Black", os.path.join(to, "hentaigana-black.woff2"))

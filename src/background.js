@@ -99,8 +99,23 @@ async function first() {
   for (const t of await browser.tabs.query({})) browser.tabs.sendMessage(t.id, { type: "apply" }).catch(() => {});
 }
 
+// 変体仮名の小さいフォント(signfont.js)。字として渡すので、頁の CSP に掛からず、web_accessible_resources も要らない
+let signs = null;
+async function base64(path) {
+  const r = await fetch(browser.runtime.getURL(path));
+  let s = "";
+  for (const b of new Uint8Array(await r.arrayBuffer())) s += String.fromCharCode(b);
+  return btoa(s);
+}
+function signFont() {
+  if (!signs) signs = Promise.all([["1 599", "medium"], ["600 1000", "black"]].map(async ([weight, name]) => [weight, await base64(`src/fonts/hentaigana-${name}.woff2`)]))
+    .catch((e) => { signs = null; console.error("[正仮名くん] 変体仮名のフォントを読み込めませんでした:", e); return null; });
+  return signs;
+}
+
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === "main") return mainPage(sender.tab);
+  if (msg && msg.type === "font") return signFont();
   if (msg && msg.type === "model-changed") { big = null; bigLoading = null; bigTurn++; return Promise.resolve(true); }
   // 読み終はつた頁に後から入つた content.js が、前の版(または切る前)の変換が残つてゐるかどうかを尋ねる
   if (msg && msg.type === "injected") return leftover(msg.loaded);

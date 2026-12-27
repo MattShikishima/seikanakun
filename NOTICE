@@ -121,6 +121,15 @@ This add-on bundles and/or derives from the following works:
      that table. Its list of readings that are also personal names comes from
      the IPADIC dictionary (item 2).
 
+11. Hentaigana font (src/fonts/hentaigana-medium.woff2, hentaigana-black.woff2)
+   - Four letters and the voicing mark, extracted from Noto Serif Hentaigana by
+     train/hentaigana.py. The outlines are unchanged; metrics for vertical
+     writing were added, and the font was renamed.
+   - Copyright 2023 The Noto Project Authors
+     (https://github.com/notofonts/hentaigana)
+   - License: SIL Open Font License 1.1 (licenses/OFL-1.1.txt). The font files
+     stay under this licence. Noto is a trademark of Google Inc.
+
 The test file data/kana-words.jsonl.gz (in the repository only, not in the
 released packages) consists of lines from public-domain Aozora Bunko texts
 with one word rewritten in kana; the expected spellings come from the word

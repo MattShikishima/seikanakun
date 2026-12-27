@@ -33,6 +33,7 @@ function seikanaContent(framed, late) {
   const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)
 
   const ASKED = new WeakMap();    // textNode → 最後に変換を頼んだ番号
+  const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }));      // 変体仮名のフォント(signfont.js)
   let asked = 0;
   let kept = 0;      // COPIES の字数
   let observer = null;
@@ -364,7 +365,7 @@ function seikanaContent(framed, late) {
   async function process(root) {
     if (!root) return;
     const { runs, rtNodes } = build(root);
-    if (!runs.length && !rtNodes.length) { if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
+    if (!runs.length && !rtNodes.length) { font.strip(root); if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
     if (weigh(runs)) { held = false; if (root !== document.body) return process(document.body); }
 
     // 元テキストを記録(初回のみ)
@@ -383,6 +384,7 @@ function seikanaContent(framed, late) {
     const mine = round, id = ++asked, noKyuji = kyuji || kata || oldwords ? runs.map(plain) : undefined;
     if (noKyuji && !japanese && noKyuji.some((x, i) => x && runs[i].han === null)) held = true;
     for (const r of runs) for (const nd of r.nodes) ASKED.set(nd, id);
+    const signs = hentaigana ? font.ready() : null;
     let res;
     try {
       res = await browser.runtime.sendMessage({
@@ -394,12 +396,13 @@ function seikanaContent(framed, late) {
         noKyuji
       });
     } catch (e) { return; }
+    await signs;
     if (!res || mine !== round || !enabled || editor()) return;      // 待つ間に編集欄になった所にも書かない(所々の編集欄は editing で見る)
 
     // 待つ間に頁が書き換へた所には書かない(observer が拾つて変換し直す)
     const same = (nd, s) => source(nd) === s;
     stopObserving();
-    const done = [], cut = new Set();
+    const done = [], wrote = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
         if (!r.nodes.every((nd, i) => same(nd, r.strings[i])) || r.nodes.some(editing)) return;
@@ -407,8 +410,10 @@ function seikanaContent(framed, late) {
         if (torn(r)) for (const nd of r.nodes) if (nd.isConnected && ASKED.get(nd) === id) cut.add(nearestBlock(nd));
         const outs = res.runs[ri] || [];
         r.nodes.forEach((nd, i) => { if (outs[i] !== undefined) write(nd, outs[i]); });
-        done.push(record(r));
+        wrote.push(r);
       });
+      dress(wrote.flatMap((r) => r.nodes));
+      for (const r of wrote) done.push(record(r));
     }
     if (res.rt) {
       rtNodes.forEach((nd, i) => {
@@ -443,14 +448,19 @@ function seikanaContent(framed, late) {
       part.forEach((r, k) => {
         if (!r.nodes.every((nd, j) => nd.nodeValue === was[k][j] && source(nd) === r.strings[j]) || r.nodes.some(editing)) return;
         r.nodes.forEach((nd, j) => { const s = res.runs[k][j]; if (s !== undefined && s !== nd.nodeValue) { if (!on) { stopObserving(); on = true; } write(nd, s); } });
+        if (on) dress(r.nodes);
         const now = [record(r)]; remember(now); lend(now);
       });
       if (on) { startObserving(); if (page.after) page.after(); }
     }
   }
 
+  // 字を書いた所で、変体仮名が正しく見えるやうにする。どのフォントでも出ない所は、ふつうの仮名に戻す
+  function dress(nodes) { if (hentaigana) for (const n of font.name(nodes)) write(n, font.plain(n.nodeValue)); }
+
   function revertAll(root = document.body) {
     if (!root) return;
+    font.strip(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     let n;
     while ((n = walker.nextNode())) { const s = source(n); if (ORIGINAL.has(n)) write(n, s); }      // source が控へを捨てたノードには書かない
@@ -466,6 +476,7 @@ function seikanaContent(framed, late) {
     const el = added.nodeType === Node.ELEMENT_NODE, inner = el && !editing(added.firstChild || added) ? Array.from(added.querySelectorAll("[contenteditable]")).filter((e) => e.isContentEditable) : [];
     const fresh = el && added.isContentEditable && !(added.parentElement && added.parentElement.isContentEditable) ? [added] : inner;
     if (!fresh.length && !editing(added)) return;
+    for (const h of fresh.length ? fresh : [added]) font.strip(h);      // 編集欄の中身は保存されるので、目印も残さない
     const back = texts(fresh.length ? fresh : [added]).filter((n) => ORIGINAL.has(n) && source(n) !== n.nodeValue), runs = [];
     for (const h of fresh) {
       let last = null;
@@ -583,6 +594,7 @@ function seikanaContent(framed, late) {
     await loadSettings();
     stopObserving();
     revertAll();
+    if (!enabled || !hentaigana) font.off();
     if (enabled) await begin();
     else if (page.after) page.after();
   }
@@ -604,7 +616,7 @@ function seikanaContent(framed, late) {
   }
   // document.open() は、窓に付けた listener を消す(observer と onMessage は残る)。その時にも呼ぶ。同じものは二重には付かない
   function listen() {
-    window.addEventListener("pageshow", back); window.addEventListener(POOL + "ask", answer); window.addEventListener(POOL + "put", learn);
+    window.addEventListener("pageshow", back); window.addEventListener(POOL + "ask", answer); window.addEventListener(POOL + "put", learn); font.listen();
     if (framed) for (const e of ["focus", "mousedown"]) window.addEventListener(e, editor, true);      // 枠に入ってから designMode になる編集欄では、字の所を押した時。打つ時(beforeinput)では、打つ所が段落の頭へ動いてしまう
   }
   listen();

@@ -79,6 +79,7 @@
         "<all_urls>"
       ],
       "js": [
+        "src/signfont.js",
         "src/content.js",
         "src/explain.js",
         "src/start.js"

@@ -84,6 +84,7 @@ src/
   service-worker.js      Chrome 用の背景。同じファイルを同じ順に読み込むだけ(docs/development.md「Chrome に読み込む」)
   start.js               content.js と explain.js を動かし始める。枠(iframe)では、日本語の字が出るまで待つ
   top.js                 一番外のページで、中の枠の問い合わせに答える(サイトの名前・変換の訳を見ているか)
+  signfont.js            変体仮名の字と濁点が正しく見えるようにする。fonts/ はその時に使う小さいフォント(train/hentaigana.py)
   content.js             DOM の走査・置き換え・MutationObserver・元に戻す機能
   explain.js / .css      変換の訳を見る(変わった語の色と札。「違ふ」の控え)
   popup.html / popup.js  設定の画面
@@ -115,6 +116,7 @@ src/
     kyuji-model.js     ★ 弁・予・余 の分類器の重み(train/kanjimodel.py export, 約360KB)
     oldwords.js          戦前の表記の語に戻す
     oldwords-table.js  ★ その語の表(train/oldwords.py, 約 360 語)
+    hentai.js            変体仮名を使う所を選ぶ
 data/wikt.json           dict.js の材料(tools_extract2.py の出力, 約3MB)
 data/words-fix.tsv       語の表(train/lexicon.py の出力)に重ねる直し 2,397 件
 data/kana-words.jsonl.gz 調整用の作品の漢字の語を仮名書きにした 3 万行と答え(train/eval-kana.cjs の試験)
@@ -148,6 +150,7 @@ train/                   モデルと表の作成・採点
   bigmodel.py, bertexport.py    大きなモデルの学習と、取り込めるファイルへの書き出し
   kyuji.py, kanjimodel.py       旧字体の表と、弁・予・余 の分類器
   rubytable.py, common.py, names.cjs, katakana.py, oldwords.py   表の作成
+  hentaigana.py          変体仮名の小さいフォント(src/fonts/)
   rubypairs.py, katapairs.py    採点用の語の組
   eval-*.cjs, hand-*.cjs/.txt   採点(eval = 並行版から作った組、hand = 手作りの文)
 ```

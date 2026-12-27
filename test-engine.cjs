@@ -1641,10 +1641,19 @@ loadTokenizer(engine, async (err, tok) => {
     const want = /^## (\d+\.\d+\.\d+)/m.exec(fs.readFileSync(path.join(__dirname, "CHANGELOG.md"), "utf8"))[1], got = [...fs.readFileSync(path.join(__dirname, "index.html"), "utf8").matchAll(/<script src="[^"?]*(?:\?([^"]*))?"/g)].map((m) => m[1]);
     if (!got.length || got.some((v) => v !== want)) fails.push(`[index.html] スクリプトの版の番号 ${got} が CHANGELOG の ${want} と違う`);
   }
+  // 変体仮名の字と書き方の一覧は、別々の所に書いてある: 規則(hentai.js)・フォント(signfont.js・hentaigana.py)・画面
+  {
+    const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8"), hex = (c) => c.codePointAt(0).toString(16).toUpperCase(), list = (a) => [...new Set(a)].sort().join();
+    const used = list(Object.values(SK.HENTAI).flatMap((S) => Object.values(S).map(([c]) => hex(c))));
+    const js = list([.../SIGNS = \[([^\]]*)\]/.exec(read("src/signfont.js"))[1].matchAll(/\\u\{(\w+)\}/g)].map((m) => m[1])), py = list([.../SIGNS = \[([^\]]*)\]/.exec(read("train/hentaigana.py"))[1].matchAll(/0x(\w+)/g)].map((m) => m[1]));
+    const styles = list(["", ...Object.keys(SK.HENTAI)]), shown = (f, re) => list([...read(f).matchAll(re)].map((m) => m[1]));
+    for (const [name, got, want] of [["signfont.js の字", js, used], ["hentaigana.py の字", py, used], ["popup.html の書き方", shown("src/popup.html", /name="hentaigana" value="(\w*)"/g), styles], ["index.html の書き方", shown("index.html", /name="hentaigana" value="(\w*)"/g), styles],
+      ["presets.js の書き方", list(Object.keys(new Function(read("src/presets.js") + "; return HENTAI")())), styles]]) { n++; if (got !== want) fails.push(`[変体仮名の一覧] ${name}: ${got}(hentai.js は ${want})`); }
+  }
   // 配る物に要る許諾の文が揃っているか(IPADIC の文は 0.13.0 まで抜けていた)
   {
     const read = (f) => (fs.existsSync(path.join(__dirname, f)) ? fs.readFileSync(path.join(__dirname, f), "utf8") : "");
-    for (const [f, words] of [["NOTICE", ["Nara Institute of Science", "NO WARRANTY", "Atilika Inc.", "licenses/Apache-2.0.txt", "licenses/kuromoji-parts-MIT.txt"]], ["licenses/Apache-2.0.txt", ["Version 2.0, January 2004"]], ["licenses/kuromoji-parts-MIT.txt", ["Caolan McMahon", "imaya", "Permission is hereby granted"]]]) {
+    for (const [f, words] of [["NOTICE", ["Nara Institute of Science", "NO WARRANTY", "Atilika Inc.", "licenses/Apache-2.0.txt", "licenses/kuromoji-parts-MIT.txt", "licenses/OFL-1.1.txt", "The Noto Project Authors"]], ["licenses/OFL-1.1.txt", ["The Noto Project Authors", "PERMISSION & CONDITIONS"]], ["licenses/Apache-2.0.txt", ["Version 2.0, January 2004"]], ["licenses/kuromoji-parts-MIT.txt", ["Caolan McMahon", "imaya", "Permission is hereby granted"]]]) {
       n++;
       const text = read(f), lost = words.filter((w) => !text.includes(w));
       if (lost.length) fails.push(`[許諾の文] ${f} に ${lost.join("・")} が無い`);

@@ -55,7 +55,7 @@ Counts of 0.12.0 with the default settings (right / wrong change / wrong form / 
 
 ### Browser tests
 
-`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh; `frames` covers iframes and an imitation of a visual novel in the browser (`www/novel.html`). Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js`, `start.js`, `top.js` or `convertRun`; `--only basic|frames|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. `basic`, `frames` and `cases` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
+`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh; `frames` covers iframes and an imitation of a visual novel in the browser (`www/novel.html`), `langs` pages that are not (clearly) Japanese, `signs` the font for 変体仮名, once with the fonts of the computer and once with all fonts hidden that have the signs. Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js`, `start.js`, `top.js`, `signfont.js` or `convertRun`; `--only basic|frames|langs|signs|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. All except `random` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
 
 ## Another computer
 
@@ -66,11 +66,15 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
 - Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`), `names-table.js` (`node train/names.cjs`) and `lone-table.js` (`node train/lone.cjs`), so retrain on the main PC.
 
-## This version (0.13.0) and the next (0.14.0)
+## This version (0.14.0) and the next
 
-0.13.0 is made on the branch `0.13.0-dev`; `main` is the published web version. Theme: visual novels through LunaTranslator (`luna/`, stays 試験中 until several engines have been tried in real games), better conversion of dialogue, and the extension inside embedded frames.
+0.14.0 is made on the branch `0.14.0-dev`; `main` is the published web version. Theme: 書き方「標準」 with 旧字体 for new installs and the web version, and 変体仮名 used by position (`hentai.js`, `signfont.js`).
 
-0.14.0 is planned to bring a checker for text written in 歴史的仮名遣い, and the reverse conversion (歴史的 → 現代). Nothing of it exists yet. Useful starting points:
+- `DEFAULTS` (nothing stored) is still what is now called 仮名だけ. Only `FIRST` in `background.js` stores 標準, at the first installation. Changing `DEFAULTS`, or writing settings on update, turns the pages of people who never opened the settings to 旧字体 (docs/extension.md「設定の保存と初めの値」).
+- 旧字体 must not touch text that is not Japanese: `foreignHan`, `weigh` and `plain` in `content.js`, `SK.chineseSpans` in `kyuji.js`.
+- 変体仮名 come in named styles (`STYLES` in `hentai.js`). Signs take 2 or 3 UTF-16 units, so they are only marked (`p.hen`) and written at the very end. Nothing before that may contain one.
+
+Planned: 0.15.0 kana accuracy (居る after counters, くらい) and a second style 江戸風; 0.16.0 the reverse conversion (歴史的 → 現代), first in the web version; 0.17.0 only fixes, then the stores. A checker for text written in 歴史的仮名遣い has no version yet. Useful starting points for the reverse conversion and the checker:
 
 - `train/synth.py` already converts old spelling to modern for the training data, but with MeCab and a UniDic for old texts (CC BY-NC-SA, cannot be shipped). IPADIC in the browser knows only modern spelling, so tokenizing old text is the main open question.
 - `HIST_MARK` in `convert.js` finds sentences that already use old spelling (`keep`); it is made to be cautious, not to find mistakes.
@@ -93,6 +97,8 @@ Known mistakes and misses that stay on purpose or are still open: 「いた！�
 - Frames of the same origin share `COPIES` with the outermost page (`pool`, `lend`, `borrow`), because pages copy converted text into frames and back. Their content scripts cannot see each other's variables, so this goes through `CustomEvent`s with strings.
 - `document.open()` removes every listener on the window and the document but not the observer: put new listeners into `listen()` (in `content.js` and `explain.js`).
 - The background pauses while converting for a frame (`each`), so nothing in `answer()` may rely on module state across an `await`. Requests of one frame are answered in the order they were asked (`inTurn`); otherwise an old answer that saw only half a word overwrites the newer one. Dropping late answers in `content.js` instead loses whole paragraphs.
+
+**Font for 変体仮名 (`signfont.js`):** many fonts put the dakuten (U+3099) of voiced signs (か゛, は゛) on the next letter, and many computers have no font with the signs. For each font list of a page it measures on a canvas what the browser shows, and does as little as possible: nothing, another installed font, or the small packaged one (`src/fonts/`, made by `train/hentaigana.py`). It marks the element (`data-seikana-font`) and keeps the rules in an adopted style sheet; never write `style` on the page's elements, that blocks the page's own font switch and gets saved by editors. `content.js` calls `font.name` in the same task as the text is written, `font.strip` wherever the original text comes back, `font.off` when the setting is off. docs/extension.md「変体仮名のフォント」 has the reasons.
 
 **Explanation (`explain.js`):** when the user switches it on, it asks the background for `SK.explainRun` (same output as `convertRun`, plus which characters came from which word and rule) and shows the changes with CSS highlights and a card outside `body`. A new `rule` name needs a label in `RULES` there.
 
@@ -123,6 +129,7 @@ All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, �
 | `kyuji-table.js`, `kyuji-model.js` | `train/kyuji.py js`, `train/kanjimodel.py export` |
 | `ruby-table.js`, `kata-table.js`, `oldwords-table.js` | `train/rubytable.py`, `train/katakana.py`, `train/oldwords.py` |
 | `common-table.js` | `train/common.py` |
+| `src/fonts/hentaigana-*.woff2` | `python3 train/hentaigana.py src/fonts/` (needs fontTools and brotli, and Noto Serif Hentaigana installed) |
 | `names-table.js` | `node train/names.cjs src/engine/names-table.js` (from IPADIC and `ruby-table.js`; rerun after changing the latter) |
 | `lone-table.js` | `node train/lone.cjs src/engine/lone-table.js` (same sources; words and exceptions chosen by hand are in `HAND`, `THREE` and `MORE` at the top of the script) |
 
@@ -144,6 +151,7 @@ The training pipelines need large downloads that are not in the repository; `doc
 
 - **New engine file:** add it to the script lists in `manifest.json`, `src/service-worker.js`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
 - **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`, `luna/server.cjs` (`DEFAULTS`; `npm test` compares them with `content.js`). The defaults are written out separately in `content.js`, `popup.js` and `index.html`. `DEFAULTS` in `content.js` and `popup.js` (what applies when nothing is stored: 仮名だけ) is not the preset for new installations (標準): `FIRST` in `background.js` stores that at the first install. Never change a style setting in `DEFAULTS`, or the pages of everybody who has not opened the settings change with the update.
+- **New style or sign of 変体仮名:** `STYLES` in `src/engine/hentai.js`, `HENTAI` in `src/presets.js`, the radios in `src/popup.html` and `index.html`, the choice in `luna/page.html`, and for a new sign also `SIGNS` in `src/signfont.js` and `train/hentaigana.py` (rebuild `src/fonts/`; `npm test` compares the three lists).
 - **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` in the root already are).
 - **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.
 - **Release:** raise the version in `manifest.json`, `package.json`, `package-lock.json` (`npm install --package-lock-only`) and the script addresses in `index.html` (`?0.13.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release. `npm run sign` often ends with "fetch failed" although Mozilla has signed the version: check with `node amo-status.cjs` before uploading again (a version number is accepted only once). docs/development.md「リリース」 has the full order.
