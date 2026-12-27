@@ -38,7 +38,7 @@ worker.onerror = (e) => {
 };
 
 function convert() {
-  const msg = { id: ++seq, text: input.value };
+  const msg = { id: ++seq, text: input.value, hentaigana: style() };
   for (const k of OPTS) msg[k] = $(k).checked;
   button.disabled = true;
   status.textContent = "変換中…";
@@ -47,15 +47,17 @@ function convert() {
 
 button.addEventListener("click", convert);
 // 今の設定に合わせて、組み合わせの印と説明を直す
-const radios = [...document.querySelectorAll("input[name=preset]")];
+const radios = [...document.querySelectorAll("input[name=preset]")], hentai = [...document.querySelectorAll("input[name=hentaigana]")];
+const style = () => (hentai.find((r) => r.checked) || {}).value || "";      // 変体仮名の書き方
 function show() {
   const p = presetOf((k) => $(k).checked);
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
+  $("henhint").textContent = HENTAI[style()];
 }
 // 設定を変えたら、変換済みの時だけ出力を作り直す
 function changed() { show(); if (output.value) convert(); }
-for (const k of OPTS) $(k).addEventListener("change", changed);
+for (const x of [...OPTS.map($), ...hentai]) x.addEventListener("change", changed);
 for (const r of radios) r.addEventListener("change", () => {
   for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
   changed();

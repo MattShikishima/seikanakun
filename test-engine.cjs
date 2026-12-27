@@ -7,7 +7,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "lone-table.js", "lone.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", "bert.js", "sense.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "lone-table.js", "lone.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", ...(fs.existsSync(path.join(engine, "hentai.js")) ? ["hentai.js"] : []), "bert.js", "sense.js"]) require(path.join(engine, f));
 SK.senseLoadFiles(path.join(engine, "sense-model"));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
@@ -194,7 +194,7 @@ loadTokenizer(engine, async (err, tok) => {
   for (const [title, cases] of Object.entries(CASES)) run(title, cases, (s) => SK.convert(s, tok));
   run("踊り字オプション", ODORIJI, (s) => SK.convert(s, tok, true));
   run("Tier4 仮名ラン・フォールバック", FALLBACK, (s) => SK.convert(s, tok, false, true));
-  const KOTO = "\u{1B123}", TOKI = "\u{1B124}", TOMO = "\u{2A708}", HA = "\u{1B0A6}", NI = "\u{1B08B}";
+  const KOTO = "\u{1B123}", TOKI = "\u{1B124}", TOMO = "\u{2A708}";
   run("合略仮名オプション", [
     ["それより東京より", "それゟ東京ゟ"], ["そんなことはない", `そんな${KOTO}はない`], ["言うことを聞く", `言ふ${KOTO}を聞く`],
     ["より良い"], ["まことに"], ["ことばを選ぶ"], ["ことに寒い"],                      // 副詞 より・語の一部の こと は変えない
@@ -202,13 +202,6 @@ loadTokenizer(engine, async (err, tok) => {
     ["トキが空を飛ぶ"], ["トモさんが来た"], ["モノとコトの違い", "モノとコトの違ひ"], ["日本トキ保護センター"], ["コトバ"],   // 片仮名は漢字片仮名交じり文の送り仮名の後だけ
     ["さうしてことは済んだ。"]                                                            // 既に旧仮名の文は触らない
   ], (s) => SK.convert(s, tok, false, true, { ligature: true }));
-  run("変体仮名オプション", [
-    ["私は東京へ行く", `私${HA}東京へ行く`], ["日本へ行くには", `日本へ行く${NI}${HA}`], ["静かに話す", `静か${NI}話す`],
-    ["言わない", "言はない"], ["思えば", "思へば"], ["はい"],                               // 助詞でない は・へ は変えない
-    ["彼は言はない。"]                                                                    // 既に旧仮名の文は触らない
-  ], (s) => SK.convert(s, tok, false, true, { hentaigana: true }));
-  run("合略仮名+変体仮名", [["そんなことは東京より", `そんな${KOTO}${HA}東京ゟ`]],
-    (s) => SK.convert(s, tok, false, true, { ligature: true, hentaigana: true }));
   run("オプション無しでは変えない", [["そんなことは東京より"]], (s) => SK.convert(s, tok, false, true));
   // 文脈モデル(設定): 規則と辞書が変えなかった仮名を文脈から直す。確信が高い時だけ
   run("文脈モデル", [
@@ -403,6 +396,41 @@ loadTokenizer(engine, async (err, tok) => {
   ], (s) => SK.convert(s, tok, false, true, SN));
   // 公開前の見直しで見つけた誤りと、それと紛れる正しい文(0.12.0。既定の設定)
   const DEF = { model: true, sense: true, names: true, kata: true };
+  // 変体仮名(hentai.js)。字は 𛂞 は・𛂌 に・𛁈 し・𛀚 か。どの文も、字を元の仮名に戻せば、設定の無い時と同じ
+  const HEN = [
+    ["今日は、朝からずっと雨が降っていて寒かった。", "今日𛂞、朝𛀚らずつと雨𛀚゙降つてゐて寒𛀚つた。"], ["しかし、雨が降れば家にいるしかない。", "𛁈𛀚し、雨𛀚゙降れ𛂞゙家𛂌ゐるし𛀚ない。"],
+    ["彼は東京に行ったが、しばらくすれば帰る。", "彼𛂞東京𛂌行つた𛀚゙、𛁈ばらくすれ𛂞゙帰る。"], ["忘れてしまったかもしれない。", "忘れて𛁈まつた𛀚も𛁈れない。"], ["私には、君がいればしあわせだ。", "私𛂌𛂞、君𛀚゙ゐれ𛂞゙𛁈あはせだ。"],
+    ["三か所に分かれている。二、三か月前のことだ。", "三か所𛂌分𛀚れてゐる。二、三か月前のことだ。"], ["からかうな。だが、断る。", "から𛀚ふな。だ𛀚゙、断る。"], ["雨にもかかわらず行った。", "雨𛂌もか𛀚はらず行つた。"],
+    ["それははっきりした。行けるかは分からない。", "それ𛂞はつきりした。行ける𛀚𛂞分𛀚らない。"], ["しばしば来る。いわば裏切りだ。知らないってば！", "𛁈ばしば来る。いは𛂞゙裏切りだ。知らないつて𛂞゙！"], ["なにがしかの金。にがい薬。", "なに𛀚゙し𛀚の金。に𛀚゙い薬。"],
+    // 語の切れ端・掛け声・笑い声。する の し と した は変えない
+    ["は？は、はい！あははは、そうだね。母はははと笑った。にーちゃん、待って。", "は？は、はい！あははは、さうだね。母はははと笑つた。にーちやん、待つて。"], ["勉強した。早くしろ。した。彼とはなした。歌はないの？", "勉強した。早くしろ。した。彼とはなした。歌はないの？"],
+    ["どうしよう。どうしようもない。", "どうしよう。どうしやうもない。"], ["にゃんこがいるにゃ。おにいちゃんが来た。", "にやんこ𛀚゙ゐるにや。おにいちやん𛀚゙来た。"], ["お風呂にはいる。とにかくにげろ。", "お風呂𛂌はひる。とに𛀚くにげろ。"],
+    ["かながわさんは元気だ。山にかけて登る。そればかりだ。", "かな𛀚゙はさん𛂞元気だ。山𛂌かけて登る。それば𛀚りだ。"], ["立ちかける。食べかけのパン。", "立ちかける。食べかけのパン。"],
+    ["海にはとりわけ思い出がある。庭には鳥がいる。にはとりが鳴く。", "海𛂌𛂞とりわけ思ひ出𛀚゙ある。庭𛂌𛂞鳥𛀚゙ゐる。にはとり𛀚゙鳴く。"], ["買わないけれど、買えばいい。確かに国会は会わない。", "買はないけれど、買へ𛂞゙いい。確𛀚𛂌国会𛂞会はない。"],
+    // もう旧仮名の文: 助詞は変え、動詞などの は は変えない
+    ["彼は言はない。もう買はない。歌を謠はない。", "彼𛂞言はない。もう買はない。歌を謠はない。"], ["彼は何も云はないやうに見えた。", "彼𛂞何も云はないやう𛂌見えた。"], ["行はれてゐる祭は、毎年のものだといふ。", "行はれてゐる祭𛂞、毎年のものだといふ。"],
+    ["食はねばならぬと云ふ。違ひはないといふ。", "食はね𛂞゙ならぬと云ふ。違ひ𛂞ないといふ。"], ["にはかに空がくもつて、雨になつてゐた。", "には𛀚𛂌空𛀚゙くもつて、雨𛂌なつてゐた。"], ["すなはち是れである、といふ。", "すなはち是れである、といふ。"],
+    ["くはしく調べてゐた。買はうとしてゐる。部屋へはひると誰もゐない。", "くはしく調べてゐた。買はうとしてゐる。部屋へはひると誰もゐない。"], ["変はつたのである、と思ふ。", "変はつたのである、と思ふ。"]
+  ];
+  run("変体仮名: 明治風", HEN, (s) => SK.convert(s, tok, false, true, { ...DEF, hentaigana: "meiji" }));
+  run("変体仮名: 元の仮名に戻す", HEN.map(([s]) => [s, SK.convert(s, tok, false, true, DEF)]), (s) => SK.hentaiPlain(SK.convert(s, tok, false, true, { ...DEF, hentaigana: true })));      // true: 0.13.0 までに保存した設定
+  run("変体仮名: 知らない書き方と、設定の無い時", [["彼は東京に行く。"]], (s) => (SK.convert(s, tok, false, true, { hentaigana: "edo?" }) === s ? SK.convert(s, tok, false, true, { hentaigana: "" }) : "変わった"));
+  run("変体仮名+ほかの書き方", [["ただ、ここには、しみじみ、かかる。", "たゞ、こゝ𛂌𛂞、𛁈み〴〵、かゝる。"], ["そのことは東京より静かだ。", `その${KOTO}𛂞東京ゟ靜𛀚だ。`], ["基礎編は台風の話が中心だ。", "基礎篇𛂞颱風の話𛀚゙中心だ。"]],
+    (s) => SK.convert(s, tok, true, true, { ...DEF, kyuji: true, oldwords: true, ligature: true, hentaigana: "meiji" }));
+  {
+    // 字を割らない: 文を乱数でノードに切っても、ノードごとに、字を戻せば設定の無い時と同じ。サロゲート対も、濁点(U+3099)の前も割れない。訳の色の所も正しい
+    let seed = 20261227; const rnd = (k) => (seed = (seed * 1103515245 + 12345) % 2147483648) % k;
+    const src = HEN.map(([s]) => s).concat(ODORIJI.map(([s]) => s), FALLBACK.map(([s]) => s)).filter((s) => s.length > 3), bad = [];
+    for (const [od, st] of [[false, DEF], [true, DEF], [true, { ...DEF, kyuji: true, oldwords: true, common: true, ligature: true }]]) for (const s of src) {
+      const now = Array.from(s), nodes = [];
+      while (now.length) nodes.push(now.splice(0, 1 + rnd(6)).join(""));
+      n++;
+      const a = SK.convertRun(nodes, tok, od, true, st), e = SK.explainRun(nodes, tok, od, true, { ...st, hentaigana: "meiji" }), b = e.out;
+      if (b.some((x, i) => !x.isWellFormed() || x[0] === "\u3099" || SK.hentaiPlain(x) !== a[i]) || (!od && b.join("") !== SK.convert(s, tok, false, true, { ...st, hentaigana: "meiji" }))
+        || e.marks.some((m) => { const x = SK.hentaiPlain(b[m.seg].substr(m.at, m.len)); return !x.isWellFormed() || (m.len && !od && !m.to.includes(x)); })) bad.push(nodes.join("|") + " → " + b.join("|"));
+    }
+    for (const x of bad.slice(0, 5)) fails.push("[変体仮名: 割れたノード] " + x);
+  }
   run("0.12.0 の見直し", [
     ["楽しかった😊😊また行きたい", "楽しかつた😊😊また行きたい"], ["日本代表🇯🇵日本が勝った", "日本代表🇯🇵日本が勝つた"], ["ありがとう👍🏻今日は休み", "ありがたう👍🏻今日は休み"], ["いいね😂😂！"], ["𠮷野家へ行こう", "𠮷野家へ行かう"], ["うかつい", "うくわつい"], ["費用が10万円以上いる。"],
     ["釘が20本以上いる。"], ["半数以上いる。", "半数以上ゐる。"], ["もうお座りください。"], ["使うお座布団はこちら。", "使ふお座布団はこちら。"], ["今日うお座の人は幸運だ。", "今日うを座の人は幸運だ。"], ["人をさそうとする。", "人をささうとする。"], ["友達をさそう。", "友達をさそふ。"],
@@ -1528,7 +1556,7 @@ loadTokenizer(engine, async (err, tok) => {
       [["お", "うさまが国へ帰", "った。"], { kyuji: true }, [["おう", "わう", "phrase"], ["国", "國", "kyuji"], ["帰っ", "歸つ", "kyuji"]]],
       [["いのうえさんは台風でじゅうぶん困ったと言った。"], { kyuji: true, oldwords: true, names: true }, [["いのうえ", "ゐのうへ", "name"], ["台風", "颱風", "oldword"], ["じゅうぶん", "じふぶん", "phrase"]]],
       [["ちょっと待って。"], {}, []], [["こゝにえゝ人がゐる。"], {}, []],
-      [["今日は学校に行った。"], { hentaigana: true }, [["は", "𛂦", "style"], ["に", "𛂋", "style"]]]
+      [["今日は学校に行った。"], { hentaigana: "meiji" }, []], [["今日はか", "ならず学校にいる。"], { hentaigana: "meiji" }, [["いる", "ゐる", "verb"]]]
     ];
     for (const [strings, o, exp] of cases) {
       const style = { model: true, ...o }, { out, marks } = SK.explainRun(strings, tok, false, true, style), same = JSON.stringify(out) === JSON.stringify(SK.convertRun(strings, tok, false, true, style));
@@ -1565,6 +1593,14 @@ loadTokenizer(engine, async (err, tok) => {
       n++;
       if (conv(std) === conv({ ...std, [k]: !std[k] })) fails.push(`[設定画面の例文] ${k} を変えても変わらない`);
     }
+    // 変体仮名は、どの書き方とも組み合わせられる: どの書き方でも例文が変わり、設定の名前は engine/hentai.js の表と同じで、0.13.0 までの true は明治風
+    const H = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ HENTAI, hentaiOf })");
+    for (const [p, { on }] of Object.entries(P.PRESETS)) for (const h of Object.keys(H.HENTAI)) {
+      const o = { model: true, names: true, ...Object.fromEntries(on.map((k) => [k, true])), hentaigana: h }; n++;
+      if ((conv(o) !== conv({ ...o, hentaigana: "" })) !== !!h) fails.push(`[設定画面の例文] ${p} の変体仮名「${h}」`);
+    }
+    for (const [v, want] of [[true, "meiji"], [false, ""], [undefined, ""], ["meiji", "meiji"], ["toString", ""], [1, ""]]) { n++; if (H.hentaiOf(v) !== want || SK.hentaiStyle(v) !== want) fails.push(`[変体仮名の設定の値] ${v} → ${H.hentaiOf(v)}・${SK.hentaiStyle(v)}`); }
+    for (const f of ["src/popup.html", "index.html"]) { n++; const got = [...fs.readFileSync(path.join(__dirname, f), "utf8").matchAll(/name="hentaigana" value="([^"]*)"/g)].map((m) => m[1]); if (JSON.stringify(got) !== JSON.stringify(["", ...Object.keys(SK.HENTAI)]) || JSON.stringify(Object.keys(H.HENTAI)) !== JSON.stringify(got)) fails.push(`[変体仮名の選び方] ${f} ${got}`); }
     // 初めて入れた時に書く設定とウェブ版の初めの印は「標準」、保存の無い時の値は「仮名だけ」(background.js の FIRST に理由)
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8"), object = (f, name) => new Function("return " + new RegExp(`const ${name} = (\\{.*?\\});`).exec(read(f))[1])();
     const first = object("src/background.js", "FIRST"), content = object("src/content.js", "DEFAULTS"), popup = object("src/popup.js", "DEFAULTS"), web = read("index.html"), KEYS = [...P.SCOPE_KEYS, ...P.STYLE_KEYS];

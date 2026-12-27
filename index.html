@@ -36,13 +36,15 @@
     }
     textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
     .style { margin: 14px 0 4px; }
-    .presets { display: inline-grid; grid-template-columns: repeat(4, minmax(5.2em, 1fr)); max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .presets { display: inline-grid; grid-template-columns: repeat(3, minmax(5.2em, 1fr)); max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
     .presets label { position: relative; text-align: center; border-left: 1px solid var(--line); cursor: pointer; }
     .presets label:first-child { border-left: 0; }
     .presets input { position: absolute; opacity: 0; }
     .presets span { display: block; padding: 6px 8px; }
     .presets input:checked + span { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
     .presets input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: -3px; }
+    .hentai { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .two { grid-template-columns: repeat(2, minmax(5.2em, 1fr)); }
     details { margin-top: 10px; }
     summary { cursor: pointer; }
     .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 4px 40px; }
@@ -73,13 +75,19 @@
   <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は旧字体に、片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします。漢字を今のままにする時は「仮名だけ」を選びます。</p>
 
   <div class="style">
-    <div class="presets" role="radiogroup" aria-label="書き方">
+    <div class="presets" role="radiogroup" aria-label="書き方" aria-describedby="presethint">
       <label><input type="radio" name="preset" value="kana"><span>仮名だけ</span></label>
       <label><input type="radio" name="preset" value="standard"><span>標準</span></label>
       <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
-      <label><input type="radio" name="preset" value="meiji"><span>明治風</span></label>
     </div>
     <p class="hint" id="presethint"></p>
+    <div class="hentai"><span id="henlabel">変体仮名</span>
+      <div class="presets two" role="radiogroup" aria-labelledby="henlabel" aria-describedby="henhint">
+        <label><input type="radio" name="hentaigana" value="" checked><span>使はない</span></label>
+        <label><input type="radio" name="hentaigana" value="meiji"><span>明治風</span></label>
+      </div>
+    </div>
+    <p class="hint" id="henhint"></p>
     <details id="more">
       <summary>詳しい設定</summary>
       <div class="groups">
@@ -98,7 +106,6 @@
           <label><input type="checkbox" id="common"><span class="name">昔の本に多い綴りを優先する</span><span class="eg">ずゐぶん</span></label>
           <label><input type="checkbox" id="odoriji"><span class="name">踊り字を使ふ</span><span class="eg">いろ〳〵</span></label>
           <label><input type="checkbox" id="ligature"><span class="name">合略仮名を使ふ</span><span class="eg">より→ゟ</span></label>
-          <label><input type="checkbox" id="hentaigana"><span class="name">助詞を変体仮名で書く</span><span class="eg">は→𛂦</span></label>
         </fieldset>
       </div>
     </details>

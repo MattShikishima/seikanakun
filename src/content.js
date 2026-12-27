@@ -41,7 +41,7 @@ function seikanaContent(framed, late) {
   let odoriji = false;
   let model = true; // 文脈モデル(辞書に無い語を文脈から推定)
   let ligature = false; // 合略仮名(ゟ・𛄣 等)
-  let hentaigana = false; // 助詞の変体仮名(𛂦・𛂋)
+  let hentaigana = ""; // 変体仮名の書き方("meiji"。"" は使はない。0.13 までの true は明治風)
   let kyuji = false; // 旧字体(國・學・辯)
   let kata = true; // 片仮名も変換する(インターネツト・ラヂオ)
   let oldwords = false; // 戦前の表記の語に戻す(颱風・綜合・改竄)
@@ -49,7 +49,7 @@ function seikanaContent(framed, late) {
   let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
   // 保存の無い時の値。初めて入れた時は、background.js が「標準」を書く。ここを変へると、設定の画面を使つたことの無い人の頁が、更新しただけで変はる
-  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, offSites: [] };
+  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, offSites: [] };
   async function loadSettings() {
     let r = await browser.storage.local.get(DEFAULTS), site = location.hostname;
     if (framed && r.enabled && r.offSites.length) { site = await mainSite(); r = await browser.storage.local.get(DEFAULTS); }      // 尋ねる間に変わったかもしれないので、読み直す

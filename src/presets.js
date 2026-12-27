@@ -5,13 +5,18 @@
 //   standard は、初めて入れた時に background.js(FIRST)が保存する。保存の無い時の値(content.js・popup.js の DEFAULTS)は、0.13 までの既定と同じ kana(理由は background.js)。
 "use strict";
 const SCOPE_KEYS = ["model", "names", "sense"];
-const STYLE_KEYS = ["kata", "kyuji", "oldwords", "common", "odoriji", "ligature", "hentaigana"];
+const STYLE_KEYS = ["kata", "kyuji", "oldwords", "common", "odoriji", "ligature"];
 const PRESETS = {
   kana: { on: ["kata"], hint: "仮名だけを直します。漢字は今のまま、片仮名は戦前の書き方（ラヂオ）です" },
   standard: { on: ["kata", "kyuji", "oldwords"], hint: "漢字も旧字体にし、戦後に替はつた語を戻します（颱風・綜合）。綴りと字体は国語辞典に従ひます" },
-  prewar: { on: ["kata", "kyuji", "oldwords", "common", "odoriji"], hint: "さらに踊り字を使ひ、綴りと字体も、辞書より昔の本に多い方にします（ずゐぶん・並）" },
-  meiji: { on: ["kata", "kyuji", "oldwords", "common", "odoriji", "hentaigana"], hint: "さらに助詞の は・に を変体仮名で書きます。対応フォント（Noto Serif Hentaigana 等）が要ります" }
+  prewar: { on: ["kata", "kyuji", "oldwords", "common", "odoriji"], hint: "さらに踊り字を使ひ、綴りと字体も、辞書より昔の本に多い方にします（ずゐぶん・並）" }
 };
+// 変体仮名は、どの書き方とも組み合はせられるので、別に選ぶ。設定 hentaigana は、書き方の名前(engine/hentai.js の表)か ""(使はない)
+const HENTAI = {
+  "": "今と形の違ふ、明治の本の平仮名です",
+  meiji: "助詞の は・ば・に、語の初めの し、初めでない か・が（𛂞・𛂌・𛁈・𛀚）"
+};
+const hentaiOf = (v) => (v === true ? "meiji" : Object.hasOwn(HENTAI, v) ? v : "");      // true: 0.13 までの「助詞を変体仮名で書く」
 const CUSTOM_HINT = "自分で選んだ設定です";
 const PLAIN_HINT = "平仮名だけを直します（漢字と片仮名は今のまま）"; // 一つも入つてゐない時。0.13 までの「仮名だけ」
 // 設定の効き目を見せる例文。どの設定を変へてもどこかが変はる(npm test が確かめる)

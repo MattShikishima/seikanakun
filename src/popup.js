@@ -5,13 +5,15 @@
 const $ = (id) => document.getElementById(id);
 const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS];
 // 保存の無い時の値。content.js の DEFAULTS と同じ(「標準」ではない。理由は background.js の FIRST)
-const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
-const radios = [...document.querySelectorAll("input[name=preset]")];
+const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
+const radios = [...document.querySelectorAll("input[name=preset]")], hentai = [...document.querySelectorAll("input[name=hentaigana]")];
+const style = () => (hentai.find((r) => r.checked) || {}).value || "";      // 変体仮名の書き方
 
 async function load() {
   $("sample").textContent = SAMPLE; // 背景が起きるまでの間は元の文を見せておく
   const r = await browser.storage.local.get(DEFAULTS);
   for (const k of ["enabled", ...KEYS]) $(k).checked = r[k];
+  for (const x of hentai) x.checked = x.value === hentaiOf(r.hentaigana);
   show();
   // どの組み合はせとも違ふ時は、何が入つてゐるか分かるやうに開いておく
   $("more").open = !presetOf((k) => $(k).checked);
@@ -23,8 +25,9 @@ async function show() {
   const p = presetOf((k) => $(k).checked), n = ++shown;
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
+  $("henhint").textContent = HENTAI[style()];
   document.body.classList.toggle("off", !$("enabled").checked);
-  const msg = { type: "convert", runs: [[SAMPLE]] };
+  const msg = { type: "convert", runs: [[SAMPLE]], hentaigana: style() };
   for (const k of KEYS) msg[k] = $(k).checked;
   const res = await browser.runtime.sendMessage(msg).catch(() => undefined);
   if (n === shown) $("sample").textContent = res ? res.runs[0][0] : SAMPLE; // 古い返事は捨てる
@@ -32,7 +35,7 @@ async function show() {
 
 async function save() {
   show();
-  const v = {};
+  const v = { hentaigana: style() };
   for (const k of ["enabled", ...KEYS]) v[k] = $(k).checked;
   await browser.storage.local.set(v);
   await toTab({ type: "apply" });
@@ -62,7 +65,7 @@ async function loadSite() {
   });
 }
 
-for (const k of ["enabled", ...KEYS]) $(k).addEventListener("change", save);
+for (const x of [...["enabled", ...KEYS].map($), ...hentai]) x.addEventListener("change", save);
 for (const r of radios) r.addEventListener("change", () => {
   for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
   save();

@@ -1500,23 +1500,19 @@ globalThis.SK = globalThis.SK || {};
     return pieces;
   };
 
-  // ---- 表記の好み(任意): 合略仮名・変体仮名 ---------------------------------------------
-  //   style = { ligature, hentaigana, model, sense, common, names, kyuji, kata, oldwords }(model・sense・common・names はSK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が行う)。どちらも語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  // ---- 表記の好み(任意): 合略仮名 -----------------------------------------------------
+  //   style = { ligature, hentaigana, model, sense, common, names, kyuji, kata, oldwords }(model・sense・common・names はSK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が、hentaigana は変体仮名で hentai.js が行う)。語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
-  //   変体仮名: 助詞 は → 𛂦(者, HA-9) / に → 𛂋(爾・尓, NI-5)。
-  //     へ は変えない: 江戸・明治初期の版本では助詞 へ もほぼ普通の へ(江 は主に候文の写本、辺 系はまれ)。
   const LIG_YORI = "ゟ", LIG_KOTO = "\u{1B123}";
-  const HENTAI_PARTICLE = { "は": "\u{1B0A6}", "に": "\u{1B08B}" };
   function applyStyle(pieces, style) {
-    if (!style || (!style.ligature && !style.hentaigana)) return;
+    if (!style || !style.ligature) return;
     for (const p of pieces) {
       const t = p.t, s = t.surface_form;
       if (p.keep || p.conv !== s) continue;
       const was = p.rule; p.rule = "style";
-      if (style.ligature && s === "より" && t.pos === "助詞") p.conv = LIG_YORI;
-      else if (style.ligature && s === "こと" && t.pos === "名詞" && t.pos_detail_1 !== "固有名詞") p.conv = LIG_KOTO;
-      else if (style.hentaigana && t.pos === "助詞" && own(HENTAI_PARTICLE, s)) p.conv = HENTAI_PARTICLE[s];
+      if (s === "より" && t.pos === "助詞") p.conv = LIG_YORI;
+      else if (s === "こと" && t.pos === "名詞" && t.pos_detail_1 !== "固有名詞") p.conv = LIG_KOTO;
       else p.rule = was;
     }
   }
@@ -1525,13 +1521,17 @@ globalThis.SK = globalThis.SK || {};
   // 単独の コト・トキ・トモ は人名や鳥の名(トモさん・トキが飛ぶ)なので、品詞ではなく字の並びで見る。
   const KATA_LIG = { "コト": "ヿ", "トキ": "\u{1B124}", "トモ": "\u{2A708}" };
   function kataLigatures(s) {
-    return s.replace(/[^。！？!?\n]+/g, (seg) => /[ぁ-ゖ]/.test(seg) ? seg
+    return s.replace(/[^。！？!?\n]+/g, (seg) => /[ぁ-ゖ\u{1B000}-\u{1B12F}]/u.test(seg) ? seg
       : seg.replace(/(?<=[一-鿿㐀-䶿々][ァ-ヶ]{1,3})(?:コト|トキ|トモ)/g, (m) => KATA_LIG[m]));
   }
-  const finish = (s, useOdoriji, style, cuts, map, around) => {
-    if (useOdoriji) s = SK.odoriji(s, cuts, map, around);
+  //   hens: 変体仮名の印(hentai.js)。踊り字の後、終わりに書く。map(訳のため)は、書いた後の位置に直す
+  const finish = (s, useOdoriji, style, cuts, map, around, hens) => {
+    const src = s, write = !!hens && hens.some(Boolean), m = useOdoriji && write ? map || [] : map;
+    if (useOdoriji) s = SK.odoriji(s, cuts, m, around);
+    if (write) { const back = map ? [] : null; s = SK.hentaiWrite(src, s, hens, useOdoriji ? m.slice() : null, back); if (map) map.splice(0, map.length, ...back); }
     return style && style.ligature ? kataLigatures(s) : s;
   };
+  const hensOf = (p) => p.hen || new Array(p.conv.length).fill(0);
   // 踊り字を使ってよい所の印(SK.odoriji の cuts)を、語 1 つの出力の字ごとに作る
   function cutsOf(p, prev) {
     const m = new Array(p.conv.length).fill(0), f = p.said || p.t.surface_form;            // said: 勢いの っ を隠して解析した語の、元の字
@@ -1587,6 +1587,7 @@ globalThis.SK = globalThis.SK || {};
     if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces, 0, !!style.common, skip);
     if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji, !!style.common, skip);
     if (style && style.kata && SK.kataApply) SK.kataApply(text, pieces);
+    pieces.hen = !!(style && style.hentaigana && SK.hentaiApply) && SK.hentaiApply(pieces, style.hentaigana);      // 印だけ。字は finish で書く
     return pieces;
   }
 
@@ -1594,9 +1595,9 @@ globalThis.SK = globalThis.SK || {};
   SK.convert = function (text, tokenizer, useOdoriji, useFallback, style) {
     if (!tokenizer) return SK.convertString(text);
     const pieces = process(text, tokenizer, useFallback, style);
-    let out = "", cuts = useOdoriji ? [] : null;
-    pieces.forEach((p, i) => { out += p.conv; if (cuts) for (const x of cutsOf(p, pieces[i - 1])) cuts.push(x); });
-    return finish(out, useOdoriji, style, cuts);
+    let out = "", cuts = useOdoriji ? [] : null, hens = pieces.hen ? [] : null;
+    pieces.forEach((p, i) => { out += p.conv; if (cuts) for (const x of cutsOf(p, pieces[i - 1])) cuts.push(x); if (hens) for (const x of hensOf(p)) hens.push(x); });
+    return finish(out, useOdoriji, style, cuts, null, null, hens);
   };
 
   // 長さの変わる語がノードで割れている時の切り方。was の at 字目の切れ目は、now(字の配列)の何字目か: 前後の字の一番合う所、同点なら割合の近い所
@@ -1637,9 +1638,9 @@ globalThis.SK = globalThis.SK || {};
       return ans;
     };
     const pieces = process(concat, tokenizer, useFallback, style);
-    const cuts = strings.map(() => []);
-    let mark = null, off = 0, prev = null;
-    const put = (k, x, p) => { out[k] += x; if (mark) { cuts[k].push(...mark.slice(off, off + x.length)); off += x.length; } if (trace) trace.push([k, x.length, p]); };
+    const cuts = strings.map(() => []), hens = pieces.hen ? strings.map(() => []) : null;
+    let mark = null, hen = null, off = 0, prev = null;
+    const put = (k, x, p) => { out[k] += x; if (mark) cuts[k].push(...mark.slice(off, off + x.length)); if (hen) hens[k].push(...hen.slice(off, off + x.length)); off += x.length; if (trace) trace.push([k, x.length, p]); };
     if (trace) { trace.pieces = pieces; trace.maps = strings.map(() => []); }
     // 元の [start, start+n) が s になった。サロゲート対(𛄣 等)は割らない
     const share = (start, n, s, p) => {
@@ -1653,7 +1654,9 @@ globalThis.SK = globalThis.SK || {};
     const cont = (p) => !!p && p.span && !p.head && p.conv.length === (p.tail || 0);      // spanReplace の範囲の続き
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i];
-      if (useOdoriji) { mark = cutsOf(p, prev); off = 0; prev = p; }
+      off = 0;
+      if (useOdoriji) { mark = cutsOf(p, prev); prev = p; }
+      if (hens) hen = hensOf(p);
       // 文字ごとに配るのは長さが同じ時だけ
       if (p.span) {
         const h = p.head || 0, tl = p.tail || 0, mid = p.conv.length - h - tl;
@@ -1670,7 +1673,7 @@ globalThis.SK = globalThis.SK || {};
       }
     }
     const near = (k) => [out.slice(Math.max(0, k - 6), k).join("").slice(-3), out.slice(k + 1, k + 9).join("").slice(0, 8)];
-    return out.map((x, k) => finish(x, useOdoriji, style, cuts[k], trace && trace.maps[k], useOdoriji ? near(k) : null));
+    return out.map((x, k) => finish(x, useOdoriji, style, cuts[k], trace && trace.maps[k], useOdoriji ? near(k) : null, hens && hens[k]));
   };
 
   // 変えた所の訳(設定画面の「変換の訳を見る」)。convertRun と同じ変換をして、変わった語ごとに

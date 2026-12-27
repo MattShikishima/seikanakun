@@ -1,8 +1,8 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,kata-table,kata,oldwords-table,oldwords,bert,sense → modelstore.js → 本ファイル。
+// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,lone-table,lone,kata-table,kata,oldwords-table,oldwords,hentai,bert,sense → modelstore.js → 本ファイル。
 // 仮名で書いた語の見分けの重み(engine/sense-model.json・.bin、約 8 MB)は、その設定を使ふ時に初めて読み込む。
-// 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は起動時に一度だけ読み込み、常駐させる。
+// 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は、ブラウザの起動の時と初めの変換の時に読む。しばらく使わないと、ブラウザが背景ごと止め、次の変換でまた読む。
 "use strict";
 
 let tokenizer = null;
@@ -34,7 +34,7 @@ const ready = () => loading || (loading = new Promise((resolve) => {
 //   runs: テキストノードのラン(1語が複数ノードに割れる場合の連結解析用)
 //   rt  : ルビ読み(単独文字列)。rtBase はその親文字(漢字)で、読みの歴史的仮名を決めるのに使う(ruby.js)
 //   odoriji: 踊り字(繰返し記号)を使うか
-//   ligature / hentaigana: 合略仮名・助詞の変体仮名を使うか(本文のみ。ルビ読みには使わない)
+//   ligature: 合略仮名を使うか / hentaigana: 変体仮名の書き方("meiji"。使わなければ ""。0.13 までの true は明治風と見る)。どちらも本文のみ。ルビ読みには使わない
 //   model: 文脈モデル(context.js)で、辞書に無い語も文脈から直すか(本文のみ)
 //   kyuji: 漢字を旧字体にするか(kyuji.js。本文とルビの親文字。ルビの読みに漢字があればそれも)
 //   kata: 片仮名も変換するか(kata.js。小書きを大書きに、ラジオ → ラヂオ)
@@ -141,7 +141,7 @@ async function answer(msg, framed, t0 = Date.now()) {
   const explain = msg.type === "explain", run = explain ? SK.explainRun : SK.convertRun;
   const od = !!msg.odoriji;
   const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
-  const style = { ligature: !!msg.ligature, hentaigana: !!msg.hentaigana, model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
+  const style = { ligature: !!msg.ligature, hentaigana: SK.hentaiStyle(msg.hentaigana), model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
   const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
   const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
   const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];

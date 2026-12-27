@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana }
+//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana("" か書き方の名前 "meiji") }
 //   送信: { ready: true } / { ready: false, error } / { id, out } / { id, error }
 "use strict";
 const V = self.location.search;      // 版の番号(app.js から)。読み込むファイル全部に付ける
@@ -25,6 +25,7 @@ importScripts(...[
   "../src/engine/kata.js",
   "../src/engine/oldwords-table.js",
   "../src/engine/oldwords.js",
+  "../src/engine/hentai.js",
   "../src/engine/bert.js",
   "../src/engine/sense.js"
 ].map((f) => f + V));
@@ -82,7 +83,7 @@ function loadSense() {
 onmessage = (e) => {
   const m = e.data;
   ready.then(() => (m.sense ? loadSense() : null)).then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: !!m.hentaigana, model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
+    const style = { ligature: !!m.ligature, hentaigana: SK.hentaiStyle(m.hentaigana), model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => convertLine(line, tokenizer, !!m.odoriji, true, style))
