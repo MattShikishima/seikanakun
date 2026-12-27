@@ -81,10 +81,23 @@ const start = new Promise((ok) => { tellStart = ok; });
 const woken = browser.storage.session.get({ awake: false }).then(({ awake }) => { browser.storage.session.set({ awake: true }); return awake; }).catch(() => true);
 browser.runtime.onStartup.addListener(() => { tellStart("startup"); ready(); });
 browser.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
-  tellStart(reason); ready();
+  tellStart(reason);
+  // 辞書を読み始めると背景が塞がり、保存が 0.3〜0.6 秒遅れる。その間に開いた頁は「標準」にならないので、先に書く
+  if (reason === "install") first().catch((e) => console.error("[正仮名くん] 初めの設定を保存できませんでした:", e)).then(ready); else ready();
   const [a, b] = String(previousVersion || "").split(".").map(Number);
   if (reason === "update" && a === 0 && b < 12) browser.storage.local.remove(["sense", "fallback"]);
 });
+
+// 初めて入れた時だけ、書き方を「標準」(presets.js)にして保存する。0.13 までに入れた人の書き方は変へない:
+// 設定の画面を使つたことの無い人は何も保存してゐないので、content.js の DEFAULTS の方を「標準」にすると、更新しただけで、見てゐる頁の漢字が旧字体になつてしまふ。
+// 更新の時に昔の既定を書く方法では、切つてある間に更新された時に知らせが来ず、書く前に開いた頁にも間に合はない。
+const FIRST = { kata: true, kyuji: true, oldwords: true };
+async function first() {
+  if (Object.keys(await browser.storage.local.get(Object.keys(FIRST))).length) return;      // 前の設定が残つてゐる
+  await browser.storage.local.set(FIRST);
+  // Firefox は、入れた時に開いてゐる頁にも content.js を入れる。それが先に設定を読んでゐるかもしれない
+  for (const t of await browser.tabs.query({})) browser.tabs.sendMessage(t.id, { type: "apply" }).catch(() => {});
+}
 
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === "main") return mainPage(sender.tab);

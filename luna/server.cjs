@@ -32,7 +32,8 @@ const KEEP_OUTPUTS = 5000;     // 自分の変換した文を覚えておく数
 const MAX_NAMES = 200;         // 1 つのゲームの名前の数
 const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 
-// 既定は拡張機能(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。
+// 既定は拡張機能の書き方「仮名だけ」(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。「標準」にしないのは、
+// Shift-JIS のゲームでは旧字体 373 字のうち 62 字が出せず新字体と混ざり、ルビを漢字と組にして別に持つゲーム(BGI)では、旧字体にした字のルビが消えるため。
 // 合略仮名・変体仮名は、ゲームのフォントではまず表示できないので用意しない。
 const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 

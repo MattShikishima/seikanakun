@@ -48,6 +48,7 @@ function seikanaContent(framed, late) {
   let sense = true;  // 仮名で書いた語を見分ける(こうえん → こうゑん / かうえん)
   let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
+  // 保存の無い時の値。初めて入れた時は、background.js が「標準」を書く。ここを変へると、設定の画面を使つたことの無い人の頁が、更新しただけで変はる
   const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, offSites: [] };
   async function loadSettings() {
     let r = await browser.storage.local.get(DEFAULTS), site = location.hostname;

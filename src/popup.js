@@ -4,6 +4,7 @@
 
 const $ = (id) => document.getElementById(id);
 const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS];
+// 保存の無い時の値。content.js の DEFAULTS と同じ(「標準」ではない。理由は background.js の FIRST)
 const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: false, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 const radios = [...document.querySelectorAll("input[name=preset]")];
 
@@ -21,7 +22,7 @@ let shown = 0;
 async function show() {
   const p = presetOf((k) => $(k).checked), n = ++shown;
   for (const r of radios) r.checked = r.value === p;
-  $("presethint").textContent = p ? PRESETS[p].hint : CUSTOM_HINT;
+  $("presethint").textContent = hintOf((k) => $(k).checked);
   document.body.classList.toggle("off", !$("enabled").checked);
   const msg = { type: "convert", runs: [[SAMPLE]] };
   for (const k of KEYS) msg[k] = $(k).checked;

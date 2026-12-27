@@ -51,7 +51,7 @@ const radios = [...document.querySelectorAll("input[name=preset]")];
 function show() {
   const p = presetOf((k) => $(k).checked);
   for (const r of radios) r.checked = r.value === p;
-  $("presethint").textContent = p ? PRESETS[p].hint : CUSTOM_HINT;
+  $("presethint").textContent = hintOf((k) => $(k).checked);
 }
 // 設定を変えたら、変換済みの時だけ出力を作り直す
 function changed() { show(); if (output.value) convert(); }

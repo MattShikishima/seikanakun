@@ -15,7 +15,7 @@ npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リ�
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
 python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
-echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names --sense    # 既定の設定で 1 文だけ試す
+echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --kyuji --oldwords --names --sense    # 既定の設定（書き方「標準」）で 1 文だけ試す
 ```
 
 `convert-file.cjs` には、ほかの設定に当たる `--kyuji --oldwords --odoriji --common` もある。`npm run accuracy -- --engine DIR` で、前の版の

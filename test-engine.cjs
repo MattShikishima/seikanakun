@@ -1560,13 +1560,22 @@ loadTokenizer(engine, async (err, tok) => {
   {
     const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");
     const conv = (o) => SK.convert(P.SAMPLE, tok, !!o.odoriji, true, o);
-    const std = { model: true, names: true, kata: true };
+    const std = { model: true, names: true, kata: true, kyuji: true, oldwords: true };
     for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS]) {
       n++;
       if (conv(std) === conv({ ...std, [k]: !std[k] })) fails.push(`[設定画面の例文] ${k} を変えても変わらない`);
     }
-    n++;
-    if (P.presetOf((k) => !!std[k]) !== "standard") fails.push("[設定画面] 既定の設定が「標準」と違う");
+    // 初めて入れた時に書く設定とウェブ版の初めの印は「標準」、保存の無い時の値は「仮名だけ」(background.js の FIRST に理由)
+    const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8"), object = (f, name) => new Function("return " + new RegExp(`const ${name} = (\\{.*?\\});`).exec(read(f))[1])();
+    const first = object("src/background.js", "FIRST"), content = object("src/content.js", "DEFAULTS"), popup = object("src/popup.js", "DEFAULTS"), web = read("index.html"), KEYS = [...P.SCOPE_KEYS, ...P.STYLE_KEYS];
+    const ticked = (k) => new RegExp(`id="${k}" checked`).test(web);
+    for (const [name, got, want] of [
+      ["この試験の設定", P.presetOf((k) => !!std[k]), "standard"],
+      ["初めて入れた時の設定(background.js の FIRST)", P.presetOf((k) => !!{ ...content, ...first }[k]), "standard"],
+      ["ウェブ版の初めの設定(index.html)", P.presetOf(ticked) + P.SCOPE_KEYS.filter((k) => ticked(k) !== content[k]), "standard"],
+      ["保存の無い時の設定(content.js の DEFAULTS)", P.presetOf((k) => content[k]), "kana"],
+      ["popup.js の DEFAULTS", JSON.stringify(["enabled", ...KEYS].map((k) => popup[k])), JSON.stringify(["enabled", ...KEYS].map((k) => content[k]))]
+    ]) { n++; if (got !== want) fails.push(`[設定画面] ${name} が「${want}」でなく「${got}」`); }
   }
   // 読み込むファイルの一覧は manifest(Firefox)・service-worker.js(Chrome)・web/worker.js(ウェブ版)に別々に書いてある。順番まで同じか確かめる
   {

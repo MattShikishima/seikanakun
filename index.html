@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>正仮名くん — 歴史的仮名遣ひ変換</title>
-  <meta name="description" content="現代仮名遣いの文を歴史的仮名遣いに変換します（漢字は現代字体のまま）。">
+  <meta name="description" content="現代仮名遣いの文を歴史的仮名遣いに変換します。漢字は旧字体にも、今のままにもできます。">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
   <link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96.png">
   <style>
@@ -70,7 +70,7 @@
     <img src="icons/icon-96.png" alt="">
     <h1>正仮名くん <span class="ver" id="ver"></span></h1>
   </header>
-  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします（設定で切れます）。漢字は現代字体のままですが、設定で旧字体にもできます。</p>
+  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は旧字体に、片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします。漢字を今のままにする時は「仮名だけ」を選びます。</p>
 
   <div class="style">
     <div class="presets" role="radiogroup" aria-label="書き方">
@@ -93,8 +93,8 @@
         <fieldset>
           <legend>書き方</legend>
           <label><input type="checkbox" id="kata" checked><span class="name">片仮名も変換する</span><span class="eg">ラヂオ・ニユース</span></label>
-          <label><input type="checkbox" id="kyuji"><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
-          <label><input type="checkbox" id="oldwords"><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>
+          <label><input type="checkbox" id="kyuji" checked><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
+          <label><input type="checkbox" id="oldwords" checked><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>
           <label><input type="checkbox" id="common"><span class="name">昔の本に多い綴りを優先する</span><span class="eg">ずゐぶん</span></label>
           <label><input type="checkbox" id="odoriji"><span class="name">踊り字を使ふ</span><span class="eg">いろ〳〵</span></label>
           <label><input type="checkbox" id="ligature"><span class="name">合略仮名を使ふ</span><span class="eg">より→ゟ</span></label>

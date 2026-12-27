@@ -55,6 +55,13 @@ def converted(b, tab):
     if not wait(lambda: "だつた" in text(b, tab), 40): raise RuntimeError("変換が始まらない(拡張機能が動いてゐない)")
 
 
+def plain(b, old_ext):
+    """漢字を今のままにする(書き方「仮名だけ」)。初めて入れた時の「標準」では、期待する字の漢字まで変はる。前の版(--ext)でも同じになるやうに、設定を直に書く"""
+    P = b.popup()
+    if not old_ext: wait(lambda: b.ext(P, "browser.storage.local.get(null).then((r) => 'kyuji' in r)"), 20)      # 「標準」が書かれてから
+    b.ext(P, "browser.storage.local.set({ kata: true, kyuji: false, oldwords: false, common: false, odoriji: false }).then(() => 1)"); b.close_tab(P)
+
+
 def reference(b, url, blocks):
     """現代文の HTML の一覧を、新しい頁で初めから変換した字"""
     tab = b.open(url + "ref.html"); b.page(tab, f"localStorage.setItem('ref', {json.dumps(''.join('<div class=x>' + h + '</div>' for h in blocks))})")
@@ -115,18 +122,22 @@ def rand(b, url, out, name, seed, rounds):
 
 
 # ---- 設定・サイトごとの切り替へ・戻る・背景の停止・変換の訳・モデルの取り込み・入れ直し
-def basic(b, url, out, ext, old):
+def basic(b, url, out, ext, old, old_ext):
     ORIG, CONV = "今日は良い天気だったので、友達と川へ行った。", "今日は良い天気だつたので、友達と川へ行つた。"
-    page = url + "page.html"; A = b.open(page); converted(b, A); P = b.popup(); b.front(A)
+    page = url + "page.html"; A = b.open(page); converted(b, A); P = b.popup(); b.front(A); K = CONV.replace("気", "氣")
     def until(want, i="a", t=6): wait(lambda: text(b, A, i) == want, t); return text(b, A, i)
+    chosen = "(document.querySelector('input[name=preset]:checked') || {}).value"; pick = lambda v: b.ext(P, f"document.querySelector('input[value={v}]').click()")
+    if not old_ext: out.ok("初めて入れた時は「標準」", [until(K), b.ext(P, chosen)], [K, "standard"]); pick("kana"); out.ok("書き方: 仮名だけ", until(CONV), CONV)
+    else: plain(b, True); b.nav(A, page); converted(b, A)
     b.ext(P, "location.reload()"); time.sleep(1.2)                  # 今のタブが頁になつてから読み直すと、サイトの名前が出る
     out.ok("本文", text(b, A), CONV); out.ok("ルビ", text(b, A, "r"), "随分ずいぶん・泥鰌どぢやう"); out.ok("名前", text(b, A, "m"), "ゐのうへさんは福島県いはき市のをがは歯科へ行つた。")
     out.ok("語の見分け", until("台所からくわじになつて、消防車が来た。", "s"), "台所からくわじになつて、消防車が来た。"); out.ok("触らない所", b.page(A, "return document.getElementById('x').textContent"), "使いたい" * 3)
     out.ok("サイトの名前", b.ext(P, "document.getElementById('site').textContent"), "127.0.0.1")
     b.click(P, "siteoff"); out.ok("このサイトでは変換しない", until(ORIG), ORIG); b.page(A, "document.getElementById('n').firstChild.nodeValue = '残りは8個だった。'"); time.sleep(.5); out.ok("切つてゐる間の書き換へ", text(b, A, "n"), "残りは8個だった。")
     b.click(P, "siteoff"); out.ok("入れ直す", [until(CONV), text(b, A, "n")], [CONV, "残りは8個だつた。"])
-    pick = lambda v: b.ext(P, f"document.querySelector('input[value={v}]').click()"); K = CONV.replace("気", "氣")
-    pick("prewar"); out.ok("書き方: 戦前の本", until(K), K); pick("standard"); out.ok("書き方: 標準", until(CONV), CONV)
+    if not old_ext:
+        pick("prewar"); out.ok("書き方: 戦前の本", [until(K), until("隨分ずゐぶん・泥鰌どぜう", "r")], [K, "隨分ずゐぶん・泥鰌どぜう"]); pick("standard"); out.ok("書き方: 標準", [until("隨分ずいぶん・泥鰌どぢやう", "r"), until(K)], ["隨分ずいぶん・泥鰌どぢやう", K])
+        pick("kana"); out.ok("書き方: 仮名だけに戻す", until(CONV), CONV)
     b.click(P, "enabled"); out.ok("全体を切る", until(ORIG), ORIG); b.click(P, "enabled"); out.ok("全体を入れる", until(CONV), CONV)
     b.click(P, "explain"); size = lambda: b.page(A, "return CSS.highlights.has('seikana-kun') ? CSS.highlights.get('seikana-kun').size : 0"); out.ok("変換の訳の色", bool(wait(lambda: size() > 3, 5)), True)
     P = b.popup(); b.front(A); b.click(P, "explain")                # 設定の画面は、ボタンを押すと自分で閉ぢる
@@ -146,6 +157,7 @@ def basic(b, url, out, ext, old):
     try:
         A2 = b2.open(page); converted(b2, A2); before = b2.page(A2, "return document.body.textContent"); b2.install(ext); time.sleep(6)
         out.ok("前の版からの更新: 開いてゐる頁", b2.page(A2, "return document.body.textContent"), before); T = b2.open(page + "?1"); converted(b2, T); out.ok("更新の後に開いた頁", text(b2, T), CONV)
+        P = b2.popup(); out.ok("更新しても、書き方は変はらず、何も保存しない", [b2.ext(P, chosen), b2.ext(P, "browser.storage.local.get(null).then((r) => Object.keys(r))")], ["kana", []])
     finally: b2.close()
 
 
@@ -222,7 +234,7 @@ def frames(b, url, out, ext):
     b.click(P, "enabled"); out.ok("全体を切る", until(three, OFF), OFF); add(A, {"src": far + "frame.html"}); time.sleep(.6); out.ok("切っている間に出来た枠", read(A, [1]), FO)
     b.click(P, "enabled"); out.ok("全体を入れる", until(lambda: three() + [read(A, [1])], ON + [FC]), ON + [FC])
     b.ext(P, "document.querySelector('input[value=prewar]').click()"); K = HC.replace("気", "氣").replace("会", "會"); out.ok("書き方も届く: 外の頁", until(lambda: text(b, A), K), K); ask(A, [0], "document.getElementById('a').append('国の学校へ行った。')"); out.ok("書き方も届く: 枠", until(lambda: "國の學校へ行つた。" in read(A, [0]), True), True)
-    b.ext(P, "document.querySelector('input[value=standard]').click()"); ask(A, [0], "document.getElementById('a').lastChild.remove()"); out.ok("書き方を戻す", until(three, ON), ON)
+    b.ext(P, "document.querySelector('input[value=kana]').click()"); ask(A, [0], "document.getElementById('a').lastChild.remove()"); out.ok("書き方を戻す", until(three, ON), ON)
 
     # このサイトでは変換しない: 枠の番地でなく、外の頁に従う
     b.click(P, "siteoff"); out.ok("サイトを切る", until(three, OFF), OFF)
@@ -358,7 +370,7 @@ def main():
         names = o.names.split(",") if o.names else re.findall(r"^ ([a-z]\w*):\{h:", src, re.M); jobs = []
         if o.only in (None, "frames") and not o.names: without = without_top(tmp, folder)
         for c in use:
-            if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old)))
+            if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old, bool(o.ext))))
             if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
             if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))
             if o.only in (None, "cases"):
@@ -370,7 +382,10 @@ def main():
 
         def run(job):
             c, name, fn, *other = job; out = Out(); b = None; t = time.time(); x, d = other[0] if other else (xpi, folder)
-            try: b = c(x if c is Firefox else d, tmp); fn(b, out)
+            try:
+                b = c(x if c is Firefox else d, tmp)
+                if name != "basic": plain(b, bool(o.ext))
+                fn(b, out)
             except Exception as e: out.bad += 1; out.say(f"✗ 途中で止まつた: {type(e).__name__} {str(e)[:300]}")
             finally:
                 if b: b.close()

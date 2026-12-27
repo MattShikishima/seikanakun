@@ -21,13 +21,13 @@ npm run sign                    # sends the package to Mozilla for signing; rele
 python3 -m http.server          # web version at http://localhost:8000/ (needs http, not file://)
 ```
 
-There is no filter for a single test. To try one sentence with the extension's default settings:
+There is no filter for a single test. To try one sentence with the settings of a new installation (書き方「標準」):
 
 ```
-echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --names --sense
+echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --kyuji --oldwords --names --sense
 ```
 
-Further flags match the other settings: `--kyuji --oldwords --odoriji --common`. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
+Further flags match the other settings: `--odoriji --common`; without `--kyuji --oldwords` it is 書き方「仮名だけ」. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
 
 To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on. In Chrome: `npm run build:chrome`, then `chrome://extensions` → developer mode → load `web-ext-artifacts/chrome/` unpacked.
 
@@ -143,7 +143,7 @@ The training pipelines need large downloads that are not in the repository; `doc
 ## Changes that touch several files
 
 - **New engine file:** add it to the script lists in `manifest.json`, `src/service-worker.js`, `web/worker.js`, `test-engine.cjs` and `convert-file.cjs`, and to the scorers that need it (`eval-aozora.cjs`, `train/*.cjs`).
-- **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`, `luna/server.cjs` (`DEFAULTS`; `npm test` compares them with `content.js`). The defaults are written out separately in `content.js`, `popup.js` and `index.html`.
+- **New setting:** `src/presets.js` (key list and presets, shared by the popup and the web version; extend `SAMPLE` so that the setting shows), `src/content.js` (defaults, loading, message), `src/popup.html`, `src/popup.js` (`DEFAULTS`), `src/background.js` (style object), `web/worker.js` (style object), `index.html`, `convert-file.cjs`, `luna/server.cjs` (`DEFAULTS`; `npm test` compares them with `content.js`). The defaults are written out separately in `content.js`, `popup.js` and `index.html`. `DEFAULTS` in `content.js` and `popup.js` (what applies when nothing is stored: 仮名だけ) is not the preset for new installations (標準): `FIRST` in `background.js` stores that at the first install. Never change a style setting in `DEFAULTS`, or the pages of everybody who has not opened the settings change with the update.
 - **New top-level file or folder that is only for development:** exclude it in `web-ext-config.mjs`, or it ends up in the released package (`*.md`, `*.py`, `*.cjs` and `*.mjs` in the root already are).
 - **New data source:** credit it in `NOTICE` and in the README section 「ライセンスの注意」. Code is MIT, but `dict.js` and `data/wikt.json` are CC BY-SA 4.0.
 - **Release:** raise the version in `manifest.json`, `package.json`, `package-lock.json` (`npm install --package-lock-only`) and the script addresses in `index.html` (`?0.13.0`; `npm test` compares them with the top entry of `CHANGELOG.md`), then update `CHANGELOG.md` and the status line at the top of README.md. Installed copies update themselves from `updates.json` on GitHub Pages: create it with `node make-updates.cjs SIGNED.xpi > updates.json` and push it only after the signed package is attached to the GitHub release. `npm run sign` often ends with "fetch failed" although Mozilla has signed the version: check with `node amo-status.cjs` before uploading again (a version number is accepted only once). docs/development.md「リリース」 has the full order.
