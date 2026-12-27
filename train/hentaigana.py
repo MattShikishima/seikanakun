@@ -1,4 +1,4 @@
-"""hentaigana.py — 變體假名の小さいフォント(signfont.js が、パソコンのフォントでは足りない時に使ふ)を作る
+"""hentaigana.py — 変体仮名の小さいフォント(signfont.js が、パソコンのフォントでは足りない時に使ふ)を作る
 
   python3 train/hentaigana.py src/fonts/        fontTools と brotli が要る
 

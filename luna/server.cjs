@@ -117,11 +117,11 @@ function createBridge(engine, opts, store = openStore(null)) {
     }
     while (state.outputs.size > KEEP_OUTPUTS) state.outputs.delete(state.outputs.keys().next().value);
   };
-  // 自分の変換した文なら、変えなくてよい文(覚えた行と新しい行が混じっていれば、新しい行だけを変えた文)。そうでなければ null。
+  // 自分の変換した文なら、変えなくてよい文(覚えた行と新しい行が混じっていれば、新しい行だけを変えた文。変体仮名のある行も、覚えた行と同じに見る)。そうでなければ null。
   // 設定や名前を変えても忘れない(元の今の仮名遣いの文は、新しい設定で変わる。覚えているのは変えた後の文だけ)
   const own = (s, o) => {
-    const mine = (x) => OURS.test(x) || state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)), all = split(s);
-    if (mine(s)) return s;
+    const known = (x) => state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)), mine = (x) => OURS.test(x) || known(x), all = split(s);
+    if (known(s) || (OURS.test(s) && all.filter((x) => bare(x)).length < 2)) return s;
     return all.some(mine) ? all.map((x) => (mine(x) ? x : convertLine(x, engine, o))).join("") : null;
   };
 
@@ -168,12 +168,13 @@ function createBridge(engine, opts, store = openStore(null)) {
     state.last = Date.now(); state.old = plugin === undefined;
     if (game) state.current = game;
     let o = optsFor(game), out, kind;
+    if (plugin && !state.infos.has(game)) o = { ...o, hentaigana: "" };      // フックの種類がまだ分からない(始めの一文)。元の文の上に書くフックなら、長い文は書けない
     try {
       if (state.probe && (out = probeLine(text, game)) !== null) kind = "probe";
       else if ((out = own(text, o)) === text) kind = "own";
       else {
         out = out === null ? convertLine(text, engine, o) : out; kind = out === text ? "same" : "changed";
-        if (kind === "changed" && o.hentaigana && tooLong(text, out, game)) { o = { ...o, hentaigana: "" }; out = convertLine(text, engine, o); kind = out === text ? "same" : "changed"; }      // 変体仮名だけをあきらめる
+        if (kind === "changed" && o.hentaigana && tooLong(text, out, game)) { o = { ...o, hentaigana: "" }; out = own(text, o) ?? convertLine(text, engine, o); kind = out === text ? "same" : "changed"; }      // 変体仮名だけをあきらめる
         if (kind === "changed" && tooLong(text, out, game)) { out = text; kind = "long"; }
         if (kind === "changed") remember(text, out);
       }
@@ -255,7 +256,7 @@ function createBridge(engine, opts, store = openStore(null)) {
       // 拡張機能の控え(explain.js の note)と同じ形
       const parts = m ? l.why.filter((x) => x.word === m.word) : [], end = m && parts.at(-1);   // 制御記号で割れた語(思\C[1]い)は、記号を除いて 1 つにする
       // {思/おも}い出し は 思い出し で 1 語。変えられない {…} から始まる語なら、そこから置き換える
-      const inside = m && parts.reduce((n, x) => n + x.len, 0) < m.to.length && /[{[][^\]}]+[\]}]$/.exec(l.out.slice(0, parts[0].at)), from = m ? parts[0].at - (inside ? inside[0].length : 0) : 0;
+      const inside = m && parts.reduce((n, x) => n + plain(l.out.substr(x.at, x.len)).length, 0) < m.to.length && /[{[][^\]}]+[\]}]$/.exec(l.out.slice(0, parts[0].at)), from = m ? parts[0].at - (inside ? inside[0].length : 0) : 0;
       const s = m ? l.out.slice(0, from) + "【" + m.from + "】" + l.out.slice(end.at + end.len) : l.src;
       store.addWrong({ s: plain(s), to: plain(m ? m.to : l.out), rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? plain(want).slice(0, 2 * MAX_CHARS) : "", v: engine.version, game: store.game(l.game).title });
       return true;

@@ -306,10 +306,20 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
         check("変体仮名と合略仮名もゲームごと。字と所は拡張機能と同じ", [await set("hentaigana", "meiji"), await set("ligature", true), await say(S), await say(S, "g2")], [200, 200, W + "𛄣だ。", P]);
         check("知らない値は受けない", [await set("hentaigana", "edo"), await set("hentaigana", true), await set("ligature", "x"), await say(S)], [400, 400, 400, W + "𛄣だ。"]);
         check("変体仮名のある文が送り返されて来た時", [await say(W + "𛄣だ。"), (await a.state()).lines.at(-1).kind], [W + "𛄣だ。", "own"]);
+        check("変体仮名のある行と新しい行が続いて来た時は、新しい行だけを変える", [await say(W + "𛄣だ。\nもう帰ろうと思う。"), (await a.state()).lines.at(-1).kind], [W + "𛄣だ。\nもう歸らうと思ふ。", "changed"]);
         check("変体仮名のある文の訳の位置", (await a.state()).lines.filter((l) => l.out.startsWith(W)).slice(0, 1).map((l) => l.why.map((m) => l.out.substr(m.at, m.len)))[0], ["歸る", "𛄣"]);
         check("Shift-JIS のゲームでは使わない", [await set("charset", "sjis"), await say(S), await set("charset", "unicode")], [200, P, 200]);
         await a.ask("POST", "/hello", { plugin: 2, game: "ov", hooks: [["EOHQ@1", 0]] }); await a.conv("花。", "ov");
         check("元の文の上に書くフックで長くなる時は、変体仮名だけをあきらめる", [await set("charset", "unicode", "ov"), await set("hentaigana", "meiji", "ov"), await say("今日はそうだろう。", "ov"), (await a.state()).lines.at(-1).kind, (await a.state()).lines.at(-1).why.length > 0], [200, 200, "今日はさうだらう。", "changed", true]);
+        // 自分の書いた旧仮名の行は、変体仮名をあきらめる時にも、もう一度変えない
+        await say("やめろ、もうそうとしか見えない", "ov"); const kept = (await a.state()).lines.at(-1).out;
+        check("書いた行と新しい行(長くなるフック)", (await say(kept + "\n今日はそうだろう。", "ov")).split("\n")[0], kept);
+        // フックの種類の分からない始めの一文には、変体仮名を使わない
+        await a.ask("POST", "/convert", { plugin: 5, game: "nw", text: "花。" }); await set("charset", "unicode", "nw"); await set("hentaigana", "meiji", "nw");
+        const first = async () => JSON.parse((await a.ask("POST", "/convert", { plugin: 5, game: "nw", text: "今日は暑い。" })).text).text;
+        check("フックの種類が分かるまで", [await first(), (await a.ask("POST", "/hello", { plugin: 5, game: "nw", hooks: [["EHQ@1", 0]] })).status, await first()], ["今日は暑い。", 200, "今日𛂞暑い。"]);
+        await set("charset", "unicode", "g1"); await a.conv("もう{向/む}かおうか。", "g1"); const wl = (await a.state()).lines.at(-1); await a.act({ what: "wrong", id: wl.id, at: wl.why[0].at });
+        check("変体仮名のある文の、変えられない {…} の控え", JSON.parse(fs.readFileSync(path.join(dir, "wrong.jsonl"), "utf8").trim().split("\n").at(-1)).s.includes("【"), true); fs.rmSync(path.join(dir, "wrong.jsonl"));
         check("戻す", [await set("hentaigana", ""), await set("ligature", false)], [200, 200]);
       }
       check("頁に出ていたゲームに付ける(押すまでに別のゲームの文が届いても)", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g1" }), (await a.conv("毎日歩く", "g2")).text], [200, "毎日歩く"]);

@@ -322,11 +322,14 @@ def signs(b, url, out, none):
     for name, q in (("ふつうの頁", ""), ("CSP の厳しい頁", "?csp=" + urllib.parse.quote("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"))):
         T = fresh(q); out.ok(f"{name}: 字", [text(b, T, i) for i in ("m", "g", "b", "v", "n")], [L, L, L, L, "今日も暑い。"]); wait(lambda: not b.page(T, "return bad()"), 4)
         out.ok(f"{name}: 濁点の悪い所(縦書きは除く)", [x for x in b.page(T, "return bad()") if x != "v"], []); out.ok(f"{name}: 縦書き・字の無い段落", b.page(T, "return [document.getElementById('v').hasAttribute(M), document.getElementById('n').hasAttribute(M)]"), [True, False])
-        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length]"), [7, 7])
+        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length, document.getElementById('hard').textContent]"), [7, 7, T0])
         if q: b.close_tab(T)
     out.ok("行の高さ", b.page(T := fresh(), "const h = (i) => document.getElementById(i).getClientRects()[0].height; const a = document.createElement('p'); a.textContent = 'あ'; a.style.fontFamily = 'serif'; document.body.append(a); return h('n') === h('m') || h('m') === a.getClientRects()[0].height || [h('m'), a.getClientRects()[0].height]"), True)
     # 頁の書体の切り替へ
     r = b.page(T, "const p = document.querySelector('#sw p'), a = own(p); document.body.className = 'g'; await zz(900); return [a, own(p), bad().filter((x) => x !== 'v')]"); out.ok("頁の 明朝/ゴシック の切り替へ", r, ["serif", "sans-serif", []])
+    r = b.page(T, "const p = document.getElementById('m'); p.style.writingMode = 'vertical-rl'; await zz(900); const a = p.hasAttribute(M); p.style.writingMode = ''; await zz(900); return [a, good(p)]"); out.ok("頁の 縦書き/横書き の切り替へ", r, [True, True])
+    # こちらの規則の負ける頁では、正しく見える時だけ字を出し、でなければ、ふつうの仮名に戻す
+    r = b.page(T, "const p = document.getElementById('hard'); return [p.textContent, p.hasAttribute(M) || /[\\u{1B000}-\\u{1B12F}]/u.test(p.textContent) && !good(p)]"); out.ok("頁の書体の規則に勝てない段落", [r[0] in (S, T0), r[1]], [True, False])
     # 編集欄に写した物には、字も目印も残さない。頁が写した物は、写した先の書体で測り直す
     r = b.page(T, "const e = document.createElement('div'); e.contentEditable = 'true'; e.innerHTML = document.getElementById('box').innerHTML; document.body.append(e); const c = document.createElement('div'); c.style.fontFamily = 'sans-serif'; c.innerHTML = document.getElementById('box').innerHTML; document.body.append(c); await zz(900); return [e.innerHTML, c.textContent, own(c.firstChild), good(c.firstChild)]")
     out.ok("編集欄への写しと、頁の中の写し", r, [f"<p>{T0}</p>", S, "sans-serif", True])

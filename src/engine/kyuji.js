@@ -124,6 +124,14 @@
   };
 
   // text を解析した pieces(SK.analyze の結果)の漢字を旧字体にする。era = 昔の本に多い字体を使ふ。skip = 変えない所(SK.chineseSpans)。返り値: 変えた字数。
+  // 数+両 が車の数か(戦車5両): 同じ文の少し前に車の語があり、金や力士の数(金百両・馬車代に三両・十両)でも、両親・両側 でもない
+  const CAR = /(?:車|車両|車輌|列車|トラック|バス|新幹線|トレーラー|編成)[^。！？!?\n]{0,16}$/, COIN = /金|銀|小判|大判|匁|文|朱|円|賃|代[はがをに金]|値|俸|扶持|借|力士|場所|相撲/;
+  function cars(text, a) {
+    const m = /[0-9０-９〇一二三四五六七八九十百千数何]+$/.exec(text.slice(Math.max(0, a - 12), a));
+    if (!m || m[0] === "十") return false;
+    const before = /[^。！？!?\n]*$/.exec(text.slice(Math.max(0, a - 40), a - m[0].length))[0], after = /^[^。！？!?\n]*/.exec(text.slice(a + 1, a + 5))[0];
+    return CAR.test(before) && !COIN.test(before.slice(-16) + "|" + after) && !/^(?:親|方|手|側|足|端|面|日|院|国|替|者|輪|脚|腕|名|論|軍|陣|社|家|党|派)/.test(text.slice(a + 1));
+  }
   SK.kyujiApply = function (text, pieces, tau, era, skip) {
     if (!T && !init()) return 0;
     const M = T.model;
@@ -165,12 +173,14 @@
     for (let k = 0; k < pieces.length; k++) {
       const p = pieces[k], s = p.t.surface_form, a = p.start, q = pieces[k - 1], r = pieces[k + 1], num = (x) => !!x && x.t.pos_detail_1 === "数";
       if (s === "予") {
-        if (text[a + 1] === "々" || /^(?:熱|実管理|実績)/.test(text.slice(a + 1)) || (a > 0 && /[西中]/.test(text[a - 1]) && /^(?:市|町|地方|地域|圏)/.test(text.slice(a + 1)))) forced.set(a, "豫");
+        if (text[a + 1] === "々" || /^(?:熱(?!心|烈|望|愛)|実管理|実績)/.test(text.slice(a + 1)) || (a > 0 && /[西中]/.test(text[a - 1]) && /^(?:市|町|地方|地域|圏)/.test(text.slice(a + 1)))) forced.set(a, "豫");
         else if (r && !hold[a] && /^[一-鿿]/.test(r.t.surface_form) && /^(名詞|動詞)$/.test(r.t.pos) && !/^(代名詞|副詞可能)$/.test(r.t.pos_detail_1) && !/^(等|輩|自身|自ら|一人)/.test(text.slice(a + 1, a + 3))) ask.add(a);
       } else if (s.includes("予") && !/^予(等|輩)/.test(s)) { for (let j = 0; j < p.L; j++) if (s[j] === "予" && !hold[a + j]) forced.set(a + j, "豫"); }
       else if (s === "余" && q && k > 1 && num(pieces[k - 2]) && q.t.pos === "名詞" && /^(接尾|一般|副詞可能)$/.test(q.t.pos_detail_1)) forced.set(a, "餘");
-      else if (s === "両" && num(q) && /^(編成|連結|増結|目)/.test(text.slice(a + 1, a + 3))) forced.set(a, "輛");
+      else if (s === "両" && num(q) && (/^(編成|連結|増結|目)/.test(text.slice(a + 1, a + 3)) || cars(text, a))) forced.set(a, "輛");
     }
+    // 切欠 を きつかけ と読ませる時(切欠で・切欠に)は、欠 を 缺 にしない
+    for (const m of text.matchAll(/切欠(?=[でにとを、])/g)) if (!/部|孔|溝|管|パイプ|板|材|加工/.test(text.slice(Math.max(0, m.index - 12), m.index))) hold[m.index + 1] = 1;
     // 弁が立つ は 辯(答弁が立つ とは言はない)
     for (let i = text.indexOf("弁が立"); i >= 0; i = text.indexOf("弁が立", i + 1)) if (bound.has(i) && !hold[i] && !forced.has(i)) forced.set(i, "辯");
     // 反省の弁・就任の弁を語る・弁の立つ人 は 辯(花の弁・安全の弁 は、分類器に任せる)

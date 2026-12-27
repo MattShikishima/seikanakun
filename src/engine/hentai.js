@@ -57,9 +57,9 @@
   const KSTEM = /(?:おも|しま|もら|ちが|(?<!さ)かな|かま|うた|わら|はら|まよ|なら|ねら|さそ|つか|そろ|うば|すく|きら|さから|したが|うしな|あつか|おこな|ともな|あらそ|たたか|うたが|ととの|やしな|むか|ふるま|にほ|ただよ)$/;
   const TAIL = /^(?:な[いくきさ]|な[かけ][つれらっ]|[ずぬねれせばゞ]|ざ[らりるれ]|さ[れせずな]|さう(?=と[すし])|しめ|る[るゝ]|[うふ](?=[とかぞぜさや、。」…！？]|$)|ん(?=[とかでばぞやさし、。」…！？]|$)|で(?=[、は]))/;
   const RU_STEM = /^.?[終変變代替換加關関携交備具教伝傳横橫賜給障触觸係拘預授廻]$/u, RU = /^(?:[らりるれ]|つ[たてちと])/;                          // 終はる・加はつた
-  const SU_STEM = /^[現表顕顯露廻交通荷終震惑漂潤煩狂匂負味合会會食喰言云思使遣遇揃違沿纏買]$/u;                                               // 現はす・言はす
-  const SU = /^(?:さ(?!う|ら|て|ん|ま|き|す|つ|ほど|と|ぞ)|せ|し(?=[てたつなまい難]|$)|す(?!べて|たす|ぐ|つか|こ|で|な)(?=[るれとのがはたべほ暇時、。]|$))/;
-  const WORDS = /[味賑]は[せうつふひへ]|[忌痛疑労勞煩厭憂]はし[いくげかさ]|すなはち|いはゆ|いは[くば]|やはら|にはか(?=に|な[^らひはふくどり])|にはとり(?!わけ|あえ|あへ|つ)|くはし[いくさ]|たはむ|さはやか|はひ(?:[つっ][たて]|る(?=[と時、。」])|ら[なずぬ]|り(?=[またこ口]))/gu;
+  const SU_STEM = /^(?:見?廻|[現表顕顯露交通荷終震惑漂潤煩狂匂負味合会會食喰言云思使遣遇揃違沿纏買笑慕伝傳])$/u;                                               // 現はす・言はす
+  const SU = /^(?:さ(?!う|ら|て|ん|ま|き|す|つ|ほど|と|ぞ)|せ|し(?=[てたつなまい難、。]|$)|す(?!べて|たす|ぐ|つか|こ|で|な)(?=[るれとのがはたべほ暇時、。]|$))/;
+  const WORDS = /ふくらはぎ|あさはか(?=さ|な(?!り)|に|だ|で)|ふさはし|うるはし|せはし[いくきげなさ]|けはし[いくきげさ]|けはひ|さいはひ|(?<![ぼおよ])くはへ(?=[てたらるずな])|[味賑]は[せうつふひへ]|[忌痛疑労勞煩厭憂]はし[いくげかさ]|すなはち|いはゆ|いは[くば]|やはら|にはか(?=に|な[^らひはふくどり])|にはとり(?!わけ|あえ|あへ|つ)|くはし[いくさ]|いまはし(?:[いきげさ]|く(?!じ))|[見きりをめてひ]まは[しすさせ]|たはむ|さはやか|はひ(?:[つっ][たて]|る(?=[と時、。」])|ら[なずぬ]|り(?=[またこ口]))/gu;
   const WORDS_OLD = /さは[らりるれつ](?!か)|たは[むけ]|うは[きさ]|ふはふ|そはそ|やはり|まは[しすさりるれつ]|かは(?:い|つ[たて]|る[^い]|り[にのを])/gu;      // keep の文だけ(今の文では 朝は、かは… と紛れる)
   const CUT = /^[あぷぶいうえおふわ]$/, CUT_OLD = /^[あいえおかくこすつにぬぶぷまやゆわせ]$/;                                                    // あ|は|はは のような切れ端
   const hit = (re, s, at) => { for (const m of s.matchAll(re)) if (m.index <= at && m.index + m[0].length > at) return true; return false; };
@@ -67,15 +67,24 @@
   // ps[n] の は(1 字だけの「助詞」)は、語の一部か
   function inWord(ps, n) {
     const q = ps[n - 1], r = ps[n + 1], old = ps[n].keep, b = near(ps, n, -1), a = near(ps, n, 1), w = q ? q.conv : "";
-    if (/は$/.test(w)) return true;
+    if (/は$/.test(w) || (q && /はっ$/.test(q.t.surface_form))) return true;                              // はっはっは
+    if (q && q.t.pos === "助詞" && /^[がを]$/.test(w)) return true;                                       // が|は|づむ・を|は|づす(助詞の は は、が・を の後に来ない)
     if (r) {
       const s = r.t.surface_form;
       if (/^は+[っつ]*$/.test(r.conv) || (s[0] === "い" && r.conv[0] === "ひ") || (r.t.pos === "動詞" && /^な[しさすせそ]/.test(r.conv))) return true;      // は|いる(ひる)・は|なした
       if ((w === "に" && /^い[るっりれら]$/.test(s) && r.conv[0] === "い") || (old && w === "へ" && /^い[るりつっ]/.test(a))) return true;
     }
     if (q && (((old ? CUT_OLD : CUT).test(w) && !/^助(詞|動詞)$/.test(q.t.pos)) || (q.t.pos === "形容詞" && q.t.conjugated_form === "基本形"))) return true;
+    if (r && r.t.surface_form === "しい" && /[\p{Script=Han}]$/u.test(w) && !/^しい[たてら茸]/.test(a)) return true;           // 汚はしい・相応はしい
     const ara = /(?:まぎら|あら)$/.test(b), s = b + "は" + a;
     return ((STEM.test(w) || KSTEM.test(b)) && TAIL.test(a)) || ((ara || RU_STEM.test(w)) && RU.test(a)) || ((ara || SU_STEM.test(w)) && SU.test(a)) || hit(WORDS, s, b.length) || (old && hit(WORDS_OLD, s, b.length));
+  }
+
+  // 助詞の ば が続ける形か。言い切りの形の後の ば は、語の切れ端(らん|ば|ちやん・た|ば|あひ・す|ば|しつこい)。願はくば・なくんば・知れなば は助詞
+  function canBa(ps, n) {
+    const q = ps[n - 1], w = q.conv, q2 = ps[n - 2];
+    if (!/^(動詞|形容詞|助動詞)$/.test(q.t.pos)) return false;
+    return !/^(基本形|文語基本形|体言接続|連用タ接続)/.test(q.t.conjugated_form || "") || /く$/.test(w) || (!!q2 && ((w === "ん" && /く$/.test(q2.conv)) || (w === "な" && /^(動詞|助動詞)$/.test(q2.t.pos))));
   }
 
   // 助詞でない に: あ|に・お|に・|に|げる・|に|やあ・|に|はか|に・|に|は|とり
@@ -83,6 +92,7 @@
     const q = ps[n - 1], r = ps[n + 1], r2 = ps[n + 2];
     if (q && /^[あおくわな]$/.test(q.conv) && !/^助/.test(q.t.pos)) return true;
     if (!r) return false;
+    if (r.conv === "ん" || (q && q.t.surface_form === "まい" && r.t.surface_form === "ち") || (q && q.conv === "いけ" && /^[えへ]$/.test(r.conv))) return true;      // 三|に|ん・まい|に|ち・いけ|に|へ
     if (/^[ゃゅょぃー〜～]/.test(r.t.surface_form) || /^げ/.test(r.conv) || (ps[n].keep && /^ほ[ひはふへ]?$/.test(r.conv))) return true;
     return !!r2 && ((r.conv === "はか" && /^[にな雨]/.test(r2.conv)) || (r.conv === "は" && /^とり(?!わけ|あえ|あへ|つ)/.test(r2.conv) && !/[庭家国國]$/.test(q ? q.conv : "")));
   }
@@ -93,12 +103,15 @@
     if (/^し(て[やもい]|とる|ける$)/.test(s)) return false;                                                   // する の続き
     if (!q || !JP.test(q.t.surface_form)) return true;
     if (/々$/.test(q.conv)) return false;
+    if (ps[n].t.pos === "副詞") return true;                                                          // 今しばらく
+    if (q.conv === "と" && q.t.pos === "フィラー" && n > 1 && ps[n - 2].t.surface_form === "、") return true;      // 、としみじみ思ふ
+    if (q.conv === "ば" && !q.hen) return false;                                                     // す|ば|しつ|こい
     if (/^(助詞|助動詞)$/.test(q.t.pos)) return true;
     if (/^し(い|く|う|き|さ|げ|けれ|かつ|から|かる|かれ|くも|かも)/.test(s) && !/^し(かも|かし|きりに)/.test(s)) return false;
     return !(/^[ぁ-ゖ]$/.test(q.conv) || /^[\p{Script=Han}々]$/u.test(q.conv) || /[ろさ]$/.test(q.conv));
   }
   // する・た の切れ端か、前の語の続きに見える し(下・舌 と書く した も、見分けられないので変えない)
-  const NOT_SI = /^した?$|^し(?:く(?!じ|しく)|き(?![りたみも])|い(?!ん|た|て|る)|げ(?![しる])|けれ|かつ(?!め)|さ(?![つむ])|む(?!け)|だ[さしすせそ]|[よや]う|つづけ|はじめ|かけ|なほ|続|始|直|出)/;
+  const NOT_SI = /^(?:し|した[いつ]?)$|^し(?:く(?!じ|しく)|き(?![りたみも])|い(?!ん|た|て|る)|げ(?![しる])|けれ|かつ(?!め)|さ(?![つむ])|む(?!け)|だ[さしすせそ]|[よや]う|つづけ|はじめ|かけ|なほ|続|始|直|出)/;
   const NOT_NI = /^(なあに|しばしば|お?にんに|たに|くに|なに|あに|にゃ|にや)$/;
 
   // 印を付ける。p.hen = conv の 1 単位ごとの、書く字(0 = そのまま)。返り値: 一つでも付けたか
@@ -118,13 +131,15 @@
       for (let i = 0; i <= last; i++) {
         if (!own(S, c[i])) continue;
         const [sign, where] = S[c[i]], twin = i > 1 && i === c.length / 2 && c.slice(0, i) === c.slice(i);                     // かさ|かさ の後の か
-        const head = (i === 0 && at === "H" && !cont) || twin, edge = (attached && (i === 0 || i === last)) || (tail && i === last && i > 0);
+        const body = i === 0 && c[0] === "か" && a === "助詞" && ((was === "は" && q.t.pos === "助詞") || (c === "から" && r && r.conv === "だに"));      // は|から|だ|が(体が)・は|か|ば|だ
+        const head = (i === 0 && at === "H" && !cont) || twin || body, edge = (attached && (i === 0 || i === last)) || (tail && i === last && i > 0);
         let yes = false;
         if (where === "particle") {
           if (c[i] === "は") yes = edge && (t.surface_form.length !== c.length || t.surface_form[i] === "は") && !(c === "は" && inWord(pieces, n));      // かながは の は は わ
-          else if (c[i] === "ば") yes = (attached && c === "ば" && n > 0 && (/^(動詞|形容詞|助動詞)$/.test(q.t.pos) || /[をて]$/.test(was))) || (tail && i === last && i > 0 && !/^(しば|ずば|けば|がば)/.test(c));      // ばかり は変えない
+          else if (c[i] === "ば") yes = (attached && c === "ば" && n > 0 && (canBa(pieces, n) || /[をて]$/.test(was))) || (tail && i === last && i > 0 && !/^(しば|ずば|けば|がば)/.test(c));      // ばかり は変えない
           else yes = edge && !(c === "に" && badNi(pieces, n)) && !/^に[ゃやー]/.test(t.surface_form);
-        } else if (where === "head") yes = i === 0 && head && !attached && !(suru && c[i] === "し") && !(c[i] === "し" && (NOT_SI.test(c) || !realHead(pieces, n) || (was === "か" && /^しら/.test(c)) || /^(なに|それ)が$/.test((n > 1 ? pieces[n - 2].conv : "") + was)));
+        } else if (where === "head" && c === "し" && suru && r && ((r.conv === "まつ" && /[てで]$/.test(was)) || (r.conv === "ごと" && (!q || !JP.test(q.t.surface_form) || q.t.pos === "助詞")))) yes = true;      // 忘れて|し|まつ|た・し|ごと(仕事)
+        else if (where === "head") yes = i === 0 && head && !attached && !(suru && c[i] === "し") && !(c[i] === "し" && (NOT_SI.test(c) || !realHead(pieces, n) || (was === "か" && /^しら/.test(c)) || /^(なに|それ)が$/.test((n > 1 ? pieces[n - 2].conv : "") + was)));
         else yes = !head && !(c[i] === "か" && i === 0 && at === "J") && !(attached && i === 1 && /^に[かか]/.test(c)) && !(p.keep && c === "か" && r && /^(?:は[つっるりらい]|らか|ぞ[へふ])/.test(r.conv));
         if (yes) { m[i] = sign; any = true; }
       }

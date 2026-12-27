@@ -25,8 +25,9 @@ function seikanaFont(get) {
   const LISTS = [];             // 番号 → [足す名前, 頁の並び]。増やすだけなので、頁が写した目印の番号も、いつまでも通じる
   const RULES = new Set();      // もう書いた規則("番号 要素名")
   const WAYS = new Map();       // 頁の並び → 足す名前
-  const PROBES = new Map();     // 種類(kind)→ その代表の要素。頁が書体を変へたかどうかは、代表だけで見る
-  let mine = new WeakSet();     // こちらで目印を付けた要素。頁が innerHTML や cloneNode で写した要素には、目印はあつても、ここには無い
+  const PROBES = new Map();     // 種類(kind)→ その代表の要素。頁が書体や 縦書き/横書き を変へたかどうかは、代表だけで見る
+  const PLAIN = new Map();      // 同じく、目印の要らなかつた要素の代表 → [要素, その時の答へ(way)]。縦書きに変はれば、要るやうになる
+  let mine = new WeakSet();     // name で見た要素。頁が innerHTML や cloneNode で写した要素には、目印はあつても、ここには無い
   let main = null, trial = null;       // 目印 "3" の規則 / 代表("p3")の規則。代表だけを外して読めるやうに、分けてある
   let loading = null, watch = null, timer = 0, last = 0, cost = 0;
 
@@ -66,7 +67,7 @@ function seikanaFont(get) {
     if (loading) return loading;
     // Firefox は、起動して 1〜2 秒の間、まだ読んでゐないフォントの字を「無い」と答へる。一度尋ねると読み始める。
     // それまでの頁には PACK を使ひ、読み終はつた頃に一度だけ測り直して、パソコンのフォントで足りれば、それに戻す
-    if (measure("serif").missing) setTimeout(() => { if (!measure("serif").missing) { WAYS.clear(); if (main) again(); } }, 2500);
+    if (measure("serif").missing) setTimeout(() => { if (!measure("serif").missing) { WAYS.clear(); again(); } }, 2500);
     return loading = (async () => {
       const got = await Promise.resolve(get()).catch(() => null);
       const load = async (font, src, more) => { try { FACES[font].push(await new FontFace(font, src, { unicodeRange: RANGE, ...more }).load()); } catch (e) { /* 入つてゐない */ } };
@@ -84,8 +85,9 @@ function seikanaFont(get) {
     for (const font of [LOCAL, PACK]) if (LISTS.some((l) => l[0] === font)) use(font);
   }
   function bared(sheets, f) {                        // こちらの規則を外して読む。同じ仕事の中で戻すので、画面には出ず、頁にも伝はらない
-    for (const s of sheets) s.disabled = true;
-    try { return f(); } finally { for (const s of sheets) s.disabled = false; }
+    const set = (v) => { if (main) for (const s of sheets) s.disabled = v; };
+    set(true);
+    try { return f(); } finally { set(false); }
   }
   // 頁の決めた並び。親の目印から受け継いだこちらの名前は取る。"monospace" だけの並びは、名前を足すと字が大きくなる(13px → 16px)ので、大きさも覚えて書く
   const OURS = new RegExp(`^(?:"?(?:${LOCAL}|${PACK})"?,\\s*)+`);
@@ -94,7 +96,9 @@ function seikanaFont(get) {
     return [f === "monospace" ? f + "\n" + s.fontSize : f, s.fontWeight >= 600, s.writingMode !== "horizontal-tb"];
   }
   const kind = (el, n) => { const p = el.parentElement, c = (x) => x ? x.localName + "." + x.getAttribute("class") : ""; return [n, c(el), p && p.id, c(p)].join(); };
-  const unmark = (el) => { el.removeAttribute(MARK); mine.delete(el); };
+  const unmark = (el) => { if (el.hasAttribute(MARK)) el.removeAttribute(MARK); };
+  const text = (el) => Array.from(el.childNodes, (n) => n.nodeType === Node.TEXT_NODE ? n.nodeValue : "\n").join("");
+  const wants = (font, s) => font === PACK || (font === LOCAL && VOICED.test(s));
 
   function mark(el, font, list) {
     let n = LISTS.findIndex((l) => l[0] === font && l[1] === list);
@@ -109,11 +113,8 @@ function seikanaFont(get) {
     const k = kind(el, n), v = PROBES.has(k) && PROBES.get(k) !== el ? String(n) : "p" + n;
     if (v[0] === "p") PROBES.set(k, el);
     if (el.getAttribute(MARK) !== v) el.setAttribute(MARK, v);
-    mine.add(el);
   }
-
-  const text = (el) => Array.from(el.childNodes, (n) => n.nodeType === Node.TEXT_NODE ? n.nodeValue : "\n").join("");
-  const wants = (font, s) => font === PACK || (font === LOCAL && VOICED.test(s));
+  function pass(el, font) { const k = kind(el, font), was = PLAIN.get(k); if (!was || !was[0].isConnected) PLAIN.set(k, [el, font]); }
 
   // 字を書いたテキストノードの親に、要るなら目印を付ける。書いたのと同じ仕事の中で呼ぶ(間に画面が出ない)。
   // 答へは、何を足しても字の正しく出ない要素のノード。content.js が、ふつうの仮名に戻す
@@ -127,35 +128,40 @@ function seikanaFont(get) {
       const s = text(el);
       if (!SIGN.test(s)) continue;
       const [list, bold, vertical] = read(el), font = way(list, bold, vertical);
+      mine.add(el);
       if (font === null) bad.push(...own);
       else if (wants(font, s)) found.push([el, font, list]);
+      else pass(el, font);
     }
-    if (!found.length) return bad;
-    attach(); listen();
+    if (found.length) attach();
+    listen();
     for (const f of found) mark(...f);
     for (const [el] of found) if (!OURS.test(getComputedStyle(el).fontFamily)) { unmark(el); bad.push(...parents.get(el)); }      // 頁の規則の方が強い(style 属性や @layer の !important)
     return bad;
   }
 
-  // 頁が書体を変へたか。代表に変はりが無ければ、何も書かない
+  // 頁が書体や書く向きを変へたか。代表に変はりが無ければ、何も書かない
   function look() {
-    if (!main) return;
-    attach();
+    if (main) attach();
     for (const [k, el] of PROBES) {                  // 代表が頁から外れたら、同じ種類の別の要素に代はる
       if (el.isConnected && /^p/.test(el.getAttribute(MARK))) continue;
       PROBES.delete(k);
-      const n = k.split(",")[0], next = Array.from(document.querySelectorAll(`[${MARK}="${n}"]`)).find((e) => kind(e, +n) === k);
+      const n = k.split(",")[0], next = Array.from(document.querySelectorAll(`[${MARK}="${n}"]`)).find((e) => kind(e, n) === k);
       if (next) mark(next, ...LISTS[n]);
     }
-    if (bared([trial], () => Array.from(PROBES.values()).some((el) => read(el)[0] !== LISTS[el.getAttribute(MARK).slice(1)][1]))) again();
+    const moved = (el) => { const now = read(el), [font, list] = LISTS[el.getAttribute(MARK).slice(1)]; return now[0] !== list || way(...now) !== font; };
+    if (bared([trial], () => Array.from(PROBES.values()).some(moved)) || Array.from(PLAIN.values()).some(([el, font]) => el.isConnected && way(...read(el)) !== font)) again();
   }
-  function again() {
-    const all = Array.from(document.querySelectorAll(`[${MARK}]`)), now = bared([main, trial], () => all.map(read));
-    PROBES.clear();
-    all.forEach((el, i) => { const font = way(...now[i]); if (wants(font, text(el))) mark(el, font, now[i][0]); else unmark(el); });
+  function again() {                                 // 目印のある要素と、name で見た要素を、初めから見直す
+    const all = new Set(document.querySelectorAll(`[${MARK}]`)), w = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const el = w.currentNode.parentElement; if (mine.has(el) && SIGN.test(w.currentNode.nodeValue)) all.add(el); }
+    const list = Array.from(all), now = bared([main, trial], () => list.map(read));
+    PROBES.clear(); PLAIN.clear();
+    if (list.length) attach();
+    list.forEach((el, i) => { const font = way(...now[i]); if (wants(font, text(el))) mark(el, font, now[i][0]); else { unmark(el); pass(el, font); } });
   }
 
-  // いつ見るか。目印を付けてから始める。続けて変はる頁では、見るのに掛かる時間の 20 倍は休む
+  // いつ見るか。字を書いてから始める。続けて変はる頁では、見るのに掛かる時間の 20 倍は休む
   function check() { timer = 0; if (document.hidden) return; const t = performance.now(); look(); last = performance.now(); cost = last - t; }
   function soon() {
     const rest = last + Math.min(5000, Math.max(200, cost * 20)) - performance.now();
@@ -165,17 +171,17 @@ function seikanaFont(get) {
   const sheet = (e) => { if (/^(link|style)$/i.test(e.target.nodeName)) soon(); };
   const styles = (n) => /^(link|style)$/i.test(n.nodeName) || (n.nodeType === Node.ELEMENT_NODE && !!n.querySelector("link, style"));
   const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", soon], [window, "pageshow", soon], [document, "visibilitychange", soon]];      // 要素の load は、窓までは届かない
-  function listen() {                                // document.open() は listener を消すので、その時にも呼ぶ(content.js の listen)
-    if (!main) return;
+  // name の度に呼ぶ(何度呼んでも、二重には付かない)。頁は <body> を取り替へることがあり、document.open() は listener を消す(その時は content.js の listen からも呼ぶ)
+  function listen() {
+    if (!PROBES.size && !PLAIN.size && !main) return;
     for (const [at, e, f] of EVENTS) at.addEventListener(e, f, true);
-    if (watch) return;
-    watch = new MutationObserver((muts) => { if (muts.some((m) => m.type === "attributes" || /^style$/i.test(m.target.nodeName) || [...m.addedNodes, ...m.removedNodes].some(styles))) soon(); });
+    if (!watch) watch = new MutationObserver((muts) => { if (muts.some((m) => m.type === "attributes" || /^style$/i.test(m.target.nodeName) || [...m.addedNodes, ...m.removedNodes].some(styles))) soon(); });
     watch.observe(document, { subtree: true, childList: true, attributeFilter: ["class", "style", "id", "lang", "media", "disabled", "href", "rel"] });
     for (const el of [document.documentElement, document.body]) if (el) watch.observe(el, { attributes: true });      // data-theme など
   }
 
   function strip(root) {                             // root から下の目印を取る(元の字に戻した時・編集欄になつた時)
-    if (root.nodeType === Node.ELEMENT_NODE && root.hasAttribute(MARK)) unmark(root);
+    if (root.nodeType === Node.ELEMENT_NODE) unmark(root);
     if (root.querySelectorAll) for (const el of root.querySelectorAll(`[${MARK}]`)) unmark(el);
   }
   function off() {                                   // 全部やめる
@@ -185,7 +191,7 @@ function seikanaFont(get) {
     for (const [at, e, f] of EVENTS) at.removeEventListener(e, f, true);
     if (main) document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).filter((s) => s !== main && s !== trial);
     for (const f of [...FACES[LOCAL], ...FACES[PACK]]) document.fonts.delete(f);
-    main = trial = null; mine = new WeakSet(); PROBES.clear();
+    main = trial = null; mine = new WeakSet(); PROBES.clear(); PLAIN.clear();
   }
 
   // 一つの要素に字を出す所(設定の画面の例文・ウェブ版の出力欄)。答へは、字が正しく出るか

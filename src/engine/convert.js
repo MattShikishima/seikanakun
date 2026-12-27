@@ -89,7 +89,7 @@ globalThis.SK = globalThis.SK || {};
   // 「〜がいる」が 要る の意になりやすい主語(無生物・抽象)。サ変名詞(許可・準備 等)も同様に扱う。
   const NEED_NOUN = /^(金|お金|資金|費用|元手|時間|手間|暇|勇気|根気|覚悟|技術|技|力|体力|気力|能力|才能|知識|経験|資格|免許|判子|印鑑|印|道具|材料|人手|助け|必要|もの|物|こと|事|何|なに|コツ|こつ|カード|ビザ|パスポート|証|証明|証拠|理由|慣れ|教養|料|インク|薬|レシート|保険|お釣り|釣り|切符|チケット|電池|根性|センス|許し|傘|餌|えさ|エサ|鍵|燃料|ガソリン|切手|着替え|工具)$/;
   // 〜のいる(勇気のいる仕事・金のいる時)も 要る。人(担当・警備)とも読めるサ変名詞と、もの・こと は除く
-  const NEED_NO = /^(?!人手|もの|物|こと|事|何|なに|証)/;
+  const NEED_NO = /^(?!(?:人手|もの|物|こと|事|何|なに|証)$)/, NEED_SA = /^(?:注意|修理|努力|決断|決意|辛抱|忍耐|許可|予約|準備|説明|練習|申請|証明|装備)$/;
   // 別の語だと分かっていて変えなかったトークンに印を付ける(文脈モデルにも変えさせない)。常に false を返す。
   const hold = (t) => { t.skHold = true; return false; };
   // 規則の結果 v が確かな所。文脈モデルにも語の見分け(sense.js)にも直させない。v を返す。
@@ -290,7 +290,7 @@ globalThis.SK = globalThis.SK || {};
         !(pp.surface_form === "に" && !ILL.test(ppp.surface_form) && !/(地面|床|道|庭|トイレ)$/.test(ppp.surface_form) && s === "い" && nx && nx.pos === "助動詞" && !(sf(nx) !== "ない" && /^(し|だ|る|ち)/.test(sf(tokens[i + 2]))))) return false;
     if (s === "いる" || s === "いれ") {
       // 基本形・仮定形は 要る と同形。主語が無生物・サ変名詞なら 要る とみて見送る
-      if (pv.surface_form === "の" && pp && pp.pos === "名詞" && NEED_NOUN.test(pp.surface_form) && NEED_NO.test(pp.surface_form)) { t.skFix = true; return hold(t); }
+      if (pv.surface_form === "の" && pp && pp.pos === "名詞" && (NEED_SA.test(pp.surface_form) || (NEED_NOUN.test(pp.surface_form) && NEED_NO.test(pp.surface_form)))) { t.skFix = true; return hold(t); }
       if (/^(が|は|も)$/.test(pv.surface_form) && pp && pp.pos === "名詞" &&
           NEED_NOUN.test(pp.surface_form) && !/^(もの|物|こと|事|何|なに)$/.test(pp.surface_form)) { t.skFix = true; return hold(t); }
       if (/^(が|は|も)$/.test(pv.surface_form) && pp && pp.pos === "名詞" &&

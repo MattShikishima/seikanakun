@@ -33,14 +33,15 @@
   const HEN_PLACE = new Set(("北海道 青森 岩手 宮城 秋田 山形 福島 茨城 栃木 群馬 埼玉 千葉 東京 神奈川 新潟 富山 石川 福井 山梨 長野 岐阜 静岡 愛知 三重 滋賀 京都 大阪 兵庫 奈良 和歌山 鳥取 島根 岡山 広島 山口 徳島 香川 愛媛 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄 " +
     "東北 関東 北陸 東海 関西 近畿 中国 四国 九州 札幌 仙台 横浜 名古屋 神戸 日本 韓国 台湾 香港 上海 北京 米国 英国 欧州 北欧 中米 南米 北米").split(" "));
   const HEN_KATA_NG = /(?:センター|グループ|プレス|ネットワーク|プロジェクト|チーム|クラブ|フォーラム|ラボ|スタジオ|アカデミー|メディア|カンパニー|ジャパン|パブリッシング|プロダクション|マガジン|ハウス|ブックス|アソシエーツ|オフィス|サークル|リサーチ|コレクション|ウーマン|プリ|オンライン|オフライン|ピティナ|メリヤス|ガーター|ゴム|リリアン|ケーブル|ロープ|フィッシュボーン|マクラメ|アフガン)$/;
+  const HEN_KNIT = /^(?:レース|チェーン|リブ|ビーズ|モチーフ|ニット|クロッシェ|パイナップル)$/;
   const HEN_SA_NG = /^(?:契約|相続|訴訟|執行|登記|破産|担保|保険|時効|監修|編集|編纂|共同|発行|出版|印刷|製作|研究|教育)$/;
   const HEN_NEXT = /^(?:[集訳著年者成輯纂入次みむんめミムンメモし曲制物隊目さ]|もう)/, HEN_BOOK = /^(?:[^」』]?[『「]|.{0,14}?(?:訳|著|書店|書房|書院|出版|新書|文庫|新聞社|刊)|.{0,10}?(?:19|20)\d\d)/;
   function hen(text, pieces, pi, bound) {
-    const p = pieces[pi], i = p.start, before = text.slice(0, i), after = text.slice(i + 1), q = pieces[pi - 1];
+    const p = pieces[pi], i = p.start, before = text.slice(Math.max(0, i - 40), i), after = text.slice(i + 1, i + 41), q = pieces[pi - 1], q2 = pieces[pi - 2];
     if (!q || HEN_NEXT.test(after)) return false;
     // 数: 短編 5 編・全 12 編・一編の詩・数編。第 3 編・十一編・2020 編・3-5 編 は変えない
-    if (/^(?:[書読][いくかんむまっ]|[をのがはでともにかやずだ、。，）)」！?？\s]|以[上下]|余|から|まで|$)/.test(after) &&
-        (/全[0-9０-９〇一二三四五六七八九十百]+$/.test(before) || (/(?:^|[^第巻条章』.．・\-－–〜~0-9０-９])[0-9０-９]+$/.test(before) && !/(?:18|19|20)\d\d$/.test(before)) || /(?:^|[^第〇一二三四五六七八九十百千数])[一数]$/.test(before))) return true;
+    if (/^(?:[書読][いくかんむまっ]|[をのがはでともにかやずだ、。，）)」！?？\s]|以[上下]|余|から|まで|[一数]編|$)/.test(after) && !/第[\s\u3000]*[0-9０-９]+(?:[、,，・と][0-9０-９]+)*$/.test(before) &&
+        (/全[0-9０-９〇一二三四五六七八九十百]+$/.test(before) || (/(?:^|[^第巻条章』.．・\-－–〜~0-9０-９])[0-9０-９]+$/.test(before) && !/(?:18|19|20)\d\d$/.test(before)) || (/(?:^|[^第〇一二三四五六七八九十百千数])数$|(?:^|[^一-鿿々]|(?:一編|詩|小説|短編|長編|中編|掌編|続編|前編|後編|物語|随筆|論文|作品|名作|傑作|童話|民話|実話|戯曲|散文|作文|日記|記事|映画))一$/.test(before) && bound.has(i - 1) && !(q2 && isName(q2))))) return true;
     let w = "";
     for (let n = 1; n <= 4 && n <= i; n++) { const x = text.slice(i - n, i); if (HEN.has(x) && bound.has(i - n)) w = x; }
     if (w && !(HEN_BODY.test(w) && (HEN_BOOK.test(after) || /[一-鿿ァ-ヺー]$/.test(before.slice(0, -w.length))))) return true;
@@ -48,10 +49,11 @@
     const s = q.t.surface_form, r = pieces[pi - 2];
     if (HEN_PLACE.has(s) && !isName(q) && !(r && isName(r))) return true;
     const kata = /(?:^|[^・＝.．ァ-ヺー])([ァ-ヺー]{2,})$/.exec(before);
-    if (kata) return bound.has(i - kata[1].length) && !HEN_KATA_NG.test(kata[1]) && !isName(q);
+    if (kata) return bound.has(i - kata[1].length) && !HEN_KATA_NG.test(kata[1]) && !HEN_KNIT.test(kata[1]) && !/(?:日経ビジネス|アサヒカメラ|リクルート)$/.test(before) && !isName(q);
     if (/^[一-鿿]{2,}$/.test(s) && q.t.pos_detail_1 === "サ変接続") return !HEN_SA_NG.test(s);
     return q.t.pos_detail_1 === "接尾" && /^(?:者|人|場|物|星|戦|祭|式|風|向け)$/.test(s);
   }
+  const CANAL = /^(?:沿|べり|端|縁|路|道|橋|工事|事業|公園|記念|百選|トンネル|隧道|分線|支線|幹線|組合|土地|のほとり|の(?:岸|流れ|桜|水面|水音|水路|開削|開鑿|建設|工事))/;
   function init() {
     const src = SK.OLDWORDS;
     if (!src) return null;
@@ -79,6 +81,8 @@
     let changed = 0;
     // 動詞 座る は 坐る(旧字旧仮名の作品で 坐つ 1,049 : 座つ 35)。御座る(御座ります は 御|座り と読まれる)・名詞の 座 は変えない
     for (const p of pieces) if (!(skip && skip[p.start]) && !/[御ご]/.test(text[p.start - 1] || "") && p.t.pos === "動詞" && /^(座る|座り込む|座り直す|居座る|座れる)$/.test(p.t.basic_form) && !p.span && p.conv.includes("座")) { p.conv = p.conv.replace("座", "坐"); p.rule = "oldword"; changed++; }
+    // 一線を画す・時代を画する は 劃(線を画く は別の語)
+    for (const p of pieces) if (!(skip && skip[p.start]) && p.t.pos === "動詞" && /^(画す|画する)$/.test(p.t.basic_form) && !p.span && /(?:線|時代|時期|期|紀元|境|境界|溝|段落|世紀)を$/.test(text.slice(Math.max(0, p.start - 6), p.start)) && /^[画畫]/.test(p.conv)) { p.conv = "劃" + p.conv.slice(1); p.rule = "oldword"; changed++; }
     // まわる・まわす の 回 は 廻(同じ作品で 廻る 313 : 回る 5、見廻す 36 : 1、身の廻り の 廻り 754 : 18)。数へる 回・回転 は変へない
     for (const p of pieces) {
       const s = p.t.surface_form;
@@ -105,6 +109,10 @@
           if (from === "よう気" && /^(?:[がをに]?(?:つ|付|利|き)|[がをに](?:な|し))/.test(text.slice(i + 3))) continue;
           // 圧迫し尿 は 圧迫し|尿(乾燥し尿・通常し尿 は 屎尿)。混交つた は まじはる の書き違ひか当て字
           if (from === "し尿" && i === p.start && pi > 0 && pieces[pi - 1].t.pos_detail_1 === "サ変接続" && pieces[pi - 1].t.surface_form !== "乾燥") continue;
+          // 高畑充希に・沙希に は人名。極希に・近年希に・昨今希に は 稀に
+          if (from === "希に" && i > 0 && /[一-鿿々]/.test(text[i - 1]) && !/[極今尚猶又年]/.test(text[i - 1])) continue;
+          // 疎水(疏水)は水路の時だけ。水になじまない意の 疎水(疎水型・疎水性)は別の語
+          if (from === "疎水" && !(CANAL.test(text.slice(i + 2)) || /(?:湖|川|用水|安積|那須|淡河|明治|[一二三四五六七八九十0-9]号?|[都市町村郡山野田原])$/.test(text.slice(Math.max(0, i - 6), i)))) continue;
           if (from === "混交" && /^[っつじ]/.test(text.slice(i + 2))) continue;
           const end = i + from.length, inside = end <= p.start + p.L;
           if (maze) {
@@ -112,7 +120,7 @@
             if (/[ぁ-ゖ]/.test(from[0]) && i > 0 && /[ぁ-ゖ]/.test(text[i - 1]) && !(i === p.start && pi > 0 && pieces[pi - 1].t.pos === "助詞" && !/^(し尿|よう気)$/.test(from)) && from !== "たんぱく質") continue;
             if (/[ぁ-ゖ]/.test(from[from.length - 1]) && end < text.length && /[ぁ-ゖ]/.test(text[end]) && !AFTER.includes(text[end])) continue;
           } else {
-            if (!(inside ? (i === p.start || end === p.start + p.L) : (bound.has(i) && bound.has(end)))) continue;
+            if (!(inside ? (i === p.start || end === p.start + p.L || from === "総合") : (bound.has(i) && bound.has(end)))) continue;      // 新潟総合テレビ は一つの語
             // 人名(英知さん・升野|英知)は変えない。白亜紀 は、IPADIC が 白|亜紀 と、名前に割る
             if (from !== "白亜紀" && (isName(p) || (i === p.start && pi > 0 && GIVEN.test(from) && isName(pieces[pi - 1])))) continue;
           }
