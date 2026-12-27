@@ -103,7 +103,7 @@ src/
     kyuji-table.js     ★ 旧字体の表(train/kyuji.py js, 約5KB)
     kyuji-model.js     ★ 弁・予・余 の分類器の重み(train/kanjimodel.py export, 約360KB)
     oldwords.js          戦前の表記の語に戻す
-    oldwords-table.js  ★ その語の表(train/oldwords.py, 約 340 語)
+    oldwords-table.js  ★ その語の表(train/oldwords.py, 約 360 語)
 data/wikt.json           dict.js の材料(tools_extract2.py の出力, 約3MB)
 data/words-fix.tsv       語の表(train/lexicon.py の出力)に重ねる直し 2,397 件
 data/kana-words.jsonl.gz 調整用の作品の漢字の語を仮名書きにした 3 万行と答え(train/eval-kana.cjs の試験)

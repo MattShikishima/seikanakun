@@ -159,13 +159,13 @@
           !hold[p.start] && !forced.has(p.start)) forced.set(p.start, "辯");
     }
     // 予: 2 字以上の語の 予(予定・執行猶予・伊予・予々)は 豫。1 字の語でも、すぐ後ろが漢字の名詞・動詞(予|熱)なら分類器に聞く
-    //     (文語の 予只今 は一人称)。ほかの一人称(予は・予等・予自身)は変えない。旧字旧仮名の本文で 豫+漢字 1,420 : 予+漢字 59(予等・予輩・予自身 など)
+    //     (文語の 予只今 は一人称)。予熱・西予市・中予地方 は、割れて読まれても 豫。ほかの一人称(予は・予等・予自身)は変えない。旧字旧仮名の本文で 豫+漢字 1,420 : 予+漢字 59(予等・予輩・予自身 など)
     // 余: 数と助数詞の後ろ(六十名余・三時間余)は 餘(本文で 271 : 3)。両: 数の後ろで、編成・連結・目 が続けば 輛
     const ask = new Set();
     for (let k = 0; k < pieces.length; k++) {
       const p = pieces[k], s = p.t.surface_form, a = p.start, q = pieces[k - 1], r = pieces[k + 1], num = (x) => !!x && x.t.pos_detail_1 === "数";
       if (s === "予") {
-        if (text[a + 1] === "々") forced.set(a, "豫");
+        if (text[a + 1] === "々" || /^(?:熱|実管理|実績)/.test(text.slice(a + 1)) || (a > 0 && /[西中]/.test(text[a - 1]) && /^(?:市|町|地方|地域|圏)/.test(text.slice(a + 1)))) forced.set(a, "豫");
         else if (r && !hold[a] && /^[一-鿿]/.test(r.t.surface_form) && /^(名詞|動詞)$/.test(r.t.pos) && !/^(代名詞|副詞可能)$/.test(r.t.pos_detail_1) && !/^(等|輩|自身|自ら|一人)/.test(text.slice(a + 1, a + 3))) ask.add(a);
       } else if (s.includes("予") && !/^予(等|輩)/.test(s)) { for (let j = 0; j < p.L; j++) if (s[j] === "予" && !hold[a + j]) forced.set(a + j, "豫"); }
       else if (s === "余" && q && k > 1 && num(pieces[k - 2]) && q.t.pos === "名詞" && /^(接尾|一般|副詞可能)$/.test(q.t.pos_detail_1)) forced.set(a, "餘");
