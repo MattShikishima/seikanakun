@@ -33,7 +33,7 @@ function seikanaContent(framed, late) {
   const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)
 
   const ASKED = new WeakMap();    // textNode → 最後に変換を頼んだ番号
-  const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }));      // 変体仮名のフォント(signfont.js)
+  const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }), { redo: (els) => { if (enabled) for (const el of new Set(els.filter((e) => e.isConnected).map((e) => inline(e) ? nearestBlock(e) : e))) process(el); } });      // 変体仮名のフォント(signfont.js)
   let asked = 0;
   let kept = 0;      // COPIES の字数
   let observer = null;
@@ -137,17 +137,20 @@ function seikanaContent(framed, late) {
   // この枠が日本語の頁だと分かったか。lang の無い所の仮名(中国語の頁も飾りに使う の は数えない)が 5 字以上あって、仮名と漢字の 1 割以上なら日本語と見る
   // (ウェブの日本語の頁 16,000 のうち 15,999 が当たる)。一度分かれば変わらない。引いてある日本語(lang="ja" の所)では決めない
   let japanese = false, kana = 0, han = 0, held = false;      // held: まだ分からないので、漢字を変えなかった所がある
-  const COUNTED = new WeakMap();  // textNode → 数えた字
+  let COUNTED = new WeakMap();    // textNode → 数えた字
   const tally = (s) => [(s.match(/[ぁ-ねは-ゖァ-ヺ]/g) || []).length, (s.match(/[一-鿿㐀-䶿]/g) || []).length];
   // 今分かって、前に変えなかった所があれば true(頁の全体をもう一度変換する)
-  function weigh(runs) {
+  function weigh(runs, root) {
     if (japanese) return false;
-    for (const r of runs) if (r.han === null) r.nodes.forEach((nd, i) => {
+    const add = (rs) => { for (const r of rs) if (r.han === null) r.nodes.forEach((nd, i) => {
       if (COUNTED.get(nd) === r.strings[i]) return;
       COUNTED.set(nd, r.strings[i]);
       const [k, h] = tally(r.strings[i]); kana += k; han += h;
-    });
-    japanese = JA.test(document.documentElement.lang) || (kana >= 5 && kana * 9 >= han);
+    }); }, enough = () => kana >= 5 && kana * 9 >= han;
+    add(runs);
+    // 見出しの替はり続ける頁では、同じ字を何度も数へてゐる。足りたと思つたら、今の頁の字だけで数へ直して決める
+    if (enough() && root !== document.body) { kana = han = 0; COUNTED = new WeakMap(); add(build(document.body).runs); }
+    japanese = JA.test(document.documentElement.lang) || enough();
     return japanese && held;
   }
   // 漢字と片仮名を変えないランか。頁がまだ日本語と分からなくても、ランの中に仮名が十分あれば変える。頼む時ごとに決める(後で分かることがある)
@@ -157,14 +160,19 @@ function seikanaContent(framed, late) {
     const [k, h] = tally(r.strings.join(""));
     return !(k >= 2 && k * 9 >= h);
   }
+  // 頁が、変体仮名の入つた字を書き直した(… で短くした・一字足した)。そのまま元の字と見ると、変体仮名をやめても残るので、ふつうの仮名にして元の字とする。
+  // 頁が自分で変体仮名を使つてゐれば(初めて書く前に見る。own)、頁の字なので触らない
+  let own = null;
+  const bare = (s) => own === false && font.has(s) ? font.whole(s) : s;
   // 常に「現代表記」を元に変換する(再処理でも二重変換にならない)。頁が書き換へたノードの控へは捨てて、今の字を元の字にする
   // (でないと動的更新を「古い原文の変換結果」で上書きし、更新を消してしまう。頁から外してゐる間の書き換へは、observer には届かない)
   function source(node) {
     const now = node.nodeValue, was = ORIGINAL.get(node), out = WRITTEN.get(node);
-    if (was === undefined || now === was) return now;
+    if (was === undefined) return bare(now);
+    if (now === was) return now;
     if (now === out) return was;
     forget(node);
-    return out && out.length > 1 && extend(node, out, was) ? ORIGINAL.get(node) : now;      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
+    return out && out.length > 1 && extend(node, out, was) ? ORIGINAL.get(node) : bare(now);      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
   }
   // 二つとも捨てる。WRITTEN だけ残ると、頁が 再生 → 停止 → 再生 と書いた時に、停止 を 再生 の元の字と思つてしまふ
   function forget(node) { ORIGINAL.delete(node); WRITTEN.delete(node); }
@@ -173,7 +181,7 @@ function seikanaContent(framed, late) {
   function extend(node, out, was) {
     const now = node.nodeValue;
     if (!out || out === was || ORIGINAL.has(node) || !now.startsWith(out)) return false;
-    ORIGINAL.set(node, was + now.slice(out.length)); WRITTEN.set(node, now); GUESSED.add(node);
+    ORIGINAL.set(node, was + bare(now.slice(out.length))); WRITTEN.set(node, now); GUESSED.add(node);
     return true;
   }
   function texts(nodes) {
@@ -268,7 +276,9 @@ function seikanaContent(framed, late) {
   function place(parts, at) {
     let base = 0, k = 0;
     while (k < parts.length - 1 && at > parts[k][0].length) { at -= parts[k][0].length; base += parts[k++][1].length; }
-    const [now, was] = parts[k], more = was.length - now.length;
+    let [now, was] = parts[k];
+    if (own === false && font.has(now)) { at = font.whole(now.slice(0, at)).length; now = font.whole(now); }      // 変体仮名は 2〜3 単位なので、元の字と比べられるやうに戻す
+    const more = was.length - now.length;
     if (at === now.length) return base + was.length;
     let best = at, top = -1;
     for (let i = 0; more && i <= Math.abs(more); i++) {
@@ -366,11 +376,11 @@ function seikanaContent(framed, late) {
     if (!root) return;
     const { runs, rtNodes } = build(root);
     if (!runs.length && !rtNodes.length) { font.strip(root); if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
-    if (weigh(runs)) { held = false; if (root !== document.body) return process(document.body); }
+    if (weigh(runs, root)) { held = false; if (root !== document.body) return process(document.body); }
 
     // 元テキストを記録(初回のみ)
     borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
-    for (const r of runs) { restore(r); r.nodes.forEach((nd, i) => { if (!ORIGINAL.has(nd)) ORIGINAL.set(nd, r.strings[i]); }); }
+    for (const r of runs) { restore(r); r.nodes.forEach((nd, i) => { if (!ORIGINAL.has(nd)) { ORIGINAL.set(nd, r.strings[i]); if (r.strings[i] !== nd.nodeValue) WRITTEN.set(nd, nd.nodeValue); } }); }
     const bases = rtNodes.map((nd) => rubyBase(nd)), key = (i, s) => bases[i] + "\0" + s;       // 読みの控へは、親文字と組で
     borrow(rtNodes.map((nd, i) => ORIGINAL.has(nd) ? null : key(i, nd.nodeValue)).filter(Boolean));
     rtNodes.forEach((nd, i) => {
@@ -402,6 +412,7 @@ function seikanaContent(framed, late) {
     // 待つ間に頁が書き換へた所には書かない(observer が拾つて変換し直す)
     const same = (nd, s) => source(nd) === s;
     stopObserving();
+    if (hentaigana && own === null) own = font.has(document.body.textContent);
     const done = [], wrote = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
@@ -567,6 +578,7 @@ function seikanaContent(framed, late) {
     const s = build(document.body).runs.map((r) => r.strings.join("")).join(""), count = (re) => (s.match(re) || []).length;
     // 外の頁に数える字が無い時(「日本語」とだけある英語の頁・「読み込み中です」)は、変換した跡とは見ない
     const all = count(/[っゃゅょつやゆよ]/g);
+    if (font.has(s)) return true;                    // 変体仮名は、前の版の書いたもの
     return /[ぁ-ゖ]/.test(s) && (framed || all > 0) && count(/[っゃゅょ]/g) * 10 <= all;
   }
 
@@ -580,11 +592,14 @@ function seikanaContent(framed, late) {
     if (!enabled) return;
     listen();                                        // 切っている間に document.open() で書き直されていることがある
     startObserving();                                // 変換を待つ間の書き換へも見る
-    if (framed) askMain().then((r) => {
+    const ask = (waits) => askMain().then((r) => {
       if (r && r.explaining) page.explain(true);     // 外の頁で訳を見ている間に出来た枠でも、訳を見せる
       // 字の少ない枠(「会員登録」だけの枠)は、自分では決められないので、外の頁に合わせる
       if (r && r.ja && !japanese && kana + han < 100) { japanese = true; if (held && enabled) { held = false; process(document.body); } }
+      // 外の頁は、まだ読み終はらないか、字を数へてゐないかもしれない。漢字を変へなかつた所があれば、後でもう一度尋ねる
+      else if (held && !japanese && enabled && waits.length) setTimeout(ask, waits[0], waits.slice(1));
     });
+    if (framed) ask([1000, 3000, 9000]);
     await process(document.body);
   }
 
@@ -609,6 +624,7 @@ function seikanaContent(framed, late) {
   // 変換を待つ間に離れた頁は、「戻る」で前のまま出て来るが、背景の返事は失はれてゐる。離れてゐる間に設定が変はつたかも知れない
   async function back(e) {
     if (!e.persisted || page.stale) return;
+    font.retry();
     const now = () => JSON.stringify([enabled, settings()]), was = now();
     await loadSettings();
     if (now() !== was) apply();
@@ -623,7 +639,7 @@ function seikanaContent(framed, late) {
 
   // 変換の訳(explain.js)が使ふもの。after = 頁を変へるたびに呼ぶ関数 / stale = 更新の時に開いてゐた頁
   // explaining・explain は explain.js が入れる: 訳を見ているか・見始める(やめる) / plain・japanese: 漢字を変えないランか・日本語の頁か(top.js が枠に伝える)
-  const page = globalThis.seikanaPage = { build, settings, plain, japanese: () => japanese, enabled: () => enabled, after: null, stale: false };
+  const page = globalThis.seikanaPage = { build, settings, plain, kana: font.plain, japanese: () => japanese, enabled: () => enabled, after: null, stale: false };
 
   if (document.body) run();
   else window.addEventListener("DOMContentLoaded", run);

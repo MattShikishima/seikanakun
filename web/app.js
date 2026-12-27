@@ -2,16 +2,17 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const input = $("input"), output = $("output"), button = $("convert"), status = $("status");
+// 版の番号(index.html の ?0.13.0)を、フォント・worker・エンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
+const VER = new URL(document.currentScript.src).search;
 // 変体仮名のフォント(src/signfont.js)
 const font = seikanaFont(() => Promise.all([["1 599", "medium"], ["600 1000", "black"]].map(async ([weight, name]) => {
-  const r = await fetch(`src/fonts/hentaigana-${name}.woff2`);
+  const r = await fetch(`src/fonts/hentaigana-${name}.woff2${VER}`);
   if (!r.ok) throw new Error(r.status);
   return [weight, await r.arrayBuffer()];
-})));
+})), { MARK: "data-seikana-web" });
 const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS]; // 設定の名前と書き方の組み合はせは src/presets.js
 
-// 版の番号(index.html の ?0.13.0)を worker とエンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
-const worker = new Worker("web/worker.js" + new URL(document.currentScript.src).search);
+const worker = new Worker("web/worker.js" + VER);
 // 版数は拡張機能と同じ manifest.json から取る
 fetch("manifest.json").then((r) => r.json()).then((m) => { $("ver").textContent = "v" + m.version; }).catch(() => {});
 let seq = 0, note = ""; // note: 辞書が読めなかった時の注意書き(変換後も出しておく)
@@ -63,11 +64,12 @@ function show() {
   $("henhint").textContent = HENTAI[style()];
   if (style()) font.ready().then(() => { font.one($("henhint"), $("henhint").textContent); if (output.value) font.one(output, output.value); });
 }
-// 設定を変えたら、変換済みの時だけ出力を作り直す
-function changed() { show(); if (output.value) convert(); }
+// 設定を変えたら、変換済みか変換中の時だけ出力を作り直す
+function changed() { show(); if (seq || output.value) convert(); }
 for (const x of [...OPTS.map($), ...hentai]) x.addEventListener("change", changed);
 for (const r of radios) r.addEventListener("change", () => {
   for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
   changed();
 });
 show();
+window.addEventListener("pageshow", show);            // Chrome は、捨てたタブや「戻る」で、この後に欄の印を戻す

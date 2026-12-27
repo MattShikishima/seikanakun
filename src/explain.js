@@ -34,12 +34,15 @@ function seikanaExplain() {                           // start.js が、content.
       const paint = ({ out, marks }, r) => {
         for (const nd of r.nodes) { for (const m of map.get(nd) || []) hl.delete(m.range); map.delete(nd); }
         for (const m of marks) {
-          const node = r.nodes[m.seg];
-          if (node.nodeValue !== out[m.seg]) continue;       // 頁がもう書き換へた
+          const node = r.nodes[m.seg], now = node.nodeValue, s = out[m.seg];
+          if (now !== s) {                                   // 頁がもう書き換へた。変体仮名の出ない書体の所は、content.js がふつうの仮名に戻してある
+            if (now !== page.kana(s)) continue;
+            const at = page.kana(s.slice(0, m.at)).length; m.len = page.kana(s.slice(0, m.at + m.len)).length - at; m.at = at;
+          }
           const range = new StaticRange({ startContainer: node, startOffset: m.at, endContainer: node, endOffset: m.at + m.len });
           hl.add(range);
           if (!map.has(node)) map.set(node, []);
-          map.get(node).push({ ...m, range, text: r.strings.join(""), now: out[m.seg] });
+          map.get(node).push({ ...m, range, text: r.strings.join(""), now });
         }
       };
       const res = runs.length ? await ask(runs, false) : undefined;      // 字の無い枠では尋ねない

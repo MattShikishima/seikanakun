@@ -3,7 +3,7 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 4 分、4 スレッドで 8 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 136 通り。変体仮名でも) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
@@ -143,9 +143,12 @@ def basic(b, url, out, ext, old, old_ext):
     P = b.popup(); b.front(A); b.click(P, "explain")                # 設定の画面は、ボタンを押すと自分で閉ぢる
     wait(lambda: not size(), 5); out.ok("訳を見るのをやめる", [size(), text(b, A)], [0, CONV])
     b.stop_background(); b.page(A, "document.getElementById('n').firstChild.nodeValue = '残りは7個だった。'"); out.ok("背景を止めた後の変換", until("残りは7個だつた。", "n", 15), "残りは7個だつた。")
-    for d in (0, .1, .4):                                            # 変換を待つ間に離れた頁へ、「戻る」で戻る
-        T = b.open(page + "?1"); converted(b, T); b.stop_background(); b.nav(T, page + "?2"); time.sleep(d); b.nav(T, page + "?3"); converted(b, T); b.back(T)
-        wait(lambda: text(b, T) == CONV, 10); out.ok(f"{d} 秒で離れて戻る", text(b, T), CONV); b.close_tab(T)
+    P = b.popup(); hentai = lambda v: b.ext(P, f"browser.storage.local.set({{ hentaigana: '{v}' }}).then(() => 1)"); CH = CONV.replace("今日は", "今日\U0001B09E")
+    for d, v, want in ((0, "", CONV), (.1, "", CONV), (.4, "", CONV), (0, "meiji", CH), (.25, "meiji", CH), (.4, "meiji", CH)):      # 変換を待つ間に離れた頁へ、「戻る」で戻る。変体仮名では、フォントの返事も失はれる
+        if v and old_ext: continue
+        hentai(v); T = b.open(page + "?1"); converted(b, T); b.stop_background(); b.nav(T, page + "?2"); time.sleep(d); b.nav(T, page + "?3"); converted(b, T); b.back(T)
+        wait(lambda: text(b, T) == want, 10); out.ok(f"{d} 秒で離れて戻る {v}", text(b, T), want); b.close_tab(T)
+    hentai("")
     M = b.popup("src/models.html"); b.file(M, "file", os.path.join(ROOT, "data/test-model.skm")); state = lambda: b.ext(M, "document.getElementById('state').textContent") or ""
     wait(lambda: state().startswith("取り込みました"), 20); out.ok("モデルの取り込み", state()[:7], "取り込みました"); b.click(M, "remove"); time.sleep(.5); b.close_tab(M)
     if b.name != "firefox": return
@@ -312,10 +315,14 @@ def langs(b, url, out):
     for name, lang, html, want in (("日本語の頁", "ja", JA, "會員登錄"), ("印の無い日本語の頁", None, JA, "會員登錄"), ("印の無い中国語の頁", None, "<p>台灣的經濟發展很快</p>", "会員登録")):
         T = b.open(at(html, lang)); time.sleep(1.2); i = b.page(T, f"return await add({{ src: {json.dumps(at('<p id=a>会員登録</p>', None, far))} }})"); got = lambda: b.page(T, f"return await ask([{i}], 'return text()')"); wait(lambda: got() == want, 5 if want != "会員登録" else 1.5)
         out.ok(f"漢字だけの枠({name})", got(), want); b.close_tab(T)
+    # 初めからある枠は、外の頁より先に尋ねる
+    T = b.open(at(JA + "<iframe id=early srcdoc='<meta charset=utf-8><p>会員登録</p>'></iframe>")); got = lambda: b.page(T, "return document.getElementById('early').contentDocument.body.textContent"); wait(lambda: got() == "會員登錄", 8); out.ok("初めからある、漢字だけの枠", got(), "會員登錄"); b.close_tab(T)
+    # 見出しの替はり続ける、日本語でない頁
+    T = b.open(at("<p id=a>会員登録、国際学会、図書館</p>" + "<p>國內經濟發展很快，歡迎來到會社總店</p>" * 8 + "<p id=n></p>")); time.sleep(1.2); b.page(T, "for (let i = 0; i < 80; i++) { document.getElementById('n').textContent = ['カレー', '新番動畫'][i % 2]; await new Promise((ok) => setTimeout(ok, 40)); } await new Promise((ok) => setTimeout(ok, 800))"); out.ok("見出しの替はり続ける中国語の頁", text(b, T), "会員登録、国際学会、図書館"); b.close_tab(T)
 
 
 # ---- 変体仮名の字と濁点が正しく見えるか(signfont.js)。none: 字のあるフォントが、パソコンに一つも無い時(Linux だけ)
-def signs(b, url, out, none):
+def signs(b, url, out, none, ext):
     S = "雨\U0001B01A\u3099降れ\U0001B09E\u3099、私\U0001B09E家\U0001B08C居た。"; L = S + "\U0001B048ばらくすれ\U0001B09E\u3099行く\U0001B01A\u3099。"; T0 = "雨が降れば、私は家に居た。"; T1 = T0 + "しばらくすれば行くが。"
     P = b.popup(); b.ext(P, "browser.storage.local.set({ hentaigana: 'meiji' })"); time.sleep(.5)
     def fresh(q=""): t = b.open(url + "signs.html" + q); wait(lambda: text(b, t, "box") == S, 12); time.sleep(.4); return t
@@ -335,12 +342,48 @@ def signs(b, url, out, none):
     out.ok("編集欄への写しと、頁の中の写し", r, [f"<p>{T0}</p>", S, "sans-serif", True])
     r = b.page(T, "const e = document.getElementById('box'); e.contentEditable = 'true'; await zz(500); return e.innerHTML"); out.ok("後から編集欄になつた所", r, f"<p>{T0}</p>")
     r = b.page(T, "const p = document.querySelector('#sw p'); p.textContent = 'abc'; await zz(400); const a = p.hasAttribute(M); p.textContent = '雨が'; await zz(900); return [a, p.textContent, good(p)]"); out.ok("頁が書き換へた段落", r, [False, "雨\U0001B01A\u3099", True])
+    # 目印を付けても出ない所(閉ぢた <select>・頭の一字だけ書体の違ふ段落・後から付いた !important)では、ふつうの仮名にする
+    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', '<style>#fl::first-letter { font-family: sans-serif } #se { font-family: serif }</style><select id=se><option value=1>雨が降れば、行く</option></select><p id=fl>しばらくすれば行く。</p><p id=im class=im>雨が降れば、行く。</p><p id=hd>しばらくすれば<span id=sp>しばらくすれば</span><b id=bo>しかし</b></p>'); await zz(1200); const $ = (i) => document.getElementById(i), sg = (e) => /[\\u{1B000}-\\u{1B12F}]/u.test(e.textContent); const a = sg($('im')); $('im').style.setProperty('font-family', 'sans-serif', 'important'); await zz(1500); return [a, sg($('se')) && !good($('se')), sg($('fl')) && $('fl').hasAttribute(M), sg($('im')) && !good($('im')), ...['hd', 'sp', 'bo'].map((i) => sg($(i)) && good($(i)))]")
+    out.ok("目印を付けても出ない所", r, [True, False, False, False, True, True, True])
+    # ふつうの仮名に戻した所にも、変換の訳の色が付く
+    P1 = b.popup(); b.front(T); b.click(P1, "explain"); r = b.page(T, "const p = document.getElementById('hard'); p.textContent = '友達は家に帰るが、会うと言う。'; await zz(2500); return [...CSS.highlights.get('seikana-kun')].filter((h) => p.contains(h.startContainer)).map((h) => h.startContainer.data.slice(h.startOffset, h.endOffset))"); out.ok("字の出ない段落の、変換の訳の色", r, ["会ふ", "言ふ"])
+    P1 = b.popup(); b.front(T); b.click(P1, "explain")
+    # 同じ語の何度も出る段落に、頁が検索の印を付ける。変体仮名は 2〜3 単位なので、印の境目を字数だけで決めると、別の所へ移る
+    r = b.page(T, "const p = document.createElement('p'); p.textContent = '雨が降る。雪が降る。風が吹く。雨が降る。雪が降る。風が吹くと言った。'; document.body.append(p); await zz(1200); for (const n of [...p.childNodes]) { const c = document.createElement('span'); c.append(...n.data.split(/(降る)/).map((s, i) => { if (i % 2 === 0) return document.createTextNode(s); const m = document.createElement('mark'); m.textContent = s; return m; })); n.replaceWith(...c.childNodes); } await zz(1500); const v = [...p.querySelectorAll('mark')].map((m) => m.textContent); p.remove(); return v")
+    out.ok("頁の付けた検索の印", r, ["降る"] * 4)
+    # 頁が書き足した・字の半分で切つた段落も、切れば元の仮名に戻る
+    b.page(T, "const p = document.getElementById('g'); p.textContent = '★' + p.textContent; const q = document.createElement('p'); q.id = 'half'; q.textContent = '私は家に居た。'; document.body.append(q); await zz(900); q.textContent = q.textContent.slice(0, 2) + '…'; await zz(900)")
     # 切つた時・変体仮名をやめた時は、頁に何も残らない
-    P2 = b.popup(); b.front(T); left = "return [marks(), document.adoptedStyleSheets.length, document.fonts.size, document.getElementById('m').textContent]"
-    b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("切つた時", b.page(T, left), [0, 0, 0, T1]); b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == L, 5); out.ok("入れ直した時", [text(b, T, "m"), [x for x in b.page(T, "return bad()") if x != "v"]], [L, []])
-    b.ext(P2, "document.querySelector('input[name=hentaigana][value=\"\"]').click()"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("「使はない」にした時", b.page(T, left), [0, 0, 0, T1])
+    P2 = b.popup(); b.front(T); left = "return [marks(), document.adoptedStyleSheets.length, document.fonts.size, ...['m', 'g', 'half'].map((i) => document.getElementById(i).textContent)]"; O = [0, 0, 0, T1, "★" + T1, "私…"]
+    b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("切つた時", b.page(T, left), O); b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == L, 5); out.ok("入れ直した時", [text(b, T, "m"), [x for x in b.page(T, "return bad()") if x != "v"]], [L, []])
+    b.ext(P2, "document.querySelector('input[name=hentaigana][value=\"\"]').click()"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("「使はない」にした時", b.page(T, left), O)
     # 設定の画面の例文
     b.ext(P2, "document.querySelector('input[name=hentaigana][value=meiji]').click()"); s = lambda: b.ext(P2, "document.getElementById('sample').textContent"); wait(lambda: "\U0001B09E" in s(), 5); out.ok("設定の画面の例文", ["\U0001B09E" in s(), b.ext(P2, "['sample', 'henhint'].every((i) => document.getElementById(i).hasAttribute('data-seikana-font'))") if none else True], [True, True])
+    # 拡張機能の更新の前から開いてゐる頁は、変体仮名の入つたまま、字もそのまま見える
+    if b.name != "firefox": return
+    T = fresh(); wait(lambda: not b.page(T, "return bad()"), 4); look = "return [document.body.textContent, bad().filter((x) => x !== 'v')]"; time.sleep(2); before = b.page(T, look); b.install(ext); time.sleep(5); P = b.popup(); b.front(T); b.click(P, "enabled"); time.sleep(1.5); out.ok("入れ直した時に開いてゐた頁(切つても、そのまま)", b.page(T, look), before)
+
+
+# ---- ウェブ版の画面(index.html)。拡張機能も入れてあるが、初めはこの頁で切つておく。字のあるフォントは隠す
+def web(b, url, out):
+    W = "雨が降れば、私は家に居た。"; V = "雨\U0001B01A\u3099降れ\U0001B09E\u3099、私\U0001B09E家\U0001B08C居た。"; P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: ['127.0.0.1'] }).then(() => 1)"); b.close_tab(P)
+    state = lambda t: b.page(t, "return [(radios.find((r) => r.checked) || {}).value || '', style(), document.getElementById('presethint').textContent === hintOf((k) => document.getElementById(k).checked), document.getElementById('henhint').textContent === HENTAI[style()]]")
+    # 出力欄の 𛀚 が、字の無い符号と違ふ幅・形で出るか
+    seen = lambda t: b.page(t, "const c = document.createElement('canvas').getContext('2d'), w = (s) => { c.font = '100px ' + getComputedStyle(output).fontFamily; const m = c.measureText(s); return [m.width, m.actualBoundingBoxRight, m.actualBoundingBoxAscent].map(Math.round).join() }; return w('\\u{1B01A}') !== w('\\u{1B12F}')")
+    pick = lambda t, n, v: b.page(t, f"document.querySelector('input[name={n}][value=\"{v}\"]').click()"); put = lambda t, s: b.page(t, f"input.value = {json.dumps(s)}"); got = lambda t: b.page(t, "return output.value")
+    def ready(t): wait(lambda: b.page(t, "return typeof OPTS !== 'undefined' && !button.disabled"), 40)
+    def opened(): t = b.open(url + "root/index.html"); ready(t); return t
+    def conv(t, want): b.page(t, "button.click()"); wait(lambda: got(t) == want, 30); return got(t)
+    T = opened(); out.ok("初めの設定は「標準」", state(T), ["standard", "", True, True]); put(T, "台風の話を、もう一度聞いた。"); out.ok("標準", conv(T, "颱風の話を、もう一度聞いた。"), "颱風の話を、もう一度聞いた。")
+    put(T, W); pick(T, "hentaigana", "meiji"); wait(lambda: got(T) == V, 10); time.sleep(.8); out.ok("変体仮名", [got(T), seen(T)], [V, True]); pick(T, "hentaigana", ""); wait(lambda: got(T) == W, 10); out.ok("変体仮名をやめる", got(T), W)
+    # 「戻る」で、欄の印と説明が食ひ違はない(Chrome は、頁の仕事の後に欄を戻す)
+    pick(T, "preset", "prewar"); pick(T, "hentaigana", "meiji"); time.sleep(.5); b.nav(T, url + "blank.html"); time.sleep(1); b.back(T); time.sleep(1.5); ready(T)
+    out.ok("戻つた時", state(T), ["prewar", "meiji", True, True]); put(T, W); out.ok("戻つた後の変換", [conv(T, V), wait(lambda: seen(T), 5) and True], [V, True]); b.close_tab(T)
+    # 初めの変換が済む前に設定を変へる
+    T = opened(); put(T, "今日は良い天気だった。"); b.page(T, "button.click(); document.querySelector('input[name=preset][value=kana]').click(); document.querySelector('input[name=hentaigana][value=meiji]').click()"); wait(lambda: "\U0001B09E" in got(T), 20); time.sleep(.5); out.ok("変換を待つ間に変へた設定", got(T), "今日\U0001B09E良い天気だつた。"); b.close_tab(T)
+    # この頁でも拡張機能が働く時。設定の画面で変へても、出力欄の目印を取らない
+    P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: [] }).then(() => 1)"); T = opened(); time.sleep(1.5); put(T, W); pick(T, "hentaigana", "meiji"); conv(T, V); time.sleep(1); b.close_tab(P); P = b.popup(); b.front(T); time.sleep(.5)
+    for v in ("meiji", ""): b.ext(P, f"document.querySelector('input[name=hentaigana][value=\"{v}\"]').click()"); time.sleep(1.5); out.ok(f"設定の画面で「{v or '使はない'}」にした後の出力欄", [got(T), seen(T)], [V, True])
 
 
 def no_signs(tmp):
@@ -396,7 +439,7 @@ def without_top(tmp, folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "signs", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
+    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "signs", "web", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
     ap.add_argument("--seed", type=int, default=random.randrange(1, 100000)); ap.add_argument("--sets", default=",".join(SETS)); ap.add_argument("--rounds", type=int, default=20)
     ap.add_argument("--jobs", type=int, default=max(1, min(5, (os.cpu_count() or 2) * 2 // 3))); o = ap.parse_args()
     use = [c for c in (Firefox, Chrome) if o.browser in (None, c.name)]
@@ -406,6 +449,9 @@ def main():
     tmp = tempfile.mkdtemp(prefix="seikana-test-"); t0 = time.time()
     class H(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
+        def translate_path(self, path):
+            if path.startswith("/root/"): self.directory, path = ROOT, path[5:]      # ウェブ版
+            return super().translate_path(path)
         def do_GET(self):
             if self.path.startswith("/slow"): time.sleep(int(self.path.split("?")[1])); self.path = "/slow.js"      # 読み込みの遅い頁
             super().do_GET()
@@ -425,11 +471,15 @@ def main():
             if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
             if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))
             if o.only in (None, "signs") and not o.names:
-                hide = no_signs(tmp); jobs.append((c, "signs", lambda b, out: signs(b, url, out, False)))
-                if hide: jobs.append((c, "signs フォントの無い時", lambda b, out: signs(b, url, out, True), (xpi, folder, hide)))
+                hide = no_signs(tmp); jobs.append((c, "signs", lambda b, out: signs(b, url, out, False, xpi)))
+                if hide: jobs.append((c, "signs フォントの無い時", lambda b, out: signs(b, url, out, True, xpi), (xpi, folder, hide)))
+            if o.only in (None, "web") and not o.names:
+                hide = no_signs(tmp); jobs.append((c, "web", lambda b, out: web(b, url, out), (xpi, folder, {**(hide or {}), "CHROME_FLAGS": "--disable-features=BackForwardCache"})))      # Chrome が頁を取つておかずに、読み直す時を見る
             if o.only in (None, "cases"):
                 m = max(1, min(5, len(names) // 8))
                 for k in range(m): jobs.append((c, f"cases {k + 1}/{m}", lambda b, out, p=names[k::m]: cases(b, url, out, p)))
+                if not o.ext:                         # 変体仮名は 2〜3 単位なので、字の位置を数へる所が別に要る
+                    for k in range(m): jobs.append((c, f"cases 変体仮名 {k + 1}/{m}", lambda b, out, p=names[k::m]: (b.ext(P := b.popup(), "browser.storage.local.set({ hentaigana: 'meiji' }).then(() => 1)"), b.close_tab(P), cases(b, url, out, p))))
             if o.only in (None, "random") and not o.names:
                 for k, s in enumerate(o.sets.split(",")): jobs.append((c, f"random {s}", lambda b, out, s=s, k=k: rand(b, url, out, s, o.seed + k, o.rounds)))
         print(f"{len(jobs)} 件を {o.jobs} つづつ({'・'.join(c.name for c in use)}、seed {o.seed})", flush=True); total = collections.Counter()

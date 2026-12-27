@@ -136,7 +136,7 @@ class Chrome:
         self.dir = tempfile.mkdtemp(prefix="cr", dir=tmp); r1, self.w = os.pipe(); self.r, w2 = os.pipe()
         self.p = subprocess.Popen(["bash", "-c", f'exec "$0" "$@" 3<&{r1} 4>&{w2}', self.exe(), "--headless=new", "--disable-gpu", "--disable-popup-blocking", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.dir}",
                                    "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
-                                   "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", "about:blank"], pass_fds=(r1, w2), env={**os.environ, **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                   "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", *(env or {}).get("CHROME_FLAGS", "").split(), "about:blank"], pass_fds=(r1, w2), env={**os.environ, **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(r1); os.close(w2); self.n = 0; self.buf = b""; self.tabs = {}
         self.id = self.cmd("Extensions.loadUnpacked", {"path": os.path.abspath(ext)})["id"]; time.sleep(1.5)
 

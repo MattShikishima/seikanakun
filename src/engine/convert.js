@@ -1059,7 +1059,7 @@ globalThis.SK = globalThis.SK || {};
     if (!HAS_HIRA.test(s)) return [s, ""]; // 平仮名を含まない(漢字のみ・片仮名・記号・英数)
     let out, rule;
     // べる|ずさん(さん の付いた、解析器の知らない名前)。杜撰 は、後ろが な・だ・の か、前が助詞・副詞などの時
-    if (s === "ずさん" && i > 0 && /[ぁ-ゖァ-ヺー]$/.test(tokens[i - 1].surface_form) && !/^(副詞|接続詞|感動詞|連体詞)$/.test(tokens[i - 1].pos) && !(/^助(詞|動詞)$/.test(tokens[i - 1].pos) && /^(?:[にはがもでとのをてかなやた]|より|ほど|くらい|ぐらい|まで|さえ|だけ|ばかり|など|って|から|ので|のに|けど)$/.test(tokens[i - 1].surface_form)) && !/^(な|だ(?!け)|です|すぎ|極|さ)/.test(rest(tokens, i + 1))) { hold(t); return [s, ""]; }
+    if (s === "ずさん" && i > 0 && /[ぁ-ゖァ-ヺー]$/.test(tokens[i - 1].surface_form) && !/^(副詞|接続詞|感動詞|連体詞)$/.test(tokens[i - 1].pos) && !(/^助(詞|動詞)$/.test(tokens[i - 1].pos) && /^(?:[にはがもでとのをてかなやた]|より|ほど|くらい|ぐらい|まで|さえ|だけ|ばかり|など|って|から|ので|のに|けど)$/.test(tokens[i - 1].surface_form)) && !/^(な|だ(?!け)|です|すぎ|極|さ)/.test(rest(tokens, i + 1))) { t.skFix = true; hold(t); return [s, ""]; }
     if ((s === "のう" || s === "かのう") && nouOk(tokens, i, s === "かのう")) return [sure(t, s.slice(0, -2) + "なう"), "particle"];
     switch (t.pos) {
       case "動詞": out = convertVerb(tokens, i); rule = "verb"; break;

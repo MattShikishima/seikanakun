@@ -407,7 +407,7 @@ loadTokenizer(engine, async (err, tok) => {
     ["不用意にそう対応してくれと言う。先生の期待にそう答える。冬の海にそう長い時間はいられない。この壁にそう細い釘ではだめだ。", "不用意にさう対応してくれと言ふ。先生の期待にさう答へる。冬の海にさう長い時間はゐられない。この壁にさう細い釘ではだめだ。"],
     ["川にそう道を歩く。海岸にそう町。線路にそう細い道。", "川にそふ道を歩く。海岸にそふ町。線路にそふ細い道。"], ["希望にそうように直す。意にそう形。", "希望にそふやうに直す。意にそふ形。"], ["彼にそう言った。それにそう考えると。壁にそう書いた。そう道は遠くない。", "彼にさう言つた。それにさう考へると。壁にさう書いた。さう道は遠くない。"],
     // さん の付いた名前と 杜撰
-    ["べるずさん、おはよう。", "べるずさん、おはやう。"], ["ひかるずさんは来た。", "ひかるずさんは来た。"], ["ずさんな管理。管理がずさんだった。対応もずさん、連絡も無い。とてもずさんだ。いかにもずさんな計画。", "づさんな管理。管理がづさんだつた。対応もづさん、連絡も無い。とてもづさんだ。いかにもづさんな計画。"],
+    ["べるずさん、おはよう。べるずさんは元気だ。べるずさんが来た。", "べるずさん、おはやう。べるずさんは元気だ。べるずさんが来た。"], ["ひかるずさんは来た。", "ひかるずさんは来た。"], ["ずさんな管理。管理がずさんだった。対応もずさん、連絡も無い。とてもずさんだ。いかにもずさんな計画。", "づさんな管理。管理がづさんだつた。対応もづさん、連絡も無い。とてもづさんだ。いかにもづさんな計画。"],
     // うずくまる は、辞書に従って ず。昔の本に多い綴りを優先する時は づ
     ["うずくまる。彼はうずくまった。", "うずくまる。彼はうずくまつた。"]
   ], (s) => SK.convert(s, tok, false, true, DEF));
@@ -1614,7 +1614,7 @@ loadTokenizer(engine, async (err, tok) => {
   {
     const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");
     const conv = (o) => SK.convert(P.SAMPLE, tok, !!o.odoriji, true, o);
-    const std = { model: true, names: true, kata: true, kyuji: true, oldwords: true };
+    const std = { model: true, names: true, sense: true, kata: true, kyuji: true, oldwords: true };
     for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS]) {
       n++;
       if (conv(std) === conv({ ...std, [k]: !std[k] })) fails.push(`[設定画面の例文] ${k} を変えても変わらない`);

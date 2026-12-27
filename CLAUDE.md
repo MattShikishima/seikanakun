@@ -27,7 +27,7 @@ There is no filter for a single test. To try one sentence with the settings of a
 echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --kyuji --oldwords --names --sense
 ```
 
-Further flags match the other settings: `--odoriji --common`; without `--kyuji --oldwords` it is 書き方「仮名だけ」. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
+Further flags match the other settings: `--common --odoriji --ligature --hentai=meiji`; without `--kyuji --oldwords` it is 書き方「仮名だけ」. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
 
 To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on. In Chrome: `npm run build:chrome`, then `chrome://extensions` → developer mode → load `web-ext-artifacts/chrome/` unpacked.
 
@@ -55,7 +55,7 @@ Counts of 0.12.0 with the default settings (right / wrong change / wrong form / 
 
 ### Browser tests
 
-`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh; `frames` covers iframes and an imitation of a visual novel in the browser (`www/novel.html`), `langs` pages that are not (clearly) Japanese, `signs` the font for 変体仮名, once with the fonts of the computer and once with all fonts hidden that have the signs. Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js`, `start.js`, `top.js`, `signfont.js` or `convertRun`; `--only basic|frames|langs|signs|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. All except `random` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
+`browser-test/run.py` builds the package, starts throwaway headless browsers (never the user's own) and compares pages that keep changing with the same text converted afresh; `frames` covers iframes and an imitation of a visual novel in the browser (`www/novel.html`), `langs` pages that are not (clearly) Japanese, `signs` the font for 変体仮名, once with the fonts of the computer and once with all fonts hidden that have the signs, `web` the page of the web version. `cases` runs twice, the second time with 変体仮名 (each sign is two or three UTF-16 units, so positions are counted differently). Run it after every change to `content.js`, `explain.js`, `background.js`, `service-worker.js`, `start.js`, `top.js`, `signfont.js`, `web/app.js` or `convertRun`; `--only basic|frames|langs|signs|web|cases|random`, `--browser`, `--names` and `--seed` narrow it down, `--ext OLD.xpi` runs another version for comparison. All except `random` must pass. Mismatches of `random` (△) are not always faults; the header of `run.py` lists the known ones.
 
 ## Another computer
 
