@@ -3,7 +3,7 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 4 分、4 スレッドで 8 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / cases(頁の書き換へ 136 通り) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
@@ -15,7 +15,7 @@ random の食ひ違ひは、すぐに誤りとは限らない。知られてゐ�
   * s_mark・s_split の後の f_data など: 印を付ける所を字数で決めるので、綴りの長さが変はる文では、二つの木で違ふ所に付く(試験の方の都合)
 はつきりしない時は、--ext で前の版と同じ seed を比べる。random だけの食ひ違ひでは、終了コードは 0 のまま。
 """
-import argparse, collections, functools, http.server, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
+import argparse, collections, functools, http.server, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
@@ -271,6 +271,28 @@ def frames(b, url, out, ext):
     time.sleep(.5); b.install(ext); time.sleep(5); out.ok("入れ直しても、枠の字を二重に変換しない", [text(b, A), read(A, [0])], [HC, FC]); out.ok("同じく、小さい仮名の目印の無い短い字の枠", short(), [WC] * 2)
 
 
+# ---- 言葉の印(lang)と旧字体。中国語・韓国語の所は変えず、印の無い頁は、仮名の量で日本語と分かるまで漢字を変えない
+def langs(b, url, out):
+    far = url.replace("127.0.0.1", "localhost"); P = b.popup(); b.ext(P, "browser.storage.local.set({ kyuji: true, oldwords: true })"); time.sleep(.5)
+    at = lambda html, lang=None, u=url: u + "lang.html?" + urllib.parse.quote(json.dumps({"html": html, **({} if lang is None else {"lang": lang})}, ensure_ascii=False))
+    JA = "<h1>会社概要</h1><p>当社は各国の学校へ機器を納めています。</p>"; JC = "會社槪要當社は各國の學校へ機器を納めてゐます。"; CN = "<p>国立図書館</p><p>美の中国</p>"; same = lambda h: re.sub(r"<[^>]*>", "", h)
+    body = lambda t: b.page(t, "return [...document.body.children].filter((e) => e.localName !== 'script').map((e) => e.textContent).join('')")
+    pages = [("印の無い日本語の頁", JA, None, JC), ("英語の雛形のままの日本語の頁", JA, "en", JC), ("日本語の印のある、仮名の無い頁", "<p>国立図書館</p>", "ja-JP", "國立圖書館"),
+             ("日本語の頁の中の、印のある所", "<p>国立図書館</p>" + JA + "<div lang=zh-Hant>台湾</div><div lang=en>会社沿革</div>", "ja", "國立圖書館" + JC + "台湾會社沿革")]
+    pages += [(f"lang={x}", CN, x, same(CN)) for x in ("zh", "zh-TW", "zh_CN", "cn", "cmn-Hans", "ko_KR", "vi")]
+    pages += [(f"印の無い頁: {n}", h, None, same(h)) for n, h in {"中国語(簡体字)": "<p>中国的经济发展很快</p><p>美の中国</p>", "中国語(繁体字)": "<h1>關於我們</h1><p>台灣的經濟發展很快，歡迎來到台北總店。</p><p>鮮の味 台北總店</p>",
+                                                                "韓国語": "<p>大韓民國의 主權은 國民에게 있고 台北</p>", "漢字だけ": "<p>国立図書館</p>"}.items()]
+    tabs = [b.open(at(h, lang)) for _, h, lang, _ in pages]; wait(lambda: body(tabs[3]) == pages[3][3], 12); time.sleep(1.5)      # 先に全部を開き、まとめて待つ
+    for t, (name, _, _, want) in zip(tabs, pages): out.ok(name, body(t), want); b.close_tab(t)
+    # 後から日本語と分かった頁では、前に変えなかった所も変える
+    T = b.open(at("<p id=a>国立図書館</p><p id=b></p>")); time.sleep(1.5); first = body(T); b.page(T, "document.getElementById('b').textContent = '「おはよう。よく眠れた？」'"); want = "國立圖書館「おはやう。よく眠れた？」"; wait(lambda: body(T) == want, 6); out.ok("後から仮名の出る頁", [first, body(T)], ["国立図書館", want])
+    P2 = b.popup(); b.front(T); b.click(P2, "enabled"); want = "国立図書館「おはよう。よく眠れた？」"; wait(lambda: body(T) == want, 5); out.ok("  切った時", body(T), want); b.click(P2, "enabled"); want = "國立圖書館「おはやう。よく眠れた？」"; wait(lambda: body(T) == want, 5); out.ok("  入れ直した時", body(T), want); b.close_tab(P2); b.close_tab(T)
+    # 字の少ない枠は、外の頁に合わせる
+    for name, lang, html, want in (("日本語の頁", "ja", JA, "會員登錄"), ("印の無い日本語の頁", None, JA, "會員登錄"), ("印の無い中国語の頁", None, "<p>台灣的經濟發展很快</p>", "会員登録")):
+        T = b.open(at(html, lang)); time.sleep(1.2); i = b.page(T, f"return await add({{ src: {json.dumps(at('<p id=a>会員登録</p>', None, far))} }})"); got = lambda: b.page(T, f"return await ask([{i}], 'return text()')"); wait(lambda: got() == want, 5 if want != "会員登録" else 1.5)
+        out.ok(f"漢字だけの枠({name})", got(), want); b.close_tab(T)
+
+
 # ---- 拡張機能の更新の前から開いている Chrome の頁には、top.js がいない。後から出来たよその枠も、サイトごとの切り替えに従う(top.js を空にした物で確かめる)
 def mute(b, url, out):
     far = url.replace("127.0.0.1", "localhost"); FO, FC = "枠の中でも、言う通りになった。", "枠の中でも、言ふ通りになつた。"; A = b.open(url + "frames.html"); converted(b, A)
@@ -316,7 +338,7 @@ def without_top(tmp, folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
+    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
     ap.add_argument("--seed", type=int, default=random.randrange(1, 100000)); ap.add_argument("--sets", default=",".join(SETS)); ap.add_argument("--rounds", type=int, default=20)
     ap.add_argument("--jobs", type=int, default=max(1, min(5, (os.cpu_count() or 2) * 2 // 3))); o = ap.parse_args()
     use = [c for c in (Firefox, Chrome) if o.browser in (None, c.name)]
@@ -338,6 +360,7 @@ def main():
         for c in use:
             if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old)))
             if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
+            if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))
             if o.only in (None, "cases"):
                 m = max(1, min(5, len(names) // 8))
                 for k in range(m): jobs.append((c, f"cases {k + 1}/{m}", lambda b, out, p=names[k::m]: cases(b, url, out, p)))

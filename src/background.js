@@ -42,7 +42,7 @@ const ready = () => loading || (loading = new Promise((resolve) => {
 //   sense: 仮名で書いた語を見分けるか(sense.js。こうえん → こうゑん / かうえん。本文のみ)
 //   names: 仮名で書いた名前も変えるか(names.js。ゐのうへ・かをり。本文だけ。ルビは親文字で決まる)
 //   common: 昔の本に多い綴りを優先するか(ruby.js・common-table.js。ずゐぶん・どぜう。本文とルビの読み)
-//   noKyuji: ランごとの「旧字体にしない・片仮名を変えない」印(中国語などと明示された部分)
+//   noKyuji: ランごとの「旧字体にしない・片仮名を変えない」印(中国語などの所と、日本語の頁とまだ分からない所。content.js の plain)
 // 仮名で書いた語の見分けの重み。設定が入つてゐる時だけ、最初の変換の前に読み込む(読めなければ見分けなしで変換する)。
 let senseLoading = null;
 function loadSense() {

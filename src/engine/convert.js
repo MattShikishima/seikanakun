@@ -1583,8 +1583,9 @@ globalThis.SK = globalThis.SK || {};
   function process(text, tokenizer, useFallback, style) {
     const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model, style && style.sense, style && style.common, style && style.names);
     applyStyle(pieces, style);
-    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces, 0, !!style.common);
-    if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji, !!style.common);
+    const skip = style && (style.kyuji || style.oldwords) && SK.chineseSpans ? SK.chineseSpans(text) : null;      // 中国語の所
+    if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces, 0, !!style.common, skip);
+    if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji, !!style.common, skip);
     if (style && style.kata && SK.kataApply) SK.kataApply(text, pieces);
     return pieces;
   }

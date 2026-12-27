@@ -1433,6 +1433,24 @@ loadTokenizer(engine, async (err, tok) => {
     ["さうして台風が来た。", "さうして颱風が來た。"]                                       // 漢字だけの語は、既に歴史的仮名遣いの文でも戻す
   ], (s) => SK.convert(s, tok, false, true, OWK));
   run("戦前の表記の語: 設定が無ければ変えない", [["台風でデータを改ざんした。", "台風でデータを改ざんした。"]], (s) => SK.convert(s, tok, false, true, { model: true }));
+  // 中国語。簡体字にしか無い字のある文と、その並びの仮名の無い文は、漢字を変えない(日本語の文はふつうに変える)
+  run("中国語の漢字は変えない", [
+    ["中国的经济发展很快。", "中国的经济发展很快。"], ["我们学习汉语，每天写汉字。", "我们学习汉语，每天写汉字。"], ["上海是中国最大的城市。我们学习汉语。", "上海是中国最大的城市。我们学习汉语。"],
+    ["美の中国 时尚の生活", "美の中国 时尚の生活"], ["总合区画。座る总统。回る总统。", "总合区画。座る总统。回る总统。"],
+    ["彼は「中国的经济发展很快」と言った。中国の経済の話である。", "彼は「中国的经济发展很快」と言つた。中國の經濟の話である。"],
+    ["習近平国家主席（习近平）が会見した。国会は休会中だ。", "習近平国家主席（习近平）が会見した。國會は休會中だ。"],
+    ["国立図書館、会社概要、清濁併せ呑む。", "國立圖書館、會社槪要、清濁倂せ吞む。"], ["国立図書館", "國立圖書館"]
+  ], (s) => SK.convert(s, tok, false, true, OWK));
+  {
+    // 簡体字の一覧に、日本語で使う字(Shift-JIS の字と、旧字体の表の字)が混じっていないか
+    const bad = [], sjis = new TextDecoder("shift_jis");
+    for (let a = 0x88; a < 0xfd; a++) for (let c = 0x40; c < 0xfd; c++) { const ch = sjis.decode(new Uint8Array([a, c])); if (/^[㐀-鿿]$/.test(ch) && SK.chineseSpans(ch)) bad.push(ch); }
+    for (const ch of JSON.stringify(SK.KYUJI)) if (/[㐀-鿿]/.test(ch) && SK.chineseSpans(ch)) bad.push(ch);
+    n++; if (bad.length || !SK.chineseSpans("经")) fails.push("[簡体字の一覧] 日本語の字が混じっている: " + bad.join(""));
+    for (const [nodes, want] of [[["中国的", "经济"], "中国的经济"], [["中国", "の经", "济"], "中国の经济"], [["国", "会で言", "った。中国的经", "济"], "國會で言つた。中国的经济"]]) {
+      n++; const got = SK.convertRun(nodes, tok, false, true, OWK).join(""); if (got !== want) fails.push(`[簡体字: 割れたノード] ${nodes.join("|")} → ${got}   期待: ${want}`);
+    }
+  }
   run("戦前の表記の語: 旧字体だけなら語ごとそのまま", [["台風で区画が変わった。", "台風で区画が變はつた。"]], (s) => SK.convert(s, tok, false, true, { model: true, kyuji: true }));
   // ルビの読み(0.10.0): 親文字と突き合わせて決める。入力は「親文字《読み》」
   run("ルビ: 親文字から決める", [

@@ -37,19 +37,19 @@
     return T;
   }
 
-  // text を解析した pieces の語を戦前の表記にする。kyuji: 戻した語を旧字体にするか。返り値: 変えた語の数。
+  // text を解析した pieces の語を戦前の表記にする。kyuji: 戻した語を旧字体にするか。skip: 変えない所(SK.chineseSpans)。返り値: 変えた語の数。
   // SK.kyujiApply の後に呼ぶ(語の全体を書き直すので、旧字体にした字も上書きする)。
-  SK.oldwordsApply = function (text, pieces, kyuji, era) {
+  SK.oldwordsApply = function (text, pieces, kyuji, era, skip) {
     if (!T && !init()) return 0;
     const bound = new Set([text.length]);
     for (const p of pieces) bound.add(p.start);
     let changed = 0;
     // 動詞 座る は 坐る(旧字旧仮名の作品で 坐つ 1,049 : 座つ 35)。御座る・名詞の 座 は変えない
-    for (const p of pieces) if (p.t.pos === "動詞" && /^(座る|座り込む|座り直す|居座る|座れる)$/.test(p.t.basic_form) && !p.span && p.conv.includes("座")) { p.conv = p.conv.replace("座", "坐"); p.rule = "oldword"; changed++; }
+    for (const p of pieces) if (!(skip && skip[p.start]) && p.t.pos === "動詞" && /^(座る|座り込む|座り直す|居座る|座れる)$/.test(p.t.basic_form) && !p.span && p.conv.includes("座")) { p.conv = p.conv.replace("座", "坐"); p.rule = "oldword"; changed++; }
     // まわる・まわす の 回 は 廻(同じ作品で 廻る 313 : 回る 5、見廻す 36 : 1、身の廻り の 廻り 754 : 18)。数へる 回・回転 は変へない
     for (const p of pieces) {
       const s = p.t.surface_form;
-      if (p.span || !/回[らりるれろっつさしすせそわは]/.test(s) || !/マ[ワハ]/.test(p.t.reading || "") || isName(p) || !p.conv.includes("回")) continue;
+      if (p.span || (skip && skip[p.start]) || !/回[らりるれろっつさしすせそわは]/.test(s) || !/マ[ワハ]/.test(p.t.reading || "") || isName(p) || !p.conv.includes("回")) continue;
       if (/^回[しせさ]/.test(s) && p.start > 0 && /[何数幾0-9０-９一二三四五六七八九十百千]/.test(text[p.start - 1])) continue;
       p.conv = p.conv.replace(/回(?=[らりるれろつつさしすせそはゝゞ])/g, "廻"); p.rule = "oldword"; changed++;
     }
@@ -58,7 +58,7 @@
       const p = pieces[pi];
       for (let i = Math.max(p.start, done); i < p.start + p.L; i++) {
         const ws = T.get(text[i]);
-        if (!ws) continue;
+        if (!ws || (skip && skip[i])) continue;
         for (const [from, to, maze] of ws) {
           if (!text.startsWith(from, i)) continue;
           if (/^回[船覧]$/.test(from) && i > 0 && /[何毎今前次数幾0-9０-９一二三四五六七八九十百千]/.test(text[i - 1])) continue;

@@ -1,0 +1,4 @@
+<!doctype html><html><meta charset="utf-8"><title>lang</title><body>
+<!-- 言葉の印(lang)の試験の頁。番地の ? の後ろに { lang, html } を入れる。lang が無ければ、印の無い頁のまま -->
+<script>{ const q = JSON.parse(decodeURIComponent(location.search.slice(1) || "{}")); if ("lang" in q) document.documentElement.lang = q.lang; document.body.insertAdjacentHTML("beforeend", q.html || ""); }</script>
+<script src="frames.js"></script></body></html>

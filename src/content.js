@@ -125,10 +125,35 @@ function seikanaContent(framed, late) {
     while (el && INLINE_TAGS.has(tag(el))) el = el.parentElement;
     return el || document.body;
   }
-  // 中国語・韓国語と明示された部分(lang="zh-CN" 等)の漢字は旧字体にしない(国→國 は日本語の話)
+  // 漢字を旧字体・戦前の表記にするのは、日本語の所だけ(国→國 は日本語の話)。lang が日本語なら false(変える)、中国語・韓国語などなら true(変えない)。
+  // lang が無いか、ほかの言葉の時(英語の雛形のまま日本語で書いた頁がある)は null で、頁の字から決める(weigh・plain)
+  const JA = /^(ja|jp)(?![a-z])/i, HAN = /^(zh|ko|yue|vi|cmn|zho|chi|kor|wuu|nan|hak|lzh|cn)(?![a-z])/i;
   function foreignHan(node) {
-    const el = node.parentElement && node.parentElement.closest("[lang]");
-    return !!el && /^(zh|ko|yue|vi)\b/i.test(el.getAttribute("lang") || "");
+    const el = node.parentElement && node.parentElement.closest("[lang]"), lang = (el && el.getAttribute("lang")) || "";
+    return JA.test(lang) ? false : HAN.test(lang) ? true : null;
+  }
+  // この枠が日本語の頁だと分かったか。lang の無い所の仮名(中国語の頁も飾りに使う の は数えない)が 5 字以上あって、仮名と漢字の 1 割以上なら日本語と見る
+  // (ウェブの日本語の頁 16,000 のうち 15,999 が当たる)。一度分かれば変わらない。引いてある日本語(lang="ja" の所)では決めない
+  let japanese = false, kana = 0, han = 0, held = false;      // held: まだ分からないので、漢字を変えなかった所がある
+  const COUNTED = new WeakMap();  // textNode → 数えた字
+  const tally = (s) => [(s.match(/[ぁ-ねは-ゖァ-ヺ]/g) || []).length, (s.match(/[一-鿿㐀-䶿]/g) || []).length];
+  // 今分かって、前に変えなかった所があれば true(頁の全体をもう一度変換する)
+  function weigh(runs) {
+    if (japanese) return false;
+    for (const r of runs) if (r.han === null) r.nodes.forEach((nd, i) => {
+      if (COUNTED.get(nd) === r.strings[i]) return;
+      COUNTED.set(nd, r.strings[i]);
+      const [k, h] = tally(r.strings[i]); kana += k; han += h;
+    });
+    japanese = JA.test(document.documentElement.lang) || (kana >= 5 && kana * 9 >= han);
+    return japanese && held;
+  }
+  // 漢字と片仮名を変えないランか。頁がまだ日本語と分からなくても、ランの中に仮名が十分あれば変える。頼む時ごとに決める(後で分かることがある)
+  function plain(r) {
+    if (r.han !== null) return r.han;
+    if (japanese) return false;
+    const [k, h] = tally(r.strings.join(""));
+    return !(k >= 2 && k * 9 >= h);
   }
   // 常に「現代表記」を元に変換する(再処理でも二重変換にならない)。頁が書き換へたノードの控へは捨てて、今の字を元の字にする
   // (でないと動的更新を「古い原文の変換結果」で上書きし、更新を消してしまう。頁から外してゐる間の書き換へは、observer には届かない)
@@ -318,7 +343,7 @@ function seikanaContent(framed, late) {
     while ((n = walker.nextNode())) {
       const rt = inRtRp(n);
       if (rt === "RP") continue;                       // ルビ括弧は素通し(ランを切らない)
-      if (rt === "RT") { if (JP_RE.test(source(n)) && !foreignHan(n)) rtNodes.push(n); continue; } // 読みは個別
+      if (rt === "RT") { if (JP_RE.test(source(n)) && foreignHan(n) !== true) rtNodes.push(n); continue; } // 読みは個別
       const blk = nearestBlock(n);
       if (cur && blk === curBlock) {
         cur.nodes.push(n); cur.strings.push(source(n));
@@ -339,6 +364,7 @@ function seikanaContent(framed, late) {
     if (!root) return;
     const { runs, rtNodes } = build(root);
     if (!runs.length && !rtNodes.length) { if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
+    if (weigh(runs)) { held = false; if (root !== document.body) return process(document.body); }
 
     // 元テキストを記録(初回のみ)
     borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
@@ -353,7 +379,8 @@ function seikanaContent(framed, late) {
     });
     const rts = rtNodes.map((nd) => source(nd));
 
-    const mine = round, id = ++asked;
+    const mine = round, id = ++asked, noKyuji = kyuji || kata || oldwords ? runs.map(plain) : undefined;
+    if (noKyuji && !japanese && noKyuji.some((x, i) => x && runs[i].han === null)) held = true;
     for (const r of runs) for (const nd of r.nodes) ASKED.set(nd, id);
     let res;
     try {
@@ -363,7 +390,7 @@ function seikanaContent(framed, late) {
         rt: rts,
         rtBase: bases,
         ...settings(),
-        noKyuji: kyuji || kata || oldwords ? runs.map((r) => r.han) : undefined
+        noKyuji
       });
     } catch (e) { return; }
     if (!res || mine !== round || !enabled || editor()) return;      // 待つ間に編集欄になった所にも書かない(所々の編集欄は editing で見る)
@@ -407,7 +434,7 @@ function seikanaContent(framed, late) {
       const was = part.map((r) => r.nodes.map((nd) => nd.nodeValue));
       let res, k = 0;
       do {
-        res = await browser.runtime.sendMessage({ type: "convert", big: true, runs: part.map((r) => r.strings), noKyuji: part.map((r) => r.han), ...st }).catch(() => undefined);
+        res = await browser.runtime.sendMessage({ type: "convert", big: true, runs: part.map((r) => r.strings), noKyuji: part.map(plain), ...st }).catch(() => undefined);
         if (!res || mine !== round || !enabled || editor()) return;
       } while (res.more && ++k < 60);                              // 長い塊は、何度かに分けて計算する
       if (res.more) continue;
@@ -541,7 +568,11 @@ function seikanaContent(framed, late) {
     if (!enabled) return;
     listen();                                        // 切っている間に document.open() で書き直されていることがある
     startObserving();                                // 変換を待つ間の書き換へも見る
-    if (framed) askMain().then((r) => { if (r && r.explaining) page.explain(true); });      // 外の頁で訳を見ている間に出来た枠でも、訳を見せる
+    if (framed) askMain().then((r) => {
+      if (r && r.explaining) page.explain(true);     // 外の頁で訳を見ている間に出来た枠でも、訳を見せる
+      // 字の少ない枠(「会員登録」だけの枠)は、自分では決められないので、外の頁に合わせる
+      if (r && r.ja && !japanese && kana + han < 100) { japanese = true; if (held && enabled) { held = false; process(document.body); } }
+    });
     await process(document.body);
   }
 
@@ -578,8 +609,8 @@ function seikanaContent(framed, late) {
   listen();
 
   // 変換の訳(explain.js)が使ふもの。after = 頁を変へるたびに呼ぶ関数 / stale = 更新の時に開いてゐた頁
-  // explaining・explain は explain.js が入れる: 訳を見ているか・見始める(やめる)
-  const page = globalThis.seikanaPage = { build, settings, enabled: () => enabled, after: null, stale: false };
+  // explaining・explain は explain.js が入れる: 訳を見ているか・見始める(やめる) / plain・japanese: 漢字を変えないランか・日本語の頁か(top.js が枠に伝える)
+  const page = globalThis.seikanaPage = { build, settings, plain, japanese: () => japanese, enabled: () => enabled, after: null, stale: false };
 
   if (document.body) run();
   else window.addEventListener("DOMContentLoaded", run);

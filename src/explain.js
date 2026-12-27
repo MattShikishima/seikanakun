@@ -27,7 +27,7 @@ function seikanaExplain() {                           // start.js が、content.
       const { runs } = page.build(document.body);
       const ask = async (rs, big) => {
         for (let k = 0; k < 60; k++) {
-          const res = await browser.runtime.sendMessage({ type: "explain", big, runs: rs.map((r) => r.strings), noKyuji: rs.map((r) => r.han), ...page.settings() }).catch(() => undefined);
+          const res = await browser.runtime.sendMessage({ type: "explain", big, runs: rs.map((r) => r.strings), noKyuji: rs.map(page.plain), ...page.settings() }).catch(() => undefined);
           if (!res || !res.more || n !== seq) return res && res.more ? undefined : res;
         }
       };
