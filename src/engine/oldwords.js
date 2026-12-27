@@ -114,6 +114,8 @@
           // 疎水(疏水)は水路の時だけ。水になじまない意の 疎水(疎水型・疎水性)は別の語
           if (from === "疎水" && !(CANAL.test(text.slice(i + 2)) || /(?:湖|川|用水|安積|那須|淡河|明治|[一二三四五六七八九十0-9]号?|[都市町村郡山野田原])$/.test(text.slice(Math.max(0, i - 6), i)))) continue;
           if (from === "混交" && /^[っつじ]/.test(text.slice(i + 2))) continue;
+          // 虫を寄付けない・株の寄付き は 寄せ付ける・寄り付き で、寄附 とは別の語
+          if (from === "寄付" && i === p.start && /^寄付[かきくけこいっつ]/.test(p.t.surface_form)) continue;
           const end = i + from.length, inside = end <= p.start + p.L;
           if (maze) {
             if (!bound.has(i) || !bound.has(end)) continue;
