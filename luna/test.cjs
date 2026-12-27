@@ -142,7 +142,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
   {
     const src = fs.readFileSync(path.join(ROOT, "src/content.js"), "utf8");
     const ext = new Function("return " + /const DEFAULTS = (\{.*?\});/s.exec(src)[1])();
-    for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームでは表示できない
+    for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームごとに選ぶ
     const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
     check("既定の設定が src/content.js と同じ", sorted(DEFAULTS), sorted(ext));
     check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null, idle: 0 });
@@ -184,6 +184,14 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     }
     const why = [];
     convertLine("【かおり】\n「思\\C[1]い出、今日《きょう》いる？」", engine, base, why);
+    // 変体仮名: 元の仮名に戻せば、使わない時と同じ(名前の一覧があっても)。字は割れず、訳の位置も合う。Shift-JIS のゲームでは働かない
+    const { NAMES } = require("./vn-cases.cjs"), plain = engine.SK.hentaiPlain, list = NAMES.list.map((name) => ({ name, always: false })), uni = { ...base, charset: "unicode", nameList: list };
+    let off = 0;
+    for (const s of [...srcs.filter((_, i) => i < 300 || i % 3 === 0), ...NAMES.kept.map((x) => x[0]), ...NAMES.words, "「はるかにおい、しっかりしろ。」"]) {
+      const why = [], out = convertLine(s, engine, { ...uni, hentaigana: "meiji" }, why);
+      n++;
+      if ((!out.isWellFormed() && s.isWellFormed() || plain(out) !== convertLine(s, engine, uni) || why.some((m) => !out.substr(m.at, m.len).isWellFormed() && s.isWellFormed()) || convertLine(s, engine, { ...base, hentaigana: "meiji", ligature: true }) !== convertLine(s, engine, base)) && off++ < 5) fails.push(`[変体仮名] ${JSON.stringify(s)} → ${JSON.stringify(out)}`);
+    }
     check("変換の訳の中身", why.map((m) => [m.from, m.to]), [["思い出", "思ひ出"], ["思い出", "思ひ出"], ["きょう", "けふ"], ["いる", "ゐる"]]);
   }
 
@@ -293,6 +301,17 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
 
       check("設定を変える", [await a.act({ what: "set", key: "kyuji", value: true }), (await a.conv("学校へ行こう")).text], [200, "學校へ行かう"]);
       check("字の種類はゲームごと", [await a.act({ what: "set", key: "charset", value: "unicode" }), (await a.conv("毎日歩く")).text, (await a.conv("毎日歩く", "g2")).text], [200, "每日步く", "毎日歩く"]);
+      {
+        const set = (key, value, game = "g1") => a.act({ what: "set", key, value, game }), say = async (t, g = "g1") => (await a.conv(t, g)).text, S = "彼は東京に行ったが、しばらくすれば帰ることだ。", W = "彼𛂞東京𛂌行つた𛀚゙、𛁈ばらくすれ𛂞゙歸る", P = "彼は東京に行つたが、しばらくすれば歸ることだ。";      // 旧字体は入れてある
+        check("変体仮名と合略仮名もゲームごと。字と所は拡張機能と同じ", [await set("hentaigana", "meiji"), await set("ligature", true), await say(S), await say(S, "g2")], [200, 200, W + "𛄣だ。", P]);
+        check("知らない値は受けない", [await set("hentaigana", "edo"), await set("hentaigana", true), await set("ligature", "x"), await say(S)], [400, 400, 400, W + "𛄣だ。"]);
+        check("変体仮名のある文が送り返されて来た時", [await say(W + "𛄣だ。"), (await a.state()).lines.at(-1).kind], [W + "𛄣だ。", "own"]);
+        check("変体仮名のある文の訳の位置", (await a.state()).lines.filter((l) => l.out.startsWith(W)).slice(0, 1).map((l) => l.why.map((m) => l.out.substr(m.at, m.len)))[0], ["歸る", "𛄣"]);
+        check("Shift-JIS のゲームでは使わない", [await set("charset", "sjis"), await say(S), await set("charset", "unicode")], [200, P, 200]);
+        await a.ask("POST", "/hello", { plugin: 2, game: "ov", hooks: [["EOHQ@1", 0]] }); await a.conv("花。", "ov");
+        check("元の文の上に書くフックで長くなる時は、変体仮名だけをあきらめる", [await set("charset", "unicode", "ov"), await set("hentaigana", "meiji", "ov"), await say("今日はそうだろう。", "ov"), (await a.state()).lines.at(-1).kind, (await a.state()).lines.at(-1).why.length > 0], [200, 200, "今日はさうだらう。", "changed", true]);
+        check("戻す", [await set("hentaigana", ""), await set("ligature", false)], [200, 200]);
+      }
       check("頁に出ていたゲームに付ける(押すまでに別のゲームの文が届いても)", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g1" }), (await a.conv("毎日歩く", "g2")).text], [200, "毎日歩く"]);
       check("知らないゲームには付けない", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g9" }), await a.act({ what: "name", name: "しずか", game: "g9" })], [400, 400]);
       for (const b of [{ what: "set", key: "kyuji", value: "x" }, { what: "set", key: "__proto__", value: true }, { what: "constructor" }, { what: "wrong", id: 999 }, { what: "wrong", id: v.lines[0].id, at: 77 }, {}]) check(`頁からのおかしな頼み ${JSON.stringify(b)}`, await a.act(b), 400);

@@ -32,6 +32,10 @@ function advice(info, opts) {
   if (opts.charset === "unicode" && old && lost) say("bad", "このゲームでは、Shift-JIS に無い旧字体は出せません。", "「Shift-JIS に無い旧字体も使ふ」をオフにしてください。");
   else if (opts.charset === "unicode" && old && sjis && !s.font) say("bad", "Shift-JIS のゲームなので、表せない旧字体が化けます。", "「Shift-JIS に無い旧字体も使ふ」をオフにするか、組み込み翻訳の設定で「ゲームフォントを変更」をオンにしてください。");
   if (opts.charset !== "unicode" && opts.kyuji && kinds.length && kinds.every((k) => /^UTF/.test(k.charset))) say("note", "このゲームは Unicode です。", "試験の字で 丙 の字が出れば、「Shift-JIS に無い旧字体も使ふ」をオンにできます。");
+  if (opts.charset === "unicode" && (opts.hentaigana || opts.ligature)) {
+    if (sjis) say("bad", "Shift-JIS のゲームでは、変体仮名と合略仮名は出せません。", "どちらもオフにしてください。");
+    else if (opts.hentaigana && /^(?:KiriKiri|BGI|Siglus|TyranoScript|RPGMakerMV)/i.test(info.engine)) say("note", "このゲームでは、変体仮名が化けるかもしれません。", "1 字を 2 つに分けて描くエンジンのやうです。先にセーブして、「変体仮名の試験の字」で確かめてください。");
+  }
   if (s.online > 0) say("note", "ほかの翻訳もオンです。", "LunaTranslator の窓に出した文は、その翻訳のサイトへ送られます。要らなければオフにしてください。");
   return out;
 }

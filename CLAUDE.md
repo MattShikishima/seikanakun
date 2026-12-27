@@ -105,7 +105,7 @@ Known mistakes and misses that stay on purpose or are still open: 「いた！�
 **Engine (`src/engine/`):** plain scripts that attach to a global `SK` object, so load order matters. `SK.convert` (one string), `SK.convertRun` (several nodes) and `SK.convertRuby` (furigana, looked up by its base kanji) are the entry points. The first two go through these steps, in this order:
 
 1. `SK.analyze` in `convert.js`: expand 踊り字 → hide an emphatic っ・ー・ぅ at the end of a phrase (`hideEmphasis`; same length, put back at the end) → kuromoji tokens → rules for each token with the tables in `dict.js` and `lexicon.js` → okurigana table (`SK.OKURI`) → `SK.FALLBACK` words → small kana to full size → context model (`context.js`) → homophone model (`sense.js`) → kana words with only one possible spelling (`lone.js`) → old-book spellings (`SK.commonApply` in `ruby.js`) → names (`names.js`) → restore the emphatic endings and 踊り字.
-2. Then the optional styles: 合略仮名/変体仮名, `kyuji.js`, `oldwords.js`, `kata.js`.
+2. Then the optional styles: 合略仮名, `kyuji.js`, `oldwords.js`, `kata.js`, and the marks for 変体仮名 (`hentai.js`). The marks only sit in `p.hen`; the signs are written at the very end of `finish`, after 踊り字, because each sign is two or three UTF-16 units and every step before counts one unit per character.
 
 All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, … }`, one per token):
 

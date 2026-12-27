@@ -140,7 +140,7 @@ function nameFinder(engine) {
 }
 
 function convertItems(items, engine, opts, why) {
-  const { SK, tokenizer } = engine;
+  const { SK, tokenizer } = engine, bare = SK.hentaiPlain;      // bare: 変体仮名は 2〜3 単位なので、変わったか・長さが変わったかは、元の仮名に戻してくらべる
   const out = items.map((it) => it.raw);
   // segs: { item, raw, plain, keep(変えられない), at(その item の中の位置) }
   const run = (segs) => {   // true: 仮名書き和語の補正。拡張機能と同じくいつも使う
@@ -182,7 +182,7 @@ function convertItems(items, engine, opts, why) {
       const living = (f) => /^(?:[はがも]?[…‥、 　]*)(?:い[なるたまねて]|お[らるっり])/.test(text.slice(f.at + f.name.length));
       if (found.length && found.every((f) => f.cut && !living(f))) {
         segs = cut(group, found, false); all = run(segs);
-        if (segs.some((s, k) => s.keep && all.res[k] !== s.plain)) segs = null;
+        if (segs.some((s, k) => s.keep && bare(all.res[k]) !== s.plain)) segs = null;
       }
       if (!segs) {
         // PERSON と読むと、同じ文にあって名前とは決められなかった名前まで形が変わることがある(ゆうきがひまりに → ゆふきが)。
@@ -203,8 +203,8 @@ function convertItems(items, engine, opts, why) {
       };
       const { res } = all;
       // 語が変えられない所にまたがって長さが変わると、そちらへ字が移って消える。その時は、そこで切って変換し直す
-      const resized = (k) => k >= 0 && k < res.length && res[k].length !== segs[k].plain.length;
-      const lost = segs.some((s, k) => s.keep && res[k] !== s.plain && (resized(k - 1) || resized(k) || resized(k + 1)));
+      const resized = (k) => k >= 0 && k < res.length && bare(res[k]).length !== segs[k].plain.length;
+      const lost = segs.some((s, k) => s.keep && bare(res[k]) !== s.plain && (resized(k - 1) || resized(k) || resized(k + 1)));
       if (!lost) take(segs, 0, all);
       else for (let a = 0; a < segs.length;) {
         if (segs[a].keep) { a++; continue; }
@@ -282,11 +282,14 @@ function fitSjis(SK, src, out) {
 }
 
 // engine: engine.cjs の load() の結果 / opts: SK.convertRun の style と odoriji・charset("sjis" か "unicode")
+//   変体仮名(hentaigana)と合略仮名(ligature)は、どちらも Shift-JIS に無いので、unicode の時だけ。字と所は拡張機能と同じ
 // why: 配列を渡すと、変えた所の訳を入れる(サーバーの頁で見せる)。at は結果の文の中の位置
 function convertLine(src, engine, opts, why) {
   if (!JP.test(src)) return src;
   const items = parse(src);
+  if (opts.charset !== "unicode") opts = { ...opts, hentaigana: "", ligature: false };
   const tries = [opts];
+  if (opts.hentaigana || opts.ligature) tries.push({ ...opts, hentaigana: "", ligature: false });      // 印の数が合わなくなった時に、綴りだけでも直す
   if (opts.charset !== "unicode") {   // 新字体に戻せない字が出たら、その設定を外してやり直す(くの字点 〳〵、せん馬 → 騸馬)
     if (opts.odoriji) tries.push({ ...opts, odoriji: false });
     if (opts.oldwords) tries.push({ ...opts, odoriji: false, oldwords: false });
@@ -297,7 +300,7 @@ function convertLine(src, engine, opts, why) {
     if (out === null) continue;
     if (why && out.length !== all.length) why.length = 0;   // 字の数が変わると位置が合わない(面の外の旧字体)
     if (sameMarks(src, out)) return out;
-    break;
+    if (opts.charset !== "unicode") break;
   }
   if (why) why.length = 0;
   return src;

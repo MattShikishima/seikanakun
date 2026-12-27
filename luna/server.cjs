@@ -34,7 +34,7 @@ const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 
 // 既定は拡張機能の書き方「仮名だけ」(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。「標準」にしないのは、
 // Shift-JIS のゲームでは旧字体 373 字のうち 62 字が出せず新字体と混ざり、ルビを漢字と組にして別に持つゲーム(BGI)では、旧字体にした字のルビが消えるため。
-// 合略仮名・変体仮名は、ゲームのフォントではまず表示できないので用意しない。
+// 合略仮名(ligature)と変体仮名(hentaigana)は、字の種類と同じく、頁でゲームごとに選ぶ(PER_GAME)。UTF-16 で 2 つに分かれる字で、出ないゲームが多いため。
 const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
 
 // 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている
@@ -87,6 +87,8 @@ function ruleNames() {
 
 // ---- 変換と、その記録 --------------------------------------------------------------------
 function createBridge(engine, opts, store = openStore(null)) {
+  // ゲームごとの設定と、その値。charset の決まっていないゲームでは、引数か settings.json の値を使う
+  const PER_GAME = { charset: ["sjis", "unicode"], ligature: [false, true], hentaigana: ["", ...Object.keys(engine.SK.HENTAI)] };
   const state = {
     opts: { ...opts }, probe: "",      // probe: 出している試験の字("" = 出さない / "main" / "signs")
     current: "", next: 1, lines: [], infos: new Map(), counts: new Map(), old: false, last: 0,
@@ -94,10 +96,12 @@ function createBridge(engine, opts, store = openStore(null)) {
     outputs: new Map()   // 自分の変換した文。ゲームが履歴などで送り返して来た時に、もう一度変換しない
   };
   const count = (id) => { if (!state.counts.has(id)) state.counts.set(id, { all: 0, changed: 0, same: 0, own: 0, failed: 0, slowest: 0 }); return state.counts.get(id); };
-  const optsFor = (id) => { const g = store.game(id); return { ...state.opts, ...(g.charset ? { charset: g.charset } : {}), nameList: g.names }; };
+  const optsFor = (id) => { const g = store.game(id); return { ligature: false, hentaigana: "", ...state.opts, ...Object.fromEntries(Object.keys(PER_GAME).filter((k) => PER_GAME[k].includes(g[k])).map((k) => [k, g[k]])), nameList: g.names }; };
 
   // 履歴では、行ごとに送られたり、名札が付いたり、括弧・記号・折り返しが変わったりする。本文だけを、行と閉じ括弧で分けて覚える
-  const bare = (s) => parse(s).map((it) => (it.type === "text" ? it.raw : it.type === "context" ? it.base : "")).join("").replace(/[\s　「」『』（）]/g, "");
+  // 変体仮名は元の仮名に戻してくらべる。変体仮名のある文は、こちらの書いた文と決まっている(サーバーを起動し直して、覚えた文が消えていても)
+  const OURS = /[\u{1B000}-\u{1B12F}]/u, plain = engine.SK.hentaiPlain;
+  const bare = (s) => parse(plain(s)).map((it) => (it.type === "text" ? it.raw : it.type === "context" ? it.base : "")).join("").replace(/[\s　「」『』（）]/g, "");
   const split = (s) => s.split(/(\r\n?|\n|\\n(?![A-Za-z[])|<br\s*\/?>|\[(?:r|lr|br|n|p)\])|(?<=[」』）])/i).filter(Boolean), pieces = (s) => split(s).filter((x) => bare(x));
   // 名札(由岐「…」・由岐：…)は、付いて来る時も来ない時もある。漢字の名札は本文と見分けられないので、外した形も覚えて、くらべる
   const unnamed = (s) => s.replace(/^[^「『（(。、！？!?…\n：:]{1,16}(?:[：:][ 　]*|(?=[「『]))/, "");
@@ -116,7 +120,7 @@ function createBridge(engine, opts, store = openStore(null)) {
   // 自分の変換した文なら、変えなくてよい文(覚えた行と新しい行が混じっていれば、新しい行だけを変えた文)。そうでなければ null。
   // 設定や名前を変えても忘れない(元の今の仮名遣いの文は、新しい設定で変わる。覚えているのは変えた後の文だけ)
   const own = (s, o) => {
-    const mine = (x) => state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)), all = split(s);
+    const mine = (x) => OURS.test(x) || state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)), all = split(s);
     if (mine(s)) return s;
     return all.some(mine) ? all.map((x) => (mine(x) ? x : convertLine(x, engine, o))).join("") : null;
   };
@@ -163,13 +167,13 @@ function createBridge(engine, opts, store = openStore(null)) {
     const c = count(game), t0 = process.hrtime.bigint();
     state.last = Date.now(); state.old = plugin === undefined;
     if (game) state.current = game;
-    const o = optsFor(game);
-    let out, kind;
+    let o = optsFor(game), out, kind;
     try {
       if (state.probe && (out = probeLine(text, game)) !== null) kind = "probe";
       else if ((out = own(text, o)) === text) kind = "own";
       else {
         out = out === null ? convertLine(text, engine, o) : out; kind = out === text ? "same" : "changed";
+        if (kind === "changed" && o.hentaigana && tooLong(text, out, game)) { o = { ...o, hentaigana: "" }; out = convertLine(text, engine, o); kind = out === text ? "same" : "changed"; }      // 変体仮名だけをあきらめる
         if (kind === "changed" && tooLong(text, out, game)) { out = text; kind = "long"; }
         if (kind === "changed") remember(text, out);
       }
@@ -235,9 +239,9 @@ function createBridge(engine, opts, store = openStore(null)) {
       });
     },
     set({ key, value, game }) {
-      if (key === "charset" && (value === "sjis" || value === "unicode")) {   // 字の種類はゲームで決まる
+      if (Object.hasOwn(PER_GAME, key)) {   // 字の種類と、出る字は、ゲームで決まる
         const id = shown(game);
-        return !!id && store.changeGame(id, (g) => { g.charset = value; });
+        return !!id && PER_GAME[key].includes(value) && store.changeGame(id, (g) => { g[key] = value; });
       } else if (Object.hasOwn(DEFAULTS, key) && typeof value === "boolean") {
         store.saveSettings({ ...known(store.settings()), [key]: value });
         state.opts[key] = value;
@@ -253,7 +257,7 @@ function createBridge(engine, opts, store = openStore(null)) {
       // {思/おも}い出し は 思い出し で 1 語。変えられない {…} から始まる語なら、そこから置き換える
       const inside = m && parts.reduce((n, x) => n + x.len, 0) < m.to.length && /[{[][^\]}]+[\]}]$/.exec(l.out.slice(0, parts[0].at)), from = m ? parts[0].at - (inside ? inside[0].length : 0) : 0;
       const s = m ? l.out.slice(0, from) + "【" + m.from + "】" + l.out.slice(end.at + end.len) : l.src;
-      store.addWrong({ s, to: m ? m.to : l.out, rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? want.slice(0, 2 * MAX_CHARS) : "", v: engine.version, game: store.game(l.game).title });
+      store.addWrong({ s: plain(s), to: plain(m ? m.to : l.out), rules: m ? m.rules.join("+") : "", want: typeof want === "string" ? plain(want).slice(0, 2 * MAX_CHARS) : "", v: engine.version, game: store.game(l.game).title });
       return true;
     },
     forget() { state.lines.length = 0; return true; }

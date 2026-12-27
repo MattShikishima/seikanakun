@@ -80,8 +80,9 @@
 const FACTS = {{facts}};
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const LABELS = { kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など）も使ふ（このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ",
+const LABELS = { kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など）も使ふ（このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ", ligature: "合略仮名（ゟ・𛄣）を使ふ（このゲームだけ）",
   names: "名前も変換する", kata: "片仮名も変換する", sense: "仮名で書いた語を見分ける", model: "前後の文から推定する" };
+const PER_GAME = ["charset", "ligature"], UNI = ["ligature", "hentaigana"];   // ゲームごとの設定 / そのうち、Shift-JIS に無い字を使ふ物
 let seen = 0, view = null, lines = [], open = null, dead = false;
 
 async function call(path, body) {
@@ -179,10 +180,20 @@ for (const [id, kind] of PROBES) $(id).addEventListener("click", () => change("p
 
 for (const [k, label] of Object.entries(LABELS)) {
   const box = el("input", { type: "checkbox", id: "s-" + k });
-  box.addEventListener("change", () => change("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked, game: k === "charset" ? view.game.id : undefined }));
+  box.addEventListener("change", () => change("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked, game: PER_GAME.includes(k) ? view.game.id : undefined }));
   $("settings").append(el("label", {}, box, label));
 }
-function showSettings() { $("s-charset").disabled = !view.game.id; for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; } }
+{ // 変体仮名の書き方。Shift-JIS に無い旧字体も使へるゲームでだけ選べる
+  const pick = el("select", { id: "s-hentaigana" }, el("option", { value: "", textContent: "使はない" }), el("option", { value: "meiji", textContent: "明治風" }));
+  pick.addEventListener("change", () => change("set", { key: "hentaigana", value: pick.value, game: view.game.id }));
+  $("settings").append(el("label", {}, pick, "変体仮名（このゲームだけ）"));
+}
+function showSettings() {
+  $("s-charset").disabled = !view.game.id;
+  for (const k of UNI) $("s-" + k).disabled = !view.game.id || view.settings.charset !== "unicode";
+  if (document.activeElement !== $("s-hentaigana")) $("s-hentaigana").value = view.settings.hentaigana;
+  for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; }
+}
 
 const reason = (m) => m.rules.map((r) => (r === "verb" || r === "adj" ? (r === "verb" ? "動詞" : "形容詞") + "「" + m.base + "」の規則" : r === "sense" ? "同じ読みの語の見分け" + (m.p ? "（確信 " + Math.floor(m.p * 100) + "%）" : "") : FACTS.rules[r] || r)).join("・") || "語の表";
 function whyBox(l, m) {
