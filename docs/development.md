@@ -11,7 +11,7 @@ npm run accuracy             # 精度の数字をまとめて測る(node measure
 node luna/scenes.cjs --show  # ノベルゲーム風の場面 600 行を採点し、違う所を出す(数秒)
 node luna/shake.cjs          # せりふを少し揺らして(っ！・……・助詞抜き)、変換の崩れる所を探す(1 分ほど)
 npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 7 分、4 スレッドで 17 分ほど)
-npm run lint                 # web-ext lint --self-hosted(警告 2 件は「リリース」を参照)
+npm run lint                 # web-ext lint --self-hosted(警告 1 件は「リリース」を参照)
 npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署名)
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
 python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
@@ -52,7 +52,7 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
 
 ## kuromoji 同梱のメモ
 
-* `src/vendor/kuromoji.js` は npm の `kuromoji@0.1.2` の build を置き、**3 箇所だけパッチ**してある:
+* `src/vendor/kuromoji.js` は npm の `kuromoji@0.1.2` の build を置き、**4 箇所だけパッチ**してある:
   1. 辞書 URL 生成を `path.join(dic_path, file)` から `dic_path + file`（単純連結）へ変更。`path.join` は `moz-extension://…` の
      `//` を潰して URL を壊すため。`dicPath` には `runtime.getURL("dict/")`（末尾スラッシュ）を渡す。
   2. 辞書の読み込み（`BrowserDictionaryLoader.prototype.loadArrayBuffer`）を `XMLHttpRequest` から `fetch` へ変更。Chrome の Service Worker には
@@ -62,11 +62,13 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
      1 語だけを候補にする。知らない語の後ろの文節まで飲み込むので、そこがまるごと変わらずに残っていた（おにいち\|ゃんのまねばかりしています）。
      候補を「3 字まで」「2 字」「1 字」の 3 つにした。IPADIC の `char.def` は平仮名に 1 字と 2 字の未知語も作るように書いてあるが、
      kuromoji.js はその指定を読むだけで使っていない。
+  4. 同梱された lodash の、大域オブジェクトを探す所の `Function('return this')()` を `globalThis` へ変更（0.16.0）。ブラウザでも Node でも
+     その前の `self`・`global` で見つかるので、元から実行されない。Mozilla の検証の警告（`DANGEROUS_EVAL`）を無くすためで、解析の結果は変わらない。
 * 辞書 `dict/*.dat.gz` は拡張自身の背景が読む。web_accessible_resources は不要。
 * 再取得: `npm install` 後、`node_modules/kuromoji/build/kuromoji.js` を
   `src/vendor/` へコピーし直し、上記パッチを再適用すること。
 * テスト・採点・表の作成・`luna/` も、`tokenizer.cjs` で同じファイルを読む。0.12.0 までは npm の kuromoji をそのまま使っていた
-  （2 つ目までのパッチは解析の結果を変えないので、それでよかった）。3 つ目からは、npm の方で測ると拡張機能と違う数になる。
+  （2 つ目までのパッチは解析の結果を変えないので、それでよかった）。3 つ目（0.13.0）からは、npm の方で測ると拡張機能と違う数になる。
 
 未知語の長さを変えて測った数（ほかは同じ。既定の設定。調整用の作品は 正しい / 誤変換 / 別の綴り / 変換漏れ、3 万語は 正 / 残 / 誤 / 保）:
 
@@ -109,7 +111,5 @@ Firefox との違いは背景だけで、ほかのファイルは同じ物を使
   （<https://addons.mozilla.org/developers/addon/api/key/>）。
 * 配布物は約 24MB ある。上りが遅い（200 KB/s ほどを下回る）と、AMO の側が 2 分ほどで切って「Upload failed: 503」になる。先に速さを測る。
 * `web-ext lint` の警告 `BACKGROUND_SERVICE_WORKER_IGNORED` は、Chrome 用の `service_worker` を Firefox が読まないという知らせで、そのままでよい。
-* `web-ext lint` の警告 `DANGEROUS_EVAL` は `kuromoji.js` に同梱された lodash の
-  `Function('return this')()`（大域オブジェクトの検出。ブラウザでは実行されない）。
-  vendor ファイルは npm の build のままにしておく。
+* 0.15.0 までは警告 `DANGEROUS_EVAL` もあった（`kuromoji.js` に同梱された lodash）。また出たら、「kuromoji 同梱のメモ」の 4 つ目のパッチを当て忘れている。
 * 拡張機能の ID（`seikanakun@mattshikishima.github.io`）は署名後は変えられない。

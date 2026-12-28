@@ -176,7 +176,7 @@ icons/                   アイコン(make-icons.py で生成。Noto Serif CJK J
 dict/*.dat.gz            kuromoji の辞書(IPADIC, 約18MB)。起動時に読み込む
 licenses/                許諾の文(kuromoji.js とその部品・変体仮名のフォント)。配布物に入る
 src/
-  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 3 箇所。docs/development.md「kuromoji 同梱のメモ」)
+  vendor/kuromoji.js     kuromoji 本体(npm build にパッチ 4 箇所。docs/development.md「kuromoji 同梱のメモ」)
   background.js          kuromoji の初期化と変換(重い処理は全部ここ)
   service-worker.js      Chrome 用の背景。同じファイルを同じ順に読み込むだけ(docs/development.md「Chrome に読み込む」)
   start.js               content.js と explain.js を動かし始める。枠(iframe)では、日本語の字が出るまで待つ

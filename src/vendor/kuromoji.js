@@ -259,7 +259,8 @@ var freeGlobal = typeof global == 'object' && global && global.Object === Object
 var freeSelf = typeof self == 'object' && self && self.Object === Object && self;
 
 /** Used as a reference to the global object. */
-var root = freeGlobal || freeSelf || Function('return this')();
+// 正仮名くんのパッチ: 元は Function('return this')()。実行されないが、文字列をコードにする書き方なので、Mozilla の検証が警告する
+var root = freeGlobal || freeSelf || globalThis;
 
 /** Built-in value references. */
 var Symbol$1 = root.Symbol;
