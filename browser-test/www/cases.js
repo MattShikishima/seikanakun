@@ -20,6 +20,7 @@ const M='<p id="t">明日は一緒に行くで<mark>しょう</mark>。</p><p id
 const long=(x)=>'今日も学校で本を読んだ。'.repeat(450)+x;
 const LE='<p id="t"><span>き</span><span>ょ</span><span>う</span><span>は</span>使いたいです。</p>';
 const RE='<p id="t">雨が降るでしょう。今日も街はどうなるだろう。</p>', REM='<p id="t">雨が降るで<b>しょう</b>。<i>今日も</i>街はどうなる<b>だろ</b>う。</p>';
+const OWN=[['今日は行こう','今日は行かない'],['そこへ行こうよ','そこへ行かない？'],['ありがとう。では','ありがたい。では'],['もう少し待とう','もう少し待たない？'],['雨が降るだろう','雨が降る日に傘をもらう'],['おっかさんはどこ？','おつかまりなさい'],['名前を書こう','名前を書かない']];
 const E=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
 const rby=(b,r)=>{const e=E('ruby');e.append(b,E('rt',r));return e};
 const per=(s)=>[...s].map(c=>'<span>'+c+'</span>').join('');
@@ -109,6 +110,12 @@ const C={
  re_edit:{h:RE,f:async(z)=>{await sleep(300);q(z).textContent='★'+q(z).textContent;await sleep(300);q(z).contentEditable='true'}},
  // 前の字に似た字を、頁が自分で書く。引き継いではいけない
  re_own:{h:'<p id="t">荷物をもって</p>',f:async(z)=>{for(const x of ['荷物をもつ人','荷物をもっている','荷物をもつ人だ']){await sleep(300);q(z).firstChild.data=x}}},
+ // 頁の書いた字が、変へた所の境で、偶然こちらの書いた字と同じになる(行かう と 行かない・ありがたう と ありがたい・だらう と もらう)
+ re_own2:{h:OWN.map(([a])=>'<p>'+a+'</p>').join(''),f:async(z)=>{await sleep(300);OWN.forEach(([,b],i)=>{const p=z.children[i];if(i%2)p.textContent=b;else p.firstChild.data=b})}},
+ // 消した所の前後が同じ字(の|はう|は音)。残つた は は、ほう の ほ ではない。変体仮名では、残つた か が、消した が の濁点を貰はないやうに
+ re_same:{h:'<p id="t">昨日もずっと聞いていた歌は、最後のほうは音が悪い。</p><p id="u">もっと早く聞いていたら、彼が行くかどうか。</p>',f:async(z)=>{await sleep(300);const cut=(n,a,b)=>{const s=n.data;n.data=s.slice(0,s.indexOf(a)+a.length)+s.slice(s.search(b))};cut(q(z).firstChild,'最後の',/[は𛂞]音/u);cut(q(z,'#u').firstChild,'彼',/[か𛀚]どう/u)}},
+ // 書き足した字の終はりが、前の字の終はりと同じ
+ re_tail:{h:'<p id="t">もう一度、あっ</p>',f:async(z)=>{await sleep(300);q(z).textContent+='、ひとつ'}},
  // 変体仮名だけの字: 新しい編集欄へ写した時は元の字に。頁が自分で書いた物は、そのまま
  sign_copy:{h:'<p id="t">しか</p>',f:async(z)=>{await sleep(300);const d=E('div');d.contentEditable='true';d.innerHTML=q(z).innerHTML;z.append(d)}},
  sign_own:{h:'<p id="t">しか</p>',f:async(z)=>{await sleep(300);const d=E('div','𛂞𛀚');z.append(E('p','𛂞𛀚'),d);await sleep(300);d.contentEditable='true'}},

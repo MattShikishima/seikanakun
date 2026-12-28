@@ -3,7 +3,7 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 7 分、4 スレッドで 17 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 148 通り。変体仮名の一番多い書き方でも) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 151 通り。変体仮名の一番多い書き方でも) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
   python3 browser-test/run.py --only cases --hentai edo                           # cases・random を、その書き方の変体仮名で(src/engine/hentai.js の表の名。"" なら使はずに)
@@ -153,6 +153,9 @@ def basic(b, url, out, ext, old, old_ext):
     b.ext(P, "location.reload()"); time.sleep(1.2)                  # 今のタブが頁になつてから読み直すと、サイトの名前が出る
     out.ok("本文", text(b, A), CONV); out.ok("ルビ", text(b, A, "r"), "随分ずいぶん・泥鰌どぢやう"); out.ok("名前", text(b, A, "m"), "ゐのうへさんは福島県いはき市のをがは歯科へ行つた。")
     out.ok("語の見分け", until("台所からくわじになつて、消防車が来た。", "s"), "台所からくわじになつて、消防車が来た。"); out.ok("触らない所", b.page(A, "return document.getElementById('x').textContent"), "使いたい" * 3)
+    # 見えてゐる字を読んで、一字づつ終はりへ送る頁(電光掲示板)。語を途中で切るので、一周した時に、字の減つたり変はつたりしてゐないか
+    r = b.page(A, "const p = document.createElement('p'), zz = (ms) => new Promise((ok) => setTimeout(ok, ms)); p.textContent = 'きょうは雨が降るだろう。帰るでしょう。'; document.body.append(p); for (let i = 0; i < 100 && !p.textContent.includes('けふ'); i++) await zz(50); const s = p.textContent; for (const c of s) { p.textContent = p.textContent.slice(1) + p.textContent[0]; await zz(80) } await zz(500); const t = p.textContent; p.remove(); return [s, t]")
+    out.ok("一字づつ送る字", r, ["けふは雨が降るだらう。帰るでせう。"] * 2)
     out.ok("サイトの名前", b.ext(P, "document.getElementById('site').textContent"), "127.0.0.1")
     b.click(P, "siteoff"); out.ok("このサイトでは変換しない", until(ORIG), ORIG); b.page(A, "document.getElementById('n').firstChild.nodeValue = '残りは8個だった。'"); time.sleep(.5); out.ok("切つてゐる間の書き換へ", text(b, A, "n"), "残りは8個だった。")
     b.click(P, "siteoff"); out.ok("入れ直す", [until(CONV), text(b, A, "n")], [CONV, "残りは8個だつた。"])

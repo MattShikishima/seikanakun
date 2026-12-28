@@ -189,7 +189,7 @@ function seikanaContent(framed, late) {
   // 今の字 a に残つてゐる、b の字 [a の何字目から, b の何字目から, 何字] の列。頭と終はりから見て、間は四字続けて合ふ所を前から探す
   // (cost = 探した字数。長くて合ふ所が少なければ、途中でやめる。全部で need 字に届かないと分かつた時も)。二単位の字(変体仮名・絵文字)の途中と、濁点の前では切らない
   function shared(a, b, need) {
-    const n = Math.min(a.length, b.length), pair = (s, i) => s.codePointAt(i - 1) > 0xFFFF, split = (i, k) => pair(a, i) || pair(b, k) || /[\u3099\u309A]/.test(a[i]), list = [];
+    const n = Math.min(a.length, b.length), pair = (s, i) => s.codePointAt(i - 1) > 0xFFFF, split = (i, k) => pair(a, i) || pair(b, k) || /[\u3099\u309A]/.test(a[i] + b[k]), list = [];
     let i = 0, j = 0;
     while (i < n && a[i] === b[i]) i++;
     while (j < n && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
@@ -210,28 +210,27 @@ function seikanaContent(framed, late) {
     list.push([x, y, j]);
     return list;
   }
+  const total = (list) => list.reduce((n, x) => n + x[2], 0);
   // 頁が、見えてゐる字を読んで、書き足すか所々を変へて書き直した(node.data・el.textContent = "★" + …・innerHTML.replace(…))。残つてゐる所に元の字を当て、
   // 頁の書いた字はそのまま元の字とする。nodes = 今の字を持つノード / parts = こちらの書いた字と元の字の組(record)。
-  // 頁が自分の字から書いたのかもしれないので、書き足しでなければ、半分より多く残つてゐて、元の字よりもこちらの書いた字によく合ふ時だけにする。
-  // 全部残つてゐれば(all)、元の字の全部も残つてはゐない時だけ(ちや に見えてゐる ちゃ の後に、頁が や を打つ)。でなければ、変はつた所の隣の つ・や・ゆ・よ は、
-  // 頁の書いた字が偶然同じかもしれないので数へない(荷物をもって → 荷物をもつ人)
+  // 頁が自分の字から書いたのかもしれないので、書き足しでなければ、両方の半分以上(短い方の八割以上なら、長い方は問はない)が残つてゐて、綴りの変はつた字が証拠になる時だけにする(proof)。
+  // こちらの書いた字が、四字以上のまとまりで全部残つてゐれば(★けふは…)、それも証拠
   function mend(nodes, parts) {
     const now = shown(nodes), out = parts.map((p) => p[0]).join(""), was = parts.map((p) => p[1]).join("");
     if (out === was) return false;
-    const half = Math.min(now.length, out.length) / 2, same = shared(now, out, half), sum = (list) => list.reduce((n, x) => n + x[2], 0);
-    if (!now.startsWith(out)) {
-      let n = sum(same);
-      const all = n === out.length;
-      if (font.has(was) || (n < Math.min(3, Math.max(2, out.length)) && !font.has(now)) || n < half) return false;
-      const m = sum(shared(now, was, all ? was.length : n));
-      if (all ? m === was.length : n <= m) return false;
-      if (!all) {
-        const at = places(parts), small = (i) => /[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/.test(was[i]);
-        for (const [, y, len] of same) if (len) n -= (y > 0 && small(at(y))) + (y + len < out.length && small(at(y + len) - 1));
-        if (n <= m) return false;
-      }
+    const less = Math.min(now.length, out.length), same = shared(now, out, less / 2), n = total(same), grown = now.startsWith(out);
+    if (!grown && (font.has(was) || (n < Math.min(3, Math.max(2, out.length)) && !font.has(now)) || n < less / 2 || (n < less * .8 && n < Math.max(now.length, out.length) / 2))) return false;
+    const { at, kind, mid } = places(parts);
+    if (!grown && !(n === out.length && same.every((s) => !s[2] || s[2] > 3)) && !proof(now, out, was, same, kind)) return false;
+    if (!grown) doubt(now, out, same, kind);
+    // 綴りの途中(け|ふ ← きょう・く|わ ← か)で切れてゐれば、その綴りは頁の字とする。元の字を割ると、見えてゐたのと違ふ字になる。
+    // 頭か終はりの一字二字を切り落とした所は、語の途中かもしれない(一字づつ送る電光掲示板)。語の残りだけを変換し直すと違ふ綴りになり(せう ← しょう → しよう)、
+    // 頁がそれをまた読むので、切れ目の隣の変はつた綴りも頁の字とする
+    for (const s of same) {
+      const end = s[1] + s[2], bit = (a, b) => b > a && b - a < 4 && JP_RE.test(out.slice(a, b)), front = !s[0] && bit(0, s[1]), back = s[0] + s[2] === now.length && bit(end, out.length);
+      while (s[2] && (mid[s[1]] || (front && kind[s[1]] === 1))) { s[0]++; s[1]++; s[2]--; }
+      while (s[2] && (mid[s[1] + s[2]] || (back && kind[s[1] + s[2] - 1] === 1))) s[2]--;
     }
-    const at = places(parts);
     let p = 0, k = 0;                                  // 今の字の p 字目 / same[k]
     for (const nd of nodes) {
       const q = p + nd.nodeValue.length;
@@ -239,12 +238,39 @@ function seikanaContent(framed, late) {
       while (p < q) {
         while (same[k][0] + same[k][2] <= p) k++;
         const [x, y, len] = same[k], to = Math.min(q, p < x ? x : x + len);
-        s += p < x ? bare(now.slice(p, to)) : was.slice(at(y + p - x), at(y + to - x));
+        s += p < x ? bare(now.slice(p, to)) : was.slice(at[y + p - x], at[y + to - x]);
         p = to;
       }
       if (nd.nodeValue && !ORIGINAL.has(nd)) { ORIGINAL.set(nd, s); WRITTEN.set(nd, nd.nodeValue); GUESSED.add(nd); }
     }
     return true;
+  }
+  // 残つてゐる所に、こちらの変へた綴りがあつて、元の字の方がよく合ふのでもないか。頁の変へた所の隣の、綴りの変はつた字は、頁の書いた字が偶然同じかもしれない
+  // ので数へない(行こう → 行かない・ありがとう → ありがたい・荷物をもって → 荷物をもつ人・降るだろう → 傘をもらう)
+  function proof(now, out, was, same, kind) {
+    let n = 0, odd = 0;
+    for (const [x, y, len] of same) {
+      let a = y, z = y + len;
+      if (x || y) while (a < z && kind[a] === 1) a++;
+      if (x + len < now.length || z < out.length) while (a < z && kind[z - 1] === 1) z--;
+      n += z - a;
+      while (a < z) if (kind[a++]) odd++;
+    }
+    return odd > 0 && n > total(shared(now, was, n));
+  }
+  // 頁が字を消したか足しただけの所で、その前後の字が同じなら、どこで切れたか決まらない(最後のはうは音に → 最後のは音に の は は、ほ か は か)。
+  // そこに綴りの変はつた字があれば、頁の字とする
+  function doubt(now, out, same, kind) {
+    for (let k = 1; k < same.length; k++) {
+      const p = same[k - 1], q = same[k], e = p[1] + p[2], b = q[1], gone = p[0] + p[2] === q[0];
+      if (gone === (e === b)) continue;                // 替へたか、何も変へてゐない
+      const [s, f, g] = gone ? [out, e, b] : [now, p[0] + p[2], q[0]], odd = (i, n) => kind.slice(i, i + n).some((x) => x & 1);
+      let l = 0, r = 0;
+      while (l < p[2] && s[f - 1 - l] === s[g - 1 - l]) l++;
+      while (r < q[2] && s[f + r] === s[g + r]) r++;
+      if (odd(e - l, l) || odd(b - l, l)) p[2] -= l;
+      if (odd(e, r) || odd(b, r)) { q[0] += r; q[1] += r; q[2] -= r; }
+    }
   }
   // el.textContent += "…"、el.innerHTML += "…" は、見えてゐる字を読んで新しいノードに入れ直す。外れたノードの控へを、字の位置で引き継ぐ
   function carry(removed, added) {
@@ -307,24 +333,34 @@ function seikanaContent(framed, late) {
     if (!ORIGINAL.has(n) || GUESSED.has(n)) GUESSED.add(to);
     ORIGINAL.set(to, was + source(n)); WRITTEN.set(to, now); forget(n);
   }
-  // 見えてゐる字の at 字目の切れ目は、元の字の何字目か(at は、小さい方から順に尋ねる)。綴りの長さは所々で変はるので(でしょう → でせう・けんか → けんくわ)、頭から並べて辿る
+  // 見えてゐる字と元の字を、頭から並べて辿る。綴りの長さは所々で変はるので(でしょう → でせう・けんか → けんくわ)、全体の長さの差からは決まらない。
+  // at[i] = 見えてゐる字の i 字目の切れ目は、元の字の何字目か / mid[i] = その切れ目が、長さの変はつた綴り(けふ ← きょう・くわ ← か)の途中か
+  // kind[i] = i 字目の字: 1 = 綴りの変はつた字・2 = 変体仮名・3 = どちらも。ぁぃぅぇぉ → あいうえお は、今の仮名遣いでも両方書くので(ねぇ・ねえ)、変はつたと見ない
   function places(parts) {
-    let k = -1, gone = 0, base = 0, seen = "", now = "", was = "", o = 0, w = 0;      // parts[k] の前までの字数 / その組の見えてゐる字・元の字 / now[o] と was[w] まで並べた
-    const next = () => { gone += seen.length; base += was.length; [seen, was] = parts[++k]; now = plain(seen); o = w = 0; };
-    const plain = (s) => font.has(seen) && !font.has(was) ? font.whole(s) : s;      // 変体仮名は 2〜3 単位なので、元の字と比べられるやうに戻す
-    next();
-    return (at) => {
-      if (!at) return 0;                               // 初めの組が、こちらが空にしたノードなら、その元の字も入る
-      while (k < parts.length - 1 && at > gone + seen.length) next();
-      if (at - gone === seen.length) return base + was.length;
-      at = plain(seen.slice(0, at - gone)).length;
-      while (o < at) {
-        const [x, y] = now[o] === was[w] || (now[o + 1] === was[w + 1] && now[o + 2] === was[w + 2]) ? [1, 1] : step(now, o, was, w);
-        if (o + x > at) return base + w + Math.min(at - o, y);
-        o += x; w += y;
+    const at = [0], kind = [], mid = [];
+    let gone = 0, base = 0;                            // parts の、前の組までの字数
+    for (const [seen, was] of parts) {
+      // 変体仮名は 2〜3 単位なので、元の字と比べられるやうに戻す。ends[i] = 戻した字の i 字目の終はりは、見えてゐる字の何字目か
+      const signs = font.has(seen) && !font.has(was), ends = [];
+      let now = signs ? "" : seen, end = 0;
+      if (signs) for (const c of seen.match(/[\u{1B001}-\u{1B11E}][\u3099\u309A]?|[^]/gu)) { const k = font.whole(c); end += c.length; now += k; for (let i = 0; i < k.length; i++) ends.push(end); }
+      let i = 0, o = 0, w = 0, lost = false;           // seen[i] / now[o] と was[w] まで並べた / 元の字だけにある字を飛ばした(きゅう → きう)
+      while (o < now.length) {
+        const same = now[o] === was[w], [x, y] = same || (now[o + 1] === was[w + 1] && now[o + 2] === was[w + 2]) ? [1, 1] : step(now, o, was, w);
+        if (!x) { lost = true; w += y; continue; }
+        if (lost) mid[gone + i] = true;
+        for (let j = 0; j < x; j++) {
+          const to = signs ? ends[o + j] : i + 1, odd = lost || !((same || /[ぁぃぅぇぉ]/.test(was[w])) && x === 1);
+          for (const from = i; i < to; i++) { kind[gone + i] = (odd ? 1 : 0) + (to - from > 1 ? 2 : 0); at[gone + i + 1] = at[gone + from]; mid[gone + i + 1] = true; }
+          mid[gone + i] = j + 1 < x && x !== y; at[gone + i] = base + Math.min(w + (j + 1 < x ? Math.min(j + 1, y) : y), was.length);
+        }
+        lost = false; o += x; w += y;
       }
-      return base + Math.min(w, was.length);
-    };
+      gone += seen.length; base += was.length;
+      at[gone] = base; mid[gone] = false;
+    }
+    at[0] = 0; mid[0] = false;                         // 初めの組が、こちらが空にしたノードなら、その元の字も入る
+    return { at, kind, mid };
   }
   // now[o] と was[w] から違ふ綴りは、それぞれ何字か。後の字がよく合つて、近い所を採る(重みは、青空文庫の dev の語の切れ目 89 万か所が全部合ふやうに決めた)
   function step(now, o, was, w) {
@@ -348,12 +384,12 @@ function seikanaContent(framed, late) {
     if (parts.length === r.nodes.length && parts.every((p, i) => p[0] === r.nodes[i].nodeValue)) r.strings = parts.map((p) => p[1]);
     else {                                             // 切れ目が違ふ(検索語に印を付けた頁など)
       const was = parts.map((p) => p[1]).join("");
-      const place = places(parts);
+      const place = places(parts).at;
       let at = 0, from = 0;
       r.strings = r.nodes.map((nd, i) => {
         at += nd.nodeValue.length;
         const a = from;
-        from = i === r.nodes.length - 1 ? was.length : place(at);
+        from = i === r.nodes.length - 1 ? was.length : place[at];
         return was.slice(a, from);
       });
     }
