@@ -183,16 +183,23 @@ def basic(b, url, out, ext, old, old_ext):
     b2 = Firefox(old, os.path.dirname(b.dir))
     try:
         A2 = b2.open(page); converted(b2, A2); before = b2.page(A2, "return document.body.textContent"); b2.install(ext); time.sleep(6)
-        out.ok("前の版からの更新: 開いてゐる頁", b2.page(A2, "return document.body.textContent"), before); T = b2.open(page + "?1"); converted(b2, T); out.ok("更新の後に開いた頁", text(b2, T), CONV)
-        P = b2.popup(); out.ok("更新しても、書き方は変はらず、何も保存しない", [b2.ext(P, chosen), b2.ext(P, "browser.storage.local.get(null).then((r) => Object.keys(r))")], ["kana", []])
+        out.ok("前の版からの更新: 開いてゐる頁", b2.page(A2, "return document.body.textContent"), before); T = b2.open(page + "?1"); converted(b2, T); new = since14(old); out.ok("更新の後に開いた頁", text(b2, T), K if new else CONV)
+        P = b2.popup(); out.ok("更新しても、書き方は変はらず、何も保存しない", [b2.ext(P, chosen), b2.ext(P, "browser.storage.local.get(null).then((r) => Object.keys(r).sort())")], ["standard", ["kata", "kyuji", "oldwords"]] if new else ["kana", []])
     finally: b2.close()
 
 
-# ---- 0.13.0 の設定のままで更新した時(--old に署名済みの 0.13.0)。前の書き方 → 更新の後の書き方・変体仮名・頁の字
+def since14(xpi):
+    """初めて入れた時に「標準」を保存する版(0.14.0 から)か"""
+    with zipfile.ZipFile(xpi) as z: return [int(x) for x in json.loads(z.read("manifest.json"))["version"].split(".")[:2]] >= [0, 14]
+
+
+# ---- 前の版の設定のままで更新した時(--old に、署名済みの 0.13.0 か 0.14.0)。前の書き方 → 更新の後の書き方・変体仮名・頁の字。0.14.0 からは、何も変はらない
+UPDATES14 = {"kana": ("kana", "", "今日は良い天気だつたので、友達と川へ行つた。"), "standard": ("standard", "", "今日は良い天氣だつたので、友達と川へ行つた。"), "prewar": ("prewar", "", "今日は良い天氣だつたので、友達と川へ行つた。"),
+             "meiji": ("standard", "meiji", "今日\U0001B09E良い天氣だつたので、友達と川へ行つた。")}
 UPDATES = {"kana": ("", "", "今日は良い天気だつたので、友達と川へ行つた。"), "standard": ("kana", "", "今日は良い天気だつたので、友達と川へ行つた。"), "prewar": ("prewar", "", "今日は良い天氣だつたので、友達と川へ行つた。"),
            "meiji": ("prewar", "meiji", "今日\U0001B09E良い天氣だつたので、友達と川へ行つた。"), "hentaigana": ("kana", "meiji", "今日\U0001B09E良い天気だつたので、友達と川へ行つた。")}
-def update(b, url, out, ext, way):
-    want = UPDATES[way]; P = b.popup(); b.ext(P, "document.getElementById('hentaigana').click()" if way == "hentaigana" else f"document.querySelector('input[value={way}]').click()"); time.sleep(.6); was = b.ext(P, "browser.storage.local.get(null)"); b.close_tab(P)
+def update(b, url, out, ext, way, want):
+    P = b.popup(); b.ext(P, "document.getElementById('hentaigana').click()" if way == "hentaigana" else f"document.querySelector('input[value={way}]').click()"); time.sleep(.6); was = b.ext(P, "browser.storage.local.get(null)"); b.close_tab(P)
     b.install(ext); time.sleep(2); T = b.open(url + "page.html"); wait(lambda: text(b, T) == want[2], 10); P = b.popup(); v = lambda n: b.ext(P, f"(document.querySelector('select#{n}, input[name={n}]:checked') || {{}}).value || ''")
     out.ok(f"{way} からの更新", [v("preset"), v("hentaigana"), text(b, T)], list(want)); out.ok("  保存してある設定", b.ext(P, "browser.storage.local.get(null)"), was)
 
@@ -539,7 +546,7 @@ def main():
         if o.only in (None, "frames") and not o.names: without = without_top(tmp, folder)
         for c in use:
             if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old, bool(o.ext))))
-            if o.old and c is Firefox and o.only in (None, "basic") and not o.names: jobs += [(c, f"更新 {w}", lambda b, out, w=w: update(b, url, out, xpi, w), (o.old, None)) for w in UPDATES]
+            if o.old and c is Firefox and o.only in (None, "basic") and not o.names: jobs += [(c, f"更新 {w}", lambda b, out, w=w, x=x: update(b, url, out, xpi, w, x), (o.old, None)) for w, x in (UPDATES14 if since14(o.old) else UPDATES).items()]
             if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
             if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))
             if o.only in (None, "signs") and not o.names:
