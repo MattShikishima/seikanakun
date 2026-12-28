@@ -19,6 +19,7 @@ const Y='<p id="t">明日は一緒に行くでしょう。</p><p>もっと使い
 const M='<p id="t">明日は一緒に行くで<mark>しょう</mark>。</p><p id="u">もっと使いたいです。<b>新着</b></p>';
 const long=(x)=>'今日も学校で本を読んだ。'.repeat(450)+x;
 const LE='<p id="t"><span>き</span><span>ょ</span><span>う</span><span>は</span>使いたいです。</p>';
+const RE='<p id="t">雨が降るでしょう。今日も街はどうなるだろう。</p>', REM='<p id="t">雨が降るで<b>しょう</b>。<i>今日も</i>街はどうなる<b>だろ</b>う。</p>';
 const E=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
 const rby=(b,r)=>{const e=E('ruby');e.append(b,E('rt',r));return e};
 const per=(s)=>[...s].map(c=>'<span>'+c+'</span>').join('');
@@ -69,6 +70,8 @@ const C={
  hl2u:{h:'<p id="t">じゅうぶん使いたいです。</p>',f:async(z)=>{markw(q(z),'です');await sleep(500);un.nodesn(z)}},
  hl3:{h:'<p id="t">行きましょう。お茶でも飲もうかと思う。付き合いたいです。</p>',f:async(z)=>{markw(q(z),'です');}},
  hl4:{h:'<p id="t">もっと使いたいです。</p>',f:async(z)=>{markw(q(z),'です');}},
+ // 伸びる語(けんくわ)と縮む語(でせう)の間に印を付けて、印ごと消す
+ hl5:{h:'<p id="t">けんかをするでしょう。もっと使いたいです。</p>',f:async(z)=>{markw(q(z),'る');await sleep(500);q(z,'mark').remove()}},
  // E 頁全体の控へ
  body0:{h:'<p id="t">き<mark>ょう</mark>の予定</p><p id="u">もっと使いたいです。</p>',f:async(z)=>{un.nodes(q(z))}},
  body1:{h:'<p id="t">き<mark>ょう</mark>の予定</p><p id="u">もっと使いたいです。<b>新着</b></p>',f:async(z)=>{q(z,'#u b').remove();await sleep(300);un.nodes(q(z))}},
@@ -95,6 +98,20 @@ const C={
  ed2:{h:'<p id="t">明日はれん<b>しゅう</b>だ。</p>',f:async(z)=>{await sleep(300);q(z).firstChild.insertData(0,'★')}},
  wrapk:{h:'<p id="t">明日はれん<b>しゅう</b>だ。</p>',f:async(z)=>{await sleep(300);markw(q(z),'明日')}},
  linkk:{h:'<p id="t">明日はれん<b>しゅう</b>だ。</p>',f:async(z)=>{await sleep(300);markw(q(z),'明日');await sleep(400);un.nodesn(q(z))}},
+ // 頁が、見えてゐる字を読んで、変へて書き直す(node.data・textContent・innerHTML)。切つた時に だらう の残らないやうに、残つてゐる所の元の字を引き継ぐ
+ re_word:{h:RE,f:async(z)=>{await sleep(300);const n=q(z).firstChild;n.data=n.data.replace('街','町')}},
+ re_ins:{h:RE,f:async(z)=>{await sleep(300);const n=q(z).firstChild;n.insertData(0,'★');await sleep(300);n.insertData(n.data.indexOf('街'),'この')}},
+ re_del:{h:RE,f:async(z)=>{await sleep(300);const n=q(z).firstChild;n.data=n.data.slice(0,n.data.indexOf('今日'))+n.data.slice(n.data.indexOf('街'));await sleep(300);n.data=n.data.slice(0,n.data.indexOf('どう'))+'…'}},
+ re_two:{h:RE,f:async(z)=>{await sleep(300);const n=q(z).firstChild;n.data=n.data.replace('街','町').replace('雨','雪')}},
+ re_text:{h:REM,f:async(z)=>{await sleep(300);q(z).textContent='★'+q(z).textContent}},
+ re_html:{h:REM,f:async(z)=>{await sleep(300);q(z).innerHTML=q(z).innerHTML.replace('街','<a href="#">町</a>')}},
+ re_ruby:{h:'<p id="t"><ruby>学校<rt>がっこう</rt></ruby>へ行くでしょう。<ruby>街<rt>まち</rt></ruby>はどうなるだろう。</p>',f:async(z)=>{await sleep(300);q(z).innerHTML=q(z).innerHTML.replace('街','町').replace('へ','の裏へ')}},
+ re_edit:{h:RE,f:async(z)=>{await sleep(300);q(z).textContent='★'+q(z).textContent;await sleep(300);q(z).contentEditable='true'}},
+ // 前の字に似た字を、頁が自分で書く。引き継いではいけない
+ re_own:{h:'<p id="t">荷物をもって</p>',f:async(z)=>{for(const x of ['荷物をもつ人','荷物をもっている','荷物をもつ人だ']){await sleep(300);q(z).firstChild.data=x}}},
+ // 変体仮名だけの字: 新しい編集欄へ写した時は元の字に。頁が自分で書いた物は、そのまま
+ sign_copy:{h:'<p id="t">しか</p>',f:async(z)=>{await sleep(300);const d=E('div');d.contentEditable='true';d.innerHTML=q(z).innerHTML;z.append(d)}},
+ sign_own:{h:'<p id="t">しか</p>',f:async(z)=>{await sleep(300);const d=E('div','𛂞𛀚');z.append(E('p','𛂞𛀚'),d);await sleep(300);d.contentEditable='true'}},
  // 字より切れ目の多い語(空のノードの残る時)
  le_text:{h:LE,f:async(z)=>{for(const e of q(z).querySelectorAll('span'))e.replaceWith(e.textContent)}},
  le_outer:{h:LE,f:async(z)=>{for(const e of q(z).querySelectorAll('span'))e.outerHTML=e.innerHTML;await sleep(300);q(z).append('帰ろう。')}},

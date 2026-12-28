@@ -4,7 +4,7 @@
 // 大きさの無い枠(display:none など)でも、見えるようになるまで待つ。そういう枠で送信の返事を受け取り、中の字を読んで使う頁があり、変えると返事が変わってしまう。
 "use strict";
 {
-  const JP = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/;                    // content.js の JP_RE と同じ
+  const JP = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿\u{1B001}-\u{1B11E}]/u;      // content.js の JP_RE と同じ
   const NEVER = "head, script, style, noscript, textarea, code, pre, kbd, samp";      // content.js が変えない所(SKIP_TAGS)と題
   const framed = window.top !== window;
   const start = (late) => { seikanaContent(framed, late); seikanaExplain(); };

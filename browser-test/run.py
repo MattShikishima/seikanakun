@@ -3,7 +3,7 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 7 分、4 スレッドで 17 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 136 通り。変体仮名の一番多い書き方でも) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 148 通り。変体仮名の一番多い書き方でも) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
   python3 browser-test/run.py --only cases --hentai edo                           # cases・random を、その書き方の変体仮名で(src/engine/hentai.js の表の名。"" なら使はずに)
@@ -35,6 +35,7 @@ SETS = {
     "X": "f_html h_split x_rminl x_rmtext x_erase h_ins a_append b_movein",
     "I": "f_html h_split r_flip r_all r_empty r_one f_data f_same h_twice f_replw f_replc s_detach",
     "N": "f_html h_split s_norm s_split s_mark s_unmark a_append c_two a_text a_html",
+    "E": "f_html h_split r_prep e_word e_text e_html",
     "J": "k_type k_per k_jq k_rep k_clone k_put k_det k_grow",
 }
 SETS["all"] = " ".join(sorted({o for v in SETS.values() for o in v.split()} - {"k_type", "k_per", "k_jq", "k_rep", "k_clone", "k_put", "k_det", "k_grow"}))
@@ -241,13 +242,13 @@ def frames(b, url, out, ext):
         await until(() => d.body.lastChild.textContent.includes('言ふ'), 20000); await sleep(1500); return ps.map((q) => q.textContent)"""), ["けふは会へなかつた。", "さうでせう。"])
     b.page(A, f"""window.R = {{}}; const has = (n) => until(() => (n.body || n).textContent.includes('ならう')), put = (to, n) => {{ const c = to.ownerDocument.importNode(n, true); to.append(c); return c; }};
         box().insertAdjacentHTML('beforeend', '<div id=w>' + {p} + {p} + '</div>'); const [x, y] = document.getElementById('w').children; await has(x); await has(y);
-        R.写し = put(OPEN('<body>').body, x); const m = OPEN('<body>'); m.body.append(y); await sleep(800); window.IN = y.textContent; box().append(y); R.行って戻る = y;
+        R.写し = put(OPEN('<body>').body, x); const e = R.直した写し = put(OPEN('<body>').body, x), m = OPEN('<body>'); m.body.append(y); await sleep(800); window.IN = y.textContent; e.textContent = e.textContent.replace('人間', '仲間'); box().append(y); R.行って戻る = y;
         const d = OPEN({p2}); await has(d); R.枠から枠へ = put(OPEN('<body>').body, d.body.firstChild); R.枠から頁へ = put(box(), d.body.firstChild);      // 頁の知らない文
         const o = OPEN({p}); await has(o); o.open(); o.write({p}); o.close(); R.書き直した枠 = o.body;
         const f = document.createElement('iframe'); box().append(f); f.contentDocument.body.innerHTML = {p}; await has(f.contentDocument); f.src = 'blank.html'; await new Promise((ok) => f.onload = ok); f.contentDocument.body.innerHTML = {p}; R.移った枠 = f.contentDocument.body;""")
     words = lambda: b.page(A, "return Object.values(R).map((n) => n.textContent)"); names = b.page(A, "return Object.keys(R)"); time.sleep(1); out.ok("枠へ移した字", b.page(A, "return IN"), WC); P = panel(A)
     for what, want in (("写した字", WC), ("切った時", WO), ("入れた時", WC), ("もう一度切った時", WO), ("もう一度入れた時", WC)):
-        wants = [want.replace("人間", "友達") if n.startswith("枠から") else want for n in names]; until(words, wants, 4); time.sleep(.3)
+        wants = [want.replace("人間", "友達" if n.startswith("枠から") else "仲間" if n.startswith("直した") else "人間") for n in names]; until(words, wants, 4); time.sleep(.3)
         for n, got, x in zip(names, words(), wants): out.ok(f"{n}: {what}", got, x)
         b.click(P, "enabled") if what != "もう一度入れた時" else None
     b.close_tab(P); b.front(A)

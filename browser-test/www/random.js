@@ -1,6 +1,6 @@
 // random.js — 頁の書き換へを、乱数で選んで重ねる。run.py が round() を呼び、cases.js と同じやり方で比べる。
 //   どの操作も (el, r, m): 見えてゐる木 live と、文書の外の木 twin に、同じ乱数 r でする。m は頁の持つてゐる元の字(テキストノードの順)。
-//   名の頭: f = 書き換へ / a = 書き足し / s = 割る・印 / u = 印を外す / w・h = 包む・差し込む / c = 続けて足す / x = 外す / r = 戻す / k = 一字づつの要素 / b = 段落ごと
+//   名の頭: f = 書き換へ / a = 書き足し / s = 割る・印 / u = 印を外す / w・h = 包む・差し込む / c = 続けて足す / x = 外す / r = 戻す / e = 見えてゐる字を読んで、変へて書き直す / k = 一字づつの要素 / b = 段落ごと
 const S=["付き合いたいと思っている。","きょうは会えなかったでしょう。","ずっと行っていなくて、お店でした。","言う","言ふ","きょう","けふ","ラジオを聞いていた。","キャノン","キヤノン","友達に会おうと思う。","作家になろうとすると大変だ。","かおりが言うには、大丈夫だそうだ。","ちょっと待ってください。","再生","停止","10件","11件","どうしようもない。","今日もいい天気ですね。","雨が降るように見えたので、帰りましょう。","買い物に行こうか。","そういうことだったのか。","匂いがする。","言うまでもない。","教えてくれるだろう。","使いたいが、使えない。","用いるもの","終わったら、寝よう。","思いがけない出来事だった。"];
 if(new URLSearchParams(location.search).has('nohist'))for(const x of ["言ふ","けふ","キヤノン","言うまでもない。"])S.splice(S.indexOf(x),1);
 const Q=new URLSearchParams(location.search);
@@ -18,6 +18,7 @@ const INL=['b','i','span','a','mark'];
 const html=(r)=>{if(r()<.55){const a=pick(r,S),[x,y,z]=cutr(r,a),t=pick(r,INL),k=Math.floor(r()*5);
  return PADR(r)+[x+`<${t}>`+y+`</${t}>`+z,x+`<!----><${t}>`+y+`</${t}><!---->`+z,[...a].map(c=>'<span>'+c+'</span>').join(''),`<${t}>`+x+y+`</${t}>`+z+pick(r,S),x+`<${t}>`+y+`</${t}>`+z+'<br><b>'+pick(r,S)+'</b>'][k]}
  const a=pick(r,S),b=pick(r,S),k=Math.floor(r()*6);return[a,a+'<br>'+b,a+'<b>'+b+'</b>','<b>'+a+'</b>'+b,'<ruby>学校<rt>がっこう</rt></ruby>へ'+a,a+'<ruby>今日<rt>きょう</rt></ruby>'+b][k]};
+const WORD=/友達|学校|今日|雨|店|本|町|明日|円/;
 const DL=[-1,-1,0,1,2,5,15,60];
 const PADR=(r)=>PAD&&r()<.5?PAD.slice(0,PAD.length-60+Math.floor(r()*120))+(r()<.5?'今日も学校で本を読んだ。'.slice(0,12):''):'';
 const inl=(el)=>[...el.querySelectorAll('b,i,span,a,mark,u')];
@@ -65,6 +66,10 @@ const OPS={
  r_short:async(el,r)=>{const t=tn(el).filter(n=>n.data.length>3);if(t.length){const n=pick(r,t);n.data=n.data.slice(0,-1)}},
  r_prep:async(el,r)=>{el.innerHTML='<b>新着</b>'+el.innerHTML},
  r_ins:async(el,r)=>{const t=tn(el).filter(n=>n.data.length>3);if(t.length)pick(r,t).insertData(1,pick(r,FR))},
+ // 見えてゐる字を読んで、変へて書き直す。変へる所は、二つの木で同じ所になるやうに、綴りの変はらない語で決める
+ e_word:async(el,r)=>{for(const n of tn(el)){const m=WORD.exec(n.data);if(m){n.data=n.data.replace(m[0],pick(r,['山','二人','★']));return}}},
+ e_text:async(el,r)=>{el.textContent=pick(r,['★','注意: ','12'])+el.textContent},
+ e_html:async(el,r)=>{el.innerHTML=el.innerHTML.replace(WORD,'<b>山</b>')},
  // 行内要素・テキストノードを外す
  x_rminl:async(el,r)=>{const t=inl(el);if(t.length)pick(r,t).remove()},
  x_rmtext:async(el,r,m)=>{const t=tn(el);if(t.length)pick(r,t).remove()},

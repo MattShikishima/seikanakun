@@ -30,7 +30,7 @@ function seikanaContent(framed, late) {
     "SUP", "SUB", "U", "S", "MARK", "FONT", "WBR", "ABBR", "CITE", "Q",
     "BDI", "BDO", "DFN", "DATA", "TIME", "VAR", "LABEL", "OUTPUT", "INS", "DEL", "NOBR"
   ]);
-  const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)
+  const JP_RE = /[ぁ-ゖァ-ヺ一-鿿㐀-䶿\u{1B001}-\u{1B11E}]/u; // 仮名か漢字を含む(旧字体の設定では漢字だけの文も対象になる)。変体仮名だけの字も、頁がこちらの書いた字を写した物かもしれない(foreign)
 
   const ASKED = new WeakMap();    // textNode → 最後に変換を頼んだ番号
   const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }), { redo: (els) => { if (enabled) for (const el of new Set(els.filter((e) => e.isConnected).map((e) => inline(e) ? nearestBlock(e) : e))) process(el); } });      // 変体仮名のフォント(signfont.js)
@@ -172,18 +172,11 @@ function seikanaContent(framed, late) {
     if (now === was) return now;
     if (now === out) return was;
     forget(node);
-    return out && out.length > 1 && extend(node, out, was) ? ORIGINAL.get(node) : bare(now, node);      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
+    return out && out.length > 1 && mend([node], [[out, was]]) ? ORIGINAL.get(node) : bare(now, node);      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
   }
   // 二つとも捨てる。WRITTEN だけ残ると、頁が 再生 → 停止 → 再生 と書いた時に、停止 を 再生 の元の字と思つてしまふ
   function forget(node) { ORIGINAL.delete(node); WRITTEN.delete(node); }
   function write(node, s) { WRITTEN.set(node, s); if (node.nodeValue !== s) node.nodeValue = s; }
-  // 見えてゐる字(out)の後ろに書き足した字なら、元の字(was)の後ろに書き足したのと同じに扱ふ
-  function extend(node, out, was) {
-    const now = node.nodeValue;
-    if (!out || out === was || ORIGINAL.has(node) || !now.startsWith(out)) return false;
-    ORIGINAL.set(node, was + bare(now.slice(out.length))); WRITTEN.set(node, now); GUESSED.add(node);
-    return true;
-  }
   function texts(nodes) {
     return Array.from(nodes).flatMap((n) => {
       if (n.nodeType === Node.TEXT_NODE) return [n];
@@ -193,6 +186,66 @@ function seikanaContent(framed, late) {
     });
   }
   const shown = (nodes) => nodes.map((nd) => nd.nodeValue).join("");
+  // 今の字 a に残つてゐる、b の字 [a の何字目から, b の何字目から, 何字] の列。頭と終はりから見て、間は四字続けて合ふ所を前から探す
+  // (cost = 探した字数。長くて合ふ所が少なければ、途中でやめる。全部で need 字に届かないと分かつた時も)。二単位の字(変体仮名・絵文字)の途中と、濁点の前では切らない
+  function shared(a, b, need) {
+    const n = Math.min(a.length, b.length), pair = (s, i) => s.codePointAt(i - 1) > 0xFFFF, split = (i, k) => pair(a, i) || pair(b, k) || /[\u3099\u309A]/.test(a[i]), list = [];
+    let i = 0, j = 0;
+    while (i < n && a[i] === b[i]) i++;
+    while (j < n && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    if (i < j) i = Math.min(i, n - j); else j = Math.min(j, n - i);      // 重なれば、短い方を縮める
+    while (i && split(i, i)) i--;
+    while (j && split(a.length - j, b.length - j)) j--;
+    const x = a.length - j, y = b.length - j, mid = b.slice(0, y);
+    list.push([0, 0, i]);
+    for (let p = i, q = i, cost = 0, n = i + j; p + 4 <= x && q + 4 <= y && cost < 3e5 && n + x - p >= need;) {
+      const at = split(p, 0) ? -1 : mid.indexOf(a.slice(p, p + 4), q);
+      cost += (at < 0 ? y : at) - q + 50;
+      if (at < 0) { p++; continue; }
+      let len = 4;
+      while (p + len < x && at + len < y && a[p + len] === b[at + len]) len++;
+      while (split(p + len, at + len)) len--;
+      list.push([p, at, len]); p += len || 1; q = at + len; n += len;
+    }
+    list.push([x, y, j]);
+    return list;
+  }
+  // 頁が、見えてゐる字を読んで、書き足すか所々を変へて書き直した(node.data・el.textContent = "★" + …・innerHTML.replace(…))。残つてゐる所に元の字を当て、
+  // 頁の書いた字はそのまま元の字とする。nodes = 今の字を持つノード / parts = こちらの書いた字と元の字の組(record)。
+  // 頁が自分の字から書いたのかもしれないので、書き足しでなければ、半分より多く残つてゐて、元の字よりもこちらの書いた字によく合ふ時だけにする。
+  // 全部残つてゐれば(all)、元の字の全部も残つてはゐない時だけ(ちや に見えてゐる ちゃ の後に、頁が や を打つ)。でなければ、変はつた所の隣の つ・や・ゆ・よ は、
+  // 頁の書いた字が偶然同じかもしれないので数へない(荷物をもって → 荷物をもつ人)
+  function mend(nodes, parts) {
+    const now = shown(nodes), out = parts.map((p) => p[0]).join(""), was = parts.map((p) => p[1]).join("");
+    if (out === was) return false;
+    const half = Math.min(now.length, out.length) / 2, same = shared(now, out, half), sum = (list) => list.reduce((n, x) => n + x[2], 0);
+    if (!now.startsWith(out)) {
+      let n = sum(same);
+      const all = n === out.length;
+      if (font.has(was) || (n < Math.min(3, Math.max(2, out.length)) && !font.has(now)) || n < half) return false;
+      const m = sum(shared(now, was, all ? was.length : n));
+      if (all ? m === was.length : n <= m) return false;
+      if (!all) {
+        const at = places(parts), small = (i) => /[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/.test(was[i]);
+        for (const [, y, len] of same) if (len) n -= (y > 0 && small(at(y))) + (y + len < out.length && small(at(y + len) - 1));
+        if (n <= m) return false;
+      }
+    }
+    const at = places(parts);
+    let p = 0, k = 0;                                  // 今の字の p 字目 / same[k]
+    for (const nd of nodes) {
+      const q = p + nd.nodeValue.length;
+      let s = "";
+      while (p < q) {
+        while (same[k][0] + same[k][2] <= p) k++;
+        const [x, y, len] = same[k], to = Math.min(q, p < x ? x : x + len);
+        s += p < x ? bare(now.slice(p, to)) : was.slice(at(y + p - x), at(y + to - x));
+        p = to;
+      }
+      if (nd.nodeValue && !ORIGINAL.has(nd)) { ORIGINAL.set(nd, s); WRITTEN.set(nd, nd.nodeValue); GUESSED.add(nd); }
+    }
+    return true;
+  }
   // el.textContent += "…"、el.innerHTML += "…" は、見えてゐる字を読んで新しいノードに入れ直す。外れたノードの控へを、字の位置で引き継ぐ
   function carry(removed, added) {
     const from = texts(removed), to = texts(added), old = shown(from);
@@ -201,26 +254,8 @@ function seikanaContent(framed, late) {
       if (was && !ORIGINAL.has(to[0])) { ORIGINAL.set(to[0], was); WRITTEN.set(to[0], ""); BEFORE.set(to[0], BEFORE.get(from[0])); }
       return;
     }
-    if (!old || !shown(to).startsWith(old)) return;    // 書き足したのではない(並べ替へた表など)
-    if (to.length === 1) {
-      // 一字の el.textContent = "は" は、読んだ字の入れ直しか、頁が新しく書いた字か、分からない(学校え → 学校へ)。要素を外したのなら、入れ直し
-      if (old.length > 1 || removed[0].nodeType !== Node.TEXT_NODE) extend(to[0], old, from.map(source).join(""));
-      return;
-    }
-    let k = 0, at = 0;                                 // from[k] の at 字目まで配つた
-    for (const n of to) {
-      if (!n.nodeValue) continue;
-      let was = "", got = 0;
-      while (k < from.length && got < n.nodeValue.length) {
-        const o = source(from[k]), len = from[k].nodeValue.length, m = Math.min(n.nodeValue.length - got, len - at);
-        if (m < len && o.length !== len) return;       // 長さの変はつたノードの途中で切れた
-        was += m === len ? o : o.slice(at, at + m);
-        got += m; at += m;
-        if (at === len) { k++; at = 0; }
-      }
-      while (k < from.length && !from[k].nodeValue) was += source(from[k++]);      // こちらが空にしたノードは入れ直すと無くなるので、その元の字は前のノードへ
-      extend(n, n.nodeValue.slice(0, got), was);
-    }
+    // 一字の el.textContent = "は" は、読んだ字の入れ直しか、頁が新しく書いた字か、分からない(学校え → 学校へ)。要素を外したのなら、入れ直し
+    if (old.length > 1 || (old && (to.length > 1 || removed[0].nodeType !== Node.TEXT_NODE))) mend(to, record({ nodes: from, strings: from.map(source) })[2]);
   }
   // ランの [見えてゐる字, 元の字, ノードごとの組]。空にしたノードの元の字は、前のノードに付ける
   function record(r) {
@@ -272,22 +307,36 @@ function seikanaContent(framed, late) {
     if (!ORIGINAL.has(n) || GUESSED.has(n)) GUESSED.add(to);
     ORIGINAL.set(to, was + source(n)); WRITTEN.set(to, now); forget(n);
   }
-  // 見えてゐる字の at 字目の切れ目は、元の字の何字目か。長さの変はつた組の中では、前後の字の一番合ふ所(一字ずれても、つないだ字は同じ)
-  function place(parts, at) {
-    let base = 0, k = 0;
-    while (k < parts.length - 1 && at > parts[k][0].length) { at -= parts[k][0].length; base += parts[k++][1].length; }
-    let [now, was] = parts[k];
-    if (own === false && font.has(now)) { at = font.whole(now.slice(0, at)).length; now = font.whole(now); }      // 変体仮名は 2〜3 単位なので、元の字と比べられるやうに戻す
-    const more = was.length - now.length;
-    if (at === now.length) return base + was.length;
-    let best = at, top = -1;
-    for (let i = 0; more && i <= Math.abs(more); i++) {
-      const c = at + (more > 0 ? i : -i);
-      let n = 0;
-      for (let j = -3; j < 3; j++) if (now[at + j] !== undefined && now[at + j] === was[c + j]) n += j < 0 ? 8 >> -j : 4 >> j;
-      if (c >= 0 && n > top) { top = n; best = c; }
+  // 見えてゐる字の at 字目の切れ目は、元の字の何字目か(at は、小さい方から順に尋ねる)。綴りの長さは所々で変はるので(でしょう → でせう・けんか → けんくわ)、頭から並べて辿る
+  function places(parts) {
+    let k = -1, gone = 0, base = 0, seen = "", now = "", was = "", o = 0, w = 0;      // parts[k] の前までの字数 / その組の見えてゐる字・元の字 / now[o] と was[w] まで並べた
+    const next = () => { gone += seen.length; base += was.length; [seen, was] = parts[++k]; now = plain(seen); o = w = 0; };
+    const plain = (s) => font.has(seen) && !font.has(was) ? font.whole(s) : s;      // 変体仮名は 2〜3 単位なので、元の字と比べられるやうに戻す
+    next();
+    return (at) => {
+      if (!at) return 0;                               // 初めの組が、こちらが空にしたノードなら、その元の字も入る
+      while (k < parts.length - 1 && at > gone + seen.length) next();
+      if (at - gone === seen.length) return base + was.length;
+      at = plain(seen.slice(0, at - gone)).length;
+      while (o < at) {
+        const [x, y] = now[o] === was[w] || (now[o + 1] === was[w + 1] && now[o + 2] === was[w + 2]) ? [1, 1] : step(now, o, was, w);
+        if (o + x > at) return base + w + Math.min(at - o, y);
+        o += x; w += y;
+      }
+      return base + Math.min(w, was.length);
+    };
+  }
+  // now[o] と was[w] から違ふ綴りは、それぞれ何字か。後の字がよく合つて、近い所を採る(重みは、青空文庫の dev の語の切れ目 89 万か所が全部合ふやうに決めた)
+  function step(now, o, was, w) {
+    let best = [1, 1], top = 0;
+    for (let n = 1; n < 16 && 3 - n / 5 > top; n++) for (let x = 0; x <= n; x++) {
+      const y = n - x;
+      if (now[o + x] !== was[w + y] || o + x > now.length || w + y > was.length) continue;
+      let v = -n / 5;
+      for (let j = 0, u = 1; j < 12; j++, u /= 1.5) if (now[o + x + j] === was[w + y + j]) v += u;
+      if (v > top) { top = v; best = [x, y]; }
     }
-    return base + best;
+    return best;
   }
   // 控への無いノードのあるランが、変換した後の字の写しなら、元の字を配り直す
   const known = (r) => r.nodes.every((nd) => ORIGINAL.has(nd) && !GUESSED.has(nd));
@@ -299,16 +348,19 @@ function seikanaContent(framed, late) {
     if (parts.length === r.nodes.length && parts.every((p, i) => p[0] === r.nodes[i].nodeValue)) r.strings = parts.map((p) => p[1]);
     else {                                             // 切れ目が違ふ(検索語に印を付けた頁など)
       const was = parts.map((p) => p[1]).join("");
+      const place = places(parts);
       let at = 0, from = 0;
       r.strings = r.nodes.map((nd, i) => {
         at += nd.nodeValue.length;
         const a = from;
-        from = i === r.nodes.length - 1 ? was.length : Math.max(a, place(parts, at));
+        from = i === r.nodes.length - 1 ? was.length : place(at);
         return was.slice(a, from);
       });
     }
     r.nodes.forEach((nd, i) => { ORIGINAL.set(nd, r.strings[i]); WRITTEN.set(nd, nd.nodeValue); });
   }
+  // 変体仮名だけの字で、控へにも無ければ、頁が自分で書いた字なので、変へない
+  function foreign(r) { const s = shown(r.nodes); return font.has(s) && !/[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/.test(s) && !COPIES.get(s) && !known(r); }
   // ルビの読み(rt の中のテキストノード)の親文字。読みの歴史的仮名は親文字で決まる(学校《がっこう》→ がくかう)。
   //   <ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>          → 東京
   //   <ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>                      → 東 / 京(直前の rt より後ろ)
@@ -374,13 +426,15 @@ function seikanaContent(framed, late) {
 
   async function process(root) {
     if (!root) return;
-    const { runs, rtNodes } = build(root);
+    let { runs, rtNodes } = build(root);
+    // 元テキストを記録(初回のみ)
+    borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
+    for (const r of runs) restore(r);
+    runs = runs.filter((r) => !foreign(r));
     if (!runs.length && !rtNodes.length) { font.strip(root); if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
     if (weigh(runs, root)) { held = false; if (root !== document.body) return process(document.body); }
 
-    // 元テキストを記録(初回のみ)
-    borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
-    for (const r of runs) { restore(r); r.nodes.forEach((nd, i) => { if (!ORIGINAL.has(nd)) { ORIGINAL.set(nd, r.strings[i]); if (r.strings[i] !== nd.nodeValue) WRITTEN.set(nd, nd.nodeValue); } }); }
+    for (const r of runs) r.nodes.forEach((nd, i) => { if (!ORIGINAL.has(nd)) { ORIGINAL.set(nd, r.strings[i]); if (r.strings[i] !== nd.nodeValue) WRITTEN.set(nd, nd.nodeValue); } });
     const bases = rtNodes.map((nd) => rubyBase(nd)), key = (i, s) => bases[i] + "\0" + s;       // 読みの控へは、親文字と組で
     borrow(rtNodes.map((nd, i) => ORIGINAL.has(nd) ? null : key(i, nd.nodeValue)).filter(Boolean));
     rtNodes.forEach((nd, i) => {
@@ -412,7 +466,7 @@ function seikanaContent(framed, late) {
     // 待つ間に頁が書き換へた所には書かない(observer が拾つて変換し直す)
     const same = (nd, s) => source(nd) === s;
     stopObserving();
-    if (hentaigana && own === null) own = font.has(document.body.textContent);
+    if (hentaigana && own === null) own = texts([document.body]).some((n) => font.has(source(n)));      // 枠では、外の頁から写した字(restore)を数へない
     const done = [], wrote = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
@@ -495,7 +549,7 @@ function seikanaContent(framed, late) {
     }
     const lost = runs.filter((r) => { r.strings = r.nodes.map(source); return !known(r) && JP_RE.test(shown(r.nodes)); });
     borrow(lost.map((r) => shown(r.nodes)));
-    for (const r of lost) { restore(r); r.nodes.forEach((n, i) => { if (r.strings[i] !== n.nodeValue) { ORIGINAL.set(n, r.strings[i]); WRITTEN.set(n, n.nodeValue); back.push(n); } }); }
+    for (const r of lost) { restore(r); if (!foreign(r)) r.nodes.forEach((n, i) => { if (r.strings[i] !== n.nodeValue) { ORIGINAL.set(n, r.strings[i]); WRITTEN.set(n, n.nodeValue); back.push(n); } }); }
     if (!back.length) return;
     const on = !!observer;
     stopObserving();
