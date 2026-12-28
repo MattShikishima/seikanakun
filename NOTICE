@@ -131,6 +131,20 @@ This add-on bundles and/or derives from the following works:
    - License: SIL Open Font License 1.1 (licenses/OFL-1.1.txt). The font files
      stay under this licence. Noto is a trademark of Google Inc.
 
+12. Choice of hentaigana (the tables in src/engine/hentai.js, since 0.15.0)
+   - The tables were written by this project after published counts; the
+     papers are listed in docs/engine.md. The style 江戸風 follows counts made
+     by this project from two data sets, which are not bundled or
+     redistributed:
+     - Center for Open Data in the Humanities (CODH), Kuzushiji dataset:
+       『日本古典籍くずし字データセット』（国文研ほか所蔵／CODH加工）
+       doi:10.20676/00000340, https://codh.rois.ac.jp/char-shape/
+       (CC BY-SA 4.0)
+     - Atkins, Chau and Zeng, Fukakusa (University of Washington), v1.0.0,
+       https://github.com/zengrf/fukakusa-ocr (labels CC BY-SA 4.0)
+   - The table of parent kanji (字母) follows lists of the National Institute
+     for Japanese Language and Linguistics and others; see docs/engine.md.
+
 The test file data/kana-words.jsonl.gz (in the repository only, not in the
 released packages) consists of lines from public-domain Aozora Bunko texts
 with one word rewritten in kana; the expected spellings come from the word

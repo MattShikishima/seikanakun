@@ -203,6 +203,8 @@ Firefox のリーダー表示にはこのフォントを渡せず、濁点がず
   ICOT/NAIST 由来の BSD 系ライセンス。いずれも再配布可・要表示（全文は `NOTICE` の終わりと `licenses/`）。
 * **`src/fonts/`（変体仮名の小さいフォント）**：Noto Serif Hentaigana（The Noto Project Authors）から 33 字と濁点・半濁点を抜いたもの（太さ 3 つ、合わせて 26KB）。
   **SIL Open Font License 1.1**（`licenses/OFL-1.1.txt`）。
+* **変体仮名の選び方（`src/engine/hentai.js`）**：論文に載っている数と、自分で数えた数から作った。江戸風の数は、『日本古典籍くずし字データセット』（国文研ほか所蔵／CODH加工、
+  doi:10.20676/00000340）に、ワシントン大学の Fukakusa（Atkins・Chau・Zeng）が付けた字母の札による（どちらも CC BY-SA 4.0）。データそのものは入れていない。[出どころの一覧](docs/engine.md#変体仮名)。
 * **`src/engine/dict.js`・`data/wikt.json`（Wiktextract 由来）**：英語版 Wiktionary を
   [kaikki.org](https://kaikki.org)（Wiktextract）で機械可読化したものから抽出。
   **CC BY-SA 4.0**（表示＋継承）。したがって:
