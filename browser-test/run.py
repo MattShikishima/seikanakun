@@ -443,6 +443,10 @@ def web(b, url, out):
     def conv(t, want): b.page(t, "button.click()"); wait(lambda: got(t) == want, 30); return got(t)
     T = opened(); out.ok("初めの設定は「標準」", state(T), ["standard", "", True, True]); put(T, "台風の話を、もう一度聞いた。"); out.ok("標準", conv(T, "颱風の話を、もう一度聞いた。"), "颱風の話を、もう一度聞いた。")
     put(T, W); pick(T, "hentaigana", "meiji"); wait(lambda: got(T) == V, 10); time.sleep(.8); out.ok("変体仮名", [got(T), seen(T)], [V, True]); pick(T, "hentaigana", ""); wait(lambda: got(T) == W, 10); out.ok("変体仮名をやめる", got(T), W)
+    # もとの漢字。読み仮名を添へた文も出て、やめれば消える。変体仮名のフォントは使はない
+    J = "雨加降礼波、私波家仁居太。\n\n以以天无幾。"; read = lambda t: b.page(t, "const q = (s) => document.querySelector(s); return [q('#reading').hidden, [...q('#ruby').children].map((d) => [...d.childNodes].map((n) => n.nodeType === 3 ? n.data : [...n.querySelectorAll('rt')].map((r) => r.previousSibling.data + r.textContent).join('')).join('|')).join('/')]")
+    put(T, W + "\n\nいい天気。".replace("天気", "てんき")); b.page(T, "document.getElementById('odoriji').checked = true"); pick(T, "hentaigana", "jibo"); wait(lambda: got(T) == J, 10); out.ok("もとの漢字", [got(T), read(T)], [J, [False, "雨|加が|降|礼れ波ば|、私|波は|家|仁に|居|太た|。//以い以い天て无ん幾き|。"]])
+    b.page(T, "document.getElementById('odoriji').checked = false"); put(T, W); pick(T, "hentaigana", ""); wait(lambda: got(T) == W, 10); out.ok("もとの漢字をやめる", [got(T), read(T)], [W, [True, ""]])
     # 「戻る」で、欄の印と説明が食ひ違はない(Chrome は、頁の仕事の後に欄を戻す)
     pick(T, "preset", "prewar"); pick(T, "hentaigana", "meiji"); time.sleep(.5); b.nav(T, url + "blank.html"); time.sleep(1); b.back(T); time.sleep(1.5); ready(T)
     out.ok("戻つた時", state(T), ["prewar", "meiji", True, True]); put(T, W); out.ok("戻つた後の変換", [conv(T, V), wait(lambda: seen(T), 5) and True], [V, True]); b.close_tab(T)
@@ -451,6 +455,7 @@ def web(b, url, out):
     # この頁でも拡張機能が働く時。設定の画面で変へても、出力欄の目印を取らない
     P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: [] }).then(() => 1)"); T = opened(); time.sleep(1.5); put(T, W); pick(T, "hentaigana", "meiji"); conv(T, V); time.sleep(1); b.close_tab(P); P = b.popup(); b.front(T); time.sleep(.5)
     for v in ("meiji", ""): b.ext(P, picked(v)); time.sleep(1.5); out.ok(f"設定の画面で「{v or '使はない'}」にした後の出力欄", [got(T), seen(T)], [V, True])
+    pick(T, "hentaigana", "jibo"); wait(lambda: not read(T)[0], 10); time.sleep(1.5); out.ok("もとの漢字の読みを、拡張機能が変へない", read(T)[1], "雨|加が|降|礼れ波ば|、私|波は|家|仁に|居|太た|。")
 
 
 def no_signs(tmp):
