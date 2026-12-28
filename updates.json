@@ -13,9 +13,9 @@
           }
         },
         {
-          "version": "0.14.0",
-          "update_link": "https://github.com/MattShikishima/seikanakun/releases/download/v0.14.0/seikanakun-0.14.0.xpi",
-          "update_hash": "sha256:df15866a821d1bc5601d753565a516a133616b20b0bc1eed7e582b1f4afba7ba",
+          "version": "0.15.0",
+          "update_link": "https://github.com/MattShikishima/seikanakun/releases/download/v0.15.0/seikanakun-0.15.0.xpi",
+          "update_hash": "sha256:f2e5625c26ee96255832323848d6ad874b769b671c2caa8dc5b902932c3ae1b7",
           "applications": {
             "gecko": {
               "strict_min_version": "153.0"
