@@ -434,19 +434,69 @@ loadTokenizer(engine, async (err, tok) => {
   ];
   run("変体仮名: 明治風", HEN, (s) => SK.convert(s, tok, false, true, { ...DEF, hentaigana: "meiji" }));
   run("変体仮名: 元の仮名に戻す", HEN.map(([s]) => [s, SK.convert(s, tok, false, true, DEF)]), (s) => SK.hentaiPlain(SK.convert(s, tok, false, true, { ...DEF, hentaigana: true })));      // true: 0.13.0 までに保存した設定
+  // ほかの書き方(0.15.0)。は を わ と読むか は と読むか・文節の本当の頭か(だもん・勉強する・じ|ぶん は頭でない)・三か月 は変えない・分からない は は変えない
+  const HENS = {
+    edo: [
+      ["もう春だから、わたしはさくらを見に行きました。", "𛃚う春𛁠゙𛀚ら、𛄌𛁠し𛂞さくらを見𛂌行きまし𛁠。"],
+      ["おはようございます。ほうがく科の方は、こちらへ。", "お𛂦やうございま𛁏。𛂦う𛀚゙く科の方𛂞、こちらへ。"],
+      ["変わらないほうがいい。おこなおうと思わない。", "変𛂞ら𛂂い𛂦う𛀚゙いい。おこ𛂂𛂞うと思𛂞𛂂い。"],
+      ["ばかり言わずに、行けばいい。いっぱいしっぽをふる。", "𛂦゙𛀚り言𛂞𛁏゙𛂌、行け𛂞゙いい。いつ𛂦゚い𛁈つ𛃀゚をふる。"],
+      ["しょうがないので、しょうゆを買った。しばらくする。勉強した。", "𛁈やう𛀚゙𛂂いので、𛁈やう𛃥を買つ𛁠。𛁈𛂦゙らく𛁏る。勉強し𛁠。"],
+      ["だって、好きなんだもん。いい子なんですもの。富んだものは少ない。", "𛁠゙つて、好き𛂂ん𛁠゙もん。いい子𛂂んで𛁏もの。富ん𛁠゙𛃚の𛂞少𛂂い。"],
+      ["思うものもある。つもりもない。子どもと、贈りものとおもちゃ。", "思ふ𛃚のもある。つ𛃚りも𛂂い。子どもと、贈り𛃚のとお𛃚ちや。"],
+      ["山やら川やらの、鳥のような話。やはり、やめる。本や紙。ややこしい。", "山𛃝ら川𛃝らの、鳥の𛃝う𛂂話。𛃝𛂦り、𛃝める。本や紙。𛃝やこしい。"],
+      ["はい、はい。あははは！わっはっは。「は、はい」", "𛂦い、𛂦い。あ𛂦𛂦𛂦！𛄌つ𛂦つ𛂦。「𛂦、𛂦い」"],
+      ["iPhone は 最高。iPhone は最高。しろい はこが ある。それはね、花だ。", "iPhone 𛂞 最高。iPhone 𛂞最高。𛁈ろい はこ𛀚゙ ある。それはね、花𛁠゙。"],
+      ["三か月かかった。四か国を回る。書きかけのおかわり。", "三か月か𛀚つ𛁠。四か国を回る。書き𛀚けのお𛀚𛂞り。"],
+      ["忘れてたって、いい。青は好きやった。じぶんのかばんとじかん。", "忘れて𛁠つて、いい。青𛂞好きやつ𛁠。じぶんのか𛂦゙んとじかん。"],
+      ["彼は何も云はないと思はれる。変はるものだといふ。やはり行はう。", "彼𛂞何も云𛂞𛂂いと思𛂞れる。変𛂞る𛃚の𛁠゙といふ。𛃝𛂦り行𛂞う。"],
+      ["さいはひ、はひる所がある、といふ。現はれてゐる。もはや来ない、といふ。", "さい𛂞ひ、𛂦ひる所𛀚゙ある、といふ。現𛂞れてゐる。𛃚はや来𛂂い、といふ。"],
+      ["学がくずれる。がくがく。ぶつかる。", "学𛀚゙くづれる。𛀚゙く𛀚゙く。ぶつ𛀚る。"]
+    ],
+    kirishitan: [
+      ["もう春だから、わたしはさくらを見に行きました。", "もう春𛁠゙𛀚ら、わ𛁠し𛂞さくらを見𛂌行きまし𛁠。"],
+      ["りんごをたべる。それはそうだ。つづきを言えばいい。", "𛃶んごをたべる。そ𛄀𛂞さう𛁠゙。つ𛁭゙きを言へ𛂦゙いい。"],
+      ["じぶんのかばんを、しばらく友だちにあずける。おかわりがある。", "𛁈゙ぶんのか𛂦゙んを、𛁈𛂦゙らく友𛁠゙ち𛂌あ𛁭゙ける。お𛀚𛂞𛃶がある。"],
+      ["ただし、忘れた。勉強した。だから、ほうきはいる。", "た𛁠゙し、忘𛄀𛁠。勉強し𛁠。𛁠゙𛀚ら、𛂦うき𛂞ゐる。"]
+    ],
+    heian: [
+      ["もう春だから、わたしはさくらを見に行きました。", "もう春𛁠゙𛀚ら、わ𛁠しはさくらを見𛂌行𛀦まし𛁠。"],
+      ["かれがきた。書きかけのおかわり。すずしい。にぎやかだ。", "かれ𛀚゙𛀦𛁠。書𛀦𛀚けのお𛀚はり。𛁏𛁏゙しい。𛂌𛀦゙や𛀚𛁠゙。"]
+    ],
+    teika: [
+      ["もう春だから、わたしはさくらを見に行きました。", "𛃙う春𛁠゙𛀚ら、わ𛁠し𛂦𛀾くらを見𛂌行き𛃂し𛁠。"],
+      ["まだまだ、ふとつかれる。すぐ勉強する。つもりだ。さて、さようなら。", "𛃅𛁠゙𛃂𛁠゙、𛂲と𛁭𛀚れる。𛁏ぐ勉強する。𛁭も𛃲𛁠゙。𛀾て、𛀾やう𛂁ら。"],
+      ["だって、好きなんだもん。旅のものだ。たぶんたのしいそうだ。", "𛁞゙つて、好き𛂁ん𛁠゙もん。旅の𛃙の𛁠゙。𛁞ぶん𛁞のしいさう𛁠゙。"],
+      ["けさ、おきた。それはそうだ。りんごをなげる。友だちさんがいるそうだ。", "𛀳さ、𛀕き𛁠。𛁚れ𛂦𛀾う𛁠゙。𛃲んごを𛂁𛀳゙る。友𛁠゙ちさん𛀚゙ゐるさう𛁠゙。"],
+      ["彼は云ふ。さうなつては、ちよつと困る、と云ふ。", "彼𛂦云ふ。𛀾う𛂁つて𛂦、ちよつと困る、と云ふ。"],
+      ["忘れてたって、いい。ってことは、だめ。言わせていただく。", "忘れて𛁠つて、いい。つてこと𛂦、𛁞゙め。言𛂦せてい𛁠𛁠゙く。"]
+    ],
+    tosa: [
+      ["もう春だから、わたしはさくらを見に行きました。", "もう春𛁠゙𛀚ら、わ𛁠しは𛁁くら𛄗見𛂌行𛀦まし𛁠。"],
+      ["三か月かかった。がっかりだ。すずしいきせつを、さがす。", "三か月𛀚𛀚つ𛁠。𛀚゙つ𛀚り𛁠゙。𛁍𛁍゙しい𛀦せつ𛄗、𛁁𛀚゙𛁍。"]
+    ],
+    soseki: [
+      ["もう春だから、わたしはさくらを見に行きました。", "もう春𛁠゙𛀙ら、わ𛁠しはさくらを見に行きまし𛁠。"],
+      ["三か月かかった。がっかりだ。ただ、なかなかだ。", "三か月𛀙𛀙つ𛁠。𛀙゙つ𛀙り𛁠゙。𛁠𛁠゙、𛂁𛀙𛂁𛀙𛁠゙。"]
+    ]
+  };
+  for (const [name, list] of Object.entries(HENS)) run("変体仮名: " + name, list, (s) => SK.convert(s, tok, false, true, { ...DEF, hentaigana: name }));
+  // どの書き方でも、字を元の仮名に戻せば、設定の無い時と同じ
+  for (const name of Object.keys(SK.HENTAI)) run(`変体仮名: 元の仮名に戻す(${name})`, HEN.concat(...Object.values(HENS)).map(([s]) => [s, SK.convert(s, tok, false, true, DEF)]), (s) => SK.hentaiPlain(SK.convert(s, tok, false, true, { ...DEF, hentaigana: name })));
   run("変体仮名: 知らない書き方と、設定の無い時", [["彼は東京に行く。"]], (s) => (SK.convert(s, tok, false, true, { hentaigana: "edo?" }) === s ? SK.convert(s, tok, false, true, { hentaigana: "" }) : "変わった"));
   run("変体仮名+ほかの書き方", [["ただ、ここには、しみじみ、かかる。", "たゞ、こゝ𛂌𛂞、𛁈み〴〵、かゝる。"], ["そのことは東京より静かだ。", `その${KOTO}𛂞東京ゟ靜𛀚だ。`], ["基礎編は台風の話が中心だ。", "基礎篇𛂞颱風の話𛀚゙中心だ。"]],
     (s) => SK.convert(s, tok, true, true, { ...DEF, kyuji: true, oldwords: true, ligature: true, hentaigana: "meiji" }));
   {
     // 字を割らない: 文を乱数でノードに切っても、ノードごとに、字を戻せば設定の無い時と同じ。サロゲート対も、濁点(U+3099)の前も割れない。訳の色の所も正しい
     let seed = 20261227; const rnd = (k) => (seed = (seed * 1103515245 + 12345) % 2147483648) % k;
-    const src = HEN.map(([s]) => s).concat(ODORIJI.map(([s]) => s), FALLBACK.map(([s]) => s)).filter((s) => s.length > 3), bad = [];
-    for (const [od, st] of [[false, DEF], [true, DEF], [true, { ...DEF, kyuji: true, oldwords: true, common: true, ligature: true }]]) for (const s of src) {
+    const src = HEN.concat(...Object.values(HENS)).map(([s]) => s).concat(ODORIJI.map(([s]) => s), FALLBACK.map(([s]) => s)).filter((s) => s.length > 3), bad = [];
+    for (const [od, st] of [[false, DEF], [true, DEF], [true, { ...DEF, kyuji: true, oldwords: true, common: true, ligature: true }]]) for (const [at, s] of src.entries()) {
+      const hentaigana = Object.keys(SK.HENTAI)[at % 7];
       const now = Array.from(s), nodes = [];
       while (now.length) nodes.push(now.splice(0, 1 + rnd(6)).join(""));
       n++;
-      const a = SK.convertRun(nodes, tok, od, true, st), e = SK.explainRun(nodes, tok, od, true, { ...st, hentaigana: "meiji" }), b = e.out;
-      if (b.some((x, i) => !x.isWellFormed() || x[0] === "\u3099" || SK.hentaiPlain(x) !== a[i]) || (!od && b.join("") !== SK.convert(s, tok, false, true, { ...st, hentaigana: "meiji" }))
+      const a = SK.convertRun(nodes, tok, od, true, st), e = SK.explainRun(nodes, tok, od, true, { ...st, hentaigana }), b = e.out;
+      if (b.some((x, i) => !x.isWellFormed() || /^[\u3099\u309A]/.test(x) || SK.hentaiPlain(x) !== a[i]) || (!od && b.join("") !== SK.convert(s, tok, false, true, { ...st, hentaigana }))
         || e.marks.some((m) => { const x = SK.hentaiPlain(b[m.seg].substr(m.at, m.len)); return !x.isWellFormed() || (m.len && !od && !m.to.includes(x)); })) bad.push(nodes.join("|") + " → " + b.join("|"));
     }
     for (const x of bad.slice(0, 5)) fails.push("[変体仮名: 割れたノード] " + x);
@@ -1622,9 +1672,10 @@ loadTokenizer(engine, async (err, tok) => {
     }
     // 変体仮名は、どの書き方とも組み合わせられる: どの書き方でも例文が変わり、設定の名前は engine/hentai.js の表と同じで、0.13.0 までの true は明治風
     const H = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ HENTAI, hentaiOf })");
-    for (const [p, { on }] of Object.entries(P.PRESETS)) for (const h of Object.keys(H.HENTAI)) {
-      const o = { model: true, names: true, ...Object.fromEntries(on.map((k) => [k, true])), hentaigana: h }; n++;
-      if ((conv(o) !== conv({ ...o, hentaigana: "" })) !== !!h) fails.push(`[設定画面の例文] ${p} の変体仮名「${h}」`);
+    for (const [p, { on }] of Object.entries(P.PRESETS)) {
+      const o = { model: true, names: true, ...Object.fromEntries(on.map((k) => [k, true])) }, names = Object.keys(H.HENTAI), outs = names.map((h) => conv({ ...o, hentaigana: h })); n++;
+      const same = names.filter((h, i) => outs.indexOf(outs[i]) !== i);                              // どの二つも、例文で違って見える
+      if (same.length) fails.push(`[設定画面の例文] ${p} の変体仮名「${same}」が、ほかと同じ`);
     }
     for (const [v, want] of [[true, "meiji"], [false, ""], [undefined, ""], ["meiji", "meiji"], ["toString", ""], [1, ""]]) { n++; if (H.hentaiOf(v) !== want || SK.hentaiStyle(v) !== want) fails.push(`[変体仮名の設定の値] ${v} → ${H.hentaiOf(v)}・${SK.hentaiStyle(v)}`); }
     for (const f of ["src/popup.html", "index.html"]) { n++; const got = [...fs.readFileSync(path.join(__dirname, f), "utf8").matchAll(/name="hentaigana" value="([^"]*)"/g)].map((m) => m[1]); if (JSON.stringify(got) !== JSON.stringify(["", ...Object.keys(SK.HENTAI)]) || JSON.stringify(Object.keys(H.HENTAI)) !== JSON.stringify(got)) fails.push(`[変体仮名の選び方] ${f} ${got}`); }
@@ -1659,10 +1710,12 @@ loadTokenizer(engine, async (err, tok) => {
   // 変体仮名の字と書き方の一覧は、別々の所に書いてある: 規則(hentai.js)・フォント(signfont.js・hentaigana.py)・画面
   {
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8"), hex = (c) => c.codePointAt(0).toString(16).toUpperCase(), list = (a) => [...new Set(a)].sort().join();
-    const used = list(Object.values(SK.HENTAI).flatMap((S) => Object.values(S).map(([c]) => hex(c))));
-    const js = list([.../SIGNS = \[([^\]]*)\]/.exec(read("src/signfont.js"))[1].matchAll(/\\u\{(\w+)\}/g)].map((m) => m[1])), py = list([.../SIGNS = \[([^\]]*)\]/.exec(read("train/hentaigana.py"))[1].matchAll(/0x(\w+)/g)].map((m) => m[1]));
+    const base = (k) => k.normalize("NFD")[0], rows = Object.values(SK.HENTAI).flatMap((S) => Object.entries(S).flatMap(([k, T]) => (typeof T === "string" ? [T] : Object.values(T)).filter(Boolean).map((c) => base(k) + hex(c))));
+    const used = list(rows), codes = list(rows.map((x) => x.slice(1)));                          // 仮名と字の組。一つの字は、どの書き方でも同じ仮名(でないと、元の仮名に戻せない)
+    const js = list([...(/SIGNS = "([^"]*)"/.exec(read("src/signfont.js")) || ["", ""])[1].matchAll(/([ぁ-ゖ])([^ぁ-ゖ])/gu)].map((m) => m[1] + hex(m[2]))), py = list([...(/SIGNS = "([^"]*)"/.exec(read("train/hentaigana.py")) || ["", ""])[1].matchAll(/[\u{1B001}-\u{1B11E}]/gu)].map((m) => hex(m[0])));
+    n++; if (used.split(",").length !== codes.split(",").length) fails.push(`[変体仮名の一覧] 二つの仮名に使ふ字がある: ${used}`);
     const styles = list(["", ...Object.keys(SK.HENTAI)]), shown = (f, re) => list([...read(f).matchAll(re)].map((m) => m[1]));
-    for (const [name, got, want] of [["signfont.js の字", js, used], ["hentaigana.py の字", py, used], ["popup.html の書き方", shown("src/popup.html", /name="hentaigana" value="(\w*)"/g), styles], ["index.html の書き方", shown("index.html", /name="hentaigana" value="(\w*)"/g), styles],
+    for (const [name, got, want] of [["signfont.js の字", js, used], ["hentaigana.py の字", py, codes], ["popup.html の書き方", shown("src/popup.html", /name="hentaigana" value="(\w*)"/g), styles], ["index.html の書き方", shown("index.html", /name="hentaigana" value="(\w*)"/g), styles],
       ["presets.js の書き方", list(Object.keys(new Function(read("src/presets.js") + "; return HENTAI")())), styles]]) { n++; if (got !== want) fails.push(`[変体仮名の一覧] ${name}: ${got}(hentai.js は ${want})`); }
   }
   // 配る物に要る許諾の文が揃っているか(IPADIC の文は 0.13.0 まで抜けていた)

@@ -1,7 +1,6 @@
-// hentai.js — 変体仮名: 当時の活字の使い分けで、助詞と、文節の中の位置から字体を選ぶ(設定。書き方とは別に選ぶ)
+// hentai.js — 変体仮名: 昔の本や写本の使い分けで、語の中の位置・助詞かどうか・は の読みから字体を選ぶ(設定。書き方とは別に選ぶ)
 //
-//   明治風: 助詞の は → 𛂞・ば → 𛂞゙・に → 𛂌、文節の頭の し → 𛁈(する の し は除く)、文節の頭でない か・が → 𛀚・𛀚゙。
-//   字と所は、下の表 STYLES に書き方ごとに一つずつ。設定は書き方の名前を持つので、足す時は表を足す。出どころは docs/engine.md「変体仮名」。
+//   書き方ごとの字と所は、下の表 STYLES にある。設定は書き方の名前を持つので、足す時は表を足す。どの字を選んだか、その数と出どころは docs/engine.md「変体仮名」。
 //
 //   綴りは変えない(は を は の別の字体で書くだけ)。それで、既に歴史的仮名遣いの文(keep)でも使う。HIST_MARK に掛からない旧仮名の文は半分ほどあり、
 //   keep だけを残すと、旧仮名の頁が半分だけ変わる。そのために、解析器が 買|は|ない と切る語の は を助詞と取り違えない見張り(inWord)が要る。
@@ -12,16 +11,57 @@
 "use strict";
 (function () {
   const SK = (globalThis.SK = globalThis.SK || {});
-  const DAKU = "\u3099", own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-  // 仮名 → [字, 所]。particle = 助詞の は・ば と、助詞・副詞の終わりの に / head = 文節の頭 / inner = 文節の頭でない所(か は、複合語の後の語の頭も除く)
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // 仮名 → 字(どこでも)か、{ 所: 字 }。無い所と "" は、ふつうの仮名。
+  //   head = 文節の頭 / joint = 複合語の後の語の頭(立ち|かける) / inner = 頭でない所 / end = 語の終わり / particle = 助詞・助動詞(は・ば・に は、助詞と、副詞などの終わり)
+  //   wa・ha = 助詞でない は・ば を、わ・お と読むか(変はる・行はう)、は・ほ と読むか(はな・はう)。どちらか分からなければ、ふつうの仮名
+  //   joint・end・particle が無ければ inner を見る。濁点・半濁点の仮名は、自分の行が無ければ、清音の行の字に点を付ける。{} はふつうの仮名のまま
   const STYLES = SK.HENTAI = {
-    meiji: {
-      "は": ["\u{1B09E}", "particle"], "ば": ["\u{1B09E}" + DAKU, "particle"], "に": ["\u{1B08C}", "particle"],      // 𛂞(八)・𛂌(爾)
-      "し": ["\u{1B048}", "head"], "か": ["\u{1B01A}", "inner"], "が": ["\u{1B01A}" + DAKU, "inner"]                  // 𛁈(志)・𛀚(可)
-    }
+    // 土左日記風: 貫之の土左日記(935 年ごろ)。どこでも同じ字
+    tosa: { "か": "𛀚", "き": "𛀦", "さ": "𛁁", "す": "𛁍", "た": "𛁠", "に": "𛂌", "を": "𛄗" },
+    // 平安風: 11 世紀の消息と高野切
+    heian: { "か": { inner: "𛀚" }, "き": "𛀦", "す": "𛁏", "た": "𛁠", "に": "𛂌" },
+    // 定家風: 藤原定家の自筆の近代秀歌(13 世紀の初め)
+    teika: {
+      "お": "𛀕", "か": { inner: "𛀚" }, "け": "𛀳", "さ": { head: "𛀾" }, "し": { head: "𛁈" }, "す": { head: "𛁏" }, "そ": "𛁚", "た": { head: "𛁞", inner: "𛁠" }, "つ": { head: "𛁭" },
+      "な": "𛂁", "に": "𛂌", "は": "𛂦", "ふ": { head: "𛂲" }, "ま": { head: "𛃅", inner: "𛃂" }, "も": { head: "𛃙" }, "り": "𛃲"
+    },
+    // キリシタン版風: 国字本の どちりいなきりしたん(1591)と ばうちずもの授けやう(1593)
+    kirishitan: {
+      "か": { inner: "𛀚" }, "が": {}, "し": { head: "𛁈" }, "た": { inner: "𛁠" }, "だ": "𛁠", "つ": {}, "づ": "𛁭", "に": "𛂌", "は": { particle: "𛂞", wa: "𛂞", ha: "𛂦" }, "ば": "𛂦", "り": "𛃶", "れ": "𛄀"
+    },
+    // 江戸風: 後期の小説の版本(1790〜1838)。も の字(𛃚)は、細い も の代わり
+    edo: {
+      "か": { inner: "𛀚" }, "が": "𛀚", "し": { head: "𛁈" }, "じ": {}, "す": "𛁏", "た": "𛁠", "な": "𛂂", "に": "𛂌", "は": { particle: "𛂞", wa: "𛂞", ha: "𛂦" }, "ほ": "𛃀",
+      "み": "𛃉", "も": { head: "𛃚", inner: "𛃚", end: "", particle: "" }, "や": { head: "𛃝", joint: "", inner: "", word: "𛃝" }, "ゆ": "𛃥", "わ": "𛄌"
+    },
+    // 明治風: 明治 20 年前後の活字の本
+    meiji: { "か": { inner: "𛀚", joint: "" }, "が": { inner: "𛀚" }, "し": { head: "𛁈" }, "じ": {}, "に": { particle: "𛂌" }, "は": { particle: "𛂞" }, "ぱ": {} },
+    // 漱石風: 夏目漱石の自筆の「心」(1914)
+    soseki: { "か": "𛀙", "た": "𛁠", "な": "𛂁" }
   };
   // 設定の値 → 書き方の名前(無ければ "")。0.13.0 までの「助詞を変体仮名で書く」(true)は明治風
   SK.hentaiStyle = (v) => (v === true ? "meiji" : typeof v === "string" && own(STYLES, v) ? v : "");
+
+  // 表を、仮名(濁点・半濁点の仮名も)→ { 所: 書く字 } にする
+  const MARKS = new Map(), VOICED = "がかぎきぐくげけごこざさじしずすぜせぞそだたぢちづつでてどとばはびひぶふべへぼほ", HALF = "ぱはぴひぷふぺへぽほ";      // 濁点の仮名 → [清音, 点]
+  for (const [l, m] of [[VOICED, "\u3099"], [HALF, "\u309A"]]) for (const x of l.match(/../g)) MARKS.set(x[0], [x[1], m]);
+  const READY = new Map();
+  function rules(name) {
+    if (!name || READY.has(name)) return READY.get(name) || null;
+    const S = STYLES[name], kana = {};
+    const add = (k, row, mark) => {
+      const T = typeof row === "string" ? { "*": row } : row, r = {};
+      for (const [w, c] of Object.entries(T)) r[w] = c && c + mark;
+      if (Object.values(r).some(Boolean)) kana[k] = r;
+    };
+    for (const k of Object.keys(S)) if (!MARKS.has(k)) add(k, S[k], "");
+    for (const [k, [base, mark]] of MARKS) if (own(S, k) || own(S, base)) add(k, own(S, k) ? S[k] : S[base], mark);
+    const R = { kana, some: new RegExp("[" + Object.keys(kana).join("") + "]"), wide: name !== "meiji" };      // wide: 明治風に無い所(どの仮名の頭も・は の読み)を見るか
+    READY.set(name, R);
+    return R;
+  }
+  const signAt = (T, w) => (own(T, w) ? T[w] : /^(joint|end|particle)$/.test(w) && own(T, "inner") ? T.inner : T["*"]) || 0;
 
   const JP = /[\p{L}\p{N}々〆ー]/u;
   // 句の頭(行の頭・空き・読点や開く括弧の後)。ここの 1 字の「助詞」は、助詞ではなく語の切れ端のことが多い(にじ・はこ・分かち書きの文)。閉じる括弧や % の後は助詞
@@ -80,6 +120,71 @@
     return ((STEM.test(w) || KSTEM.test(b)) && TAIL.test(a)) || ((ara || RU_STEM.test(w)) && RU.test(a)) || ((ara || SU_STEM.test(w)) && SU.test(a)) || hit(WORDS, s, b.length) || (old && hit(WORDS_OLD, s, b.length));
   }
 
+  const WORDS_WA = /[現表顕顯労勞捕囚]は[らりるれつさしすせ]|計は[らりるれつ]|(?:いた|とら|つくろ)は[らりるれつ]|あらは[らりるれさしすせに]|[想思]は(?:せ|つし)|からかは|(?<=[もてでくや])こは[いくがさ]/gu;
+  // 旧仮名の は を、わ と読むか(思はず・変はる・すなはち)。はひる・ふくらはぎ・あさはか・やはり などは ha と読む
+  function readsWa(ps, n, i) {
+    const b = (near(ps, n, -1) + ps[n].conv.slice(0, i)).slice(-4), a = (ps[n].conv.slice(i + 1) + near(ps, n, 1)).slice(0, 4), w = /[\p{Script=Han}々]$/u.test(b) ? b.slice(-1) : "", s = b + "は" + a;
+    if ((/^[ひぎ]/.test(a) && !/い$/.test(b)) || (/あさ$/.test(b) && /^か/.test(a)) || (/や$/.test(b) && /^り/.test(a))) return false;
+    const ara = /(?:まぎら|あら)$/.test(b);
+    return (((w && STEM.test(w)) || KSTEM.test(b)) && (TAIL.test(a) || a[0] === "う")) || ((ara || (w && RU_STEM.test(w))) && RU.test(a)) || ((ara || (w && SU_STEM.test(w))) && SU.test(a)) || hit(WORDS, s, b.length) || hit(WORDS_OLD, s, b.length) || hit(WORDS_WA, s, b.length);
+  }
+  // 助詞でない は・ば の読み。"wa"(かはる・行はう)・"ha"(はな・はう・ばかり)・""(分からない)。今の綴りから変えた字なら、元の字で決まる
+  function reading(ps, n, i, st) {
+    const p = ps[n], c = p.conv, k = c[i], s = p.t.surface_form, was = s.length === c.length ? s[i] : s.includes(k) ? k : /[わお]/.test(s) ? "わ" : /[ほぼ]/.test(s) ? "ほ" : "";
+    if (was !== k) return /[わお]/.test(was) ? "wa" : /[ほぼ]/.test(was) ? "ha" : "";
+    if (k !== "は") return "ha";
+    if (readsWa(ps, n, i)) return "wa";
+    const q = ps[n - 1], b = i ? c[i - 1] : q ? q.conv.slice(-1) : "", joined = !!q && JP.test(q.t.surface_form), next = ps[n + 1] ? ps[n + 1].conv[0] : "";
+    // 助詞の は か、は で始まる語か、分からない所は変えない(ふつうの仮名のまま)。ははは・お|は|なし・「は、はい」は ha
+    if (c === "は" && (joined ? !/[はっつお]/.test(b) && next !== "は" : !!q && p.t.pos === "助詞" && /[\s\u3000]$/.test(q.t.surface_form))) return "";
+    if (i === 0 && joined && /^は[^あいうずつはるん]$/.test(c) && !(q.t.pos === "助詞" && !/[はにとてで]$/.test(b))) return "";                          // それ|はね・この谷|はな・いま|はき|げん
+    if (p.keep && i === 0 && st === "H" && joined && p.t.pos !== "副詞" && /^[ぁ-ゖ]+$/.test(c) && ((q.t.pos === "名詞" && q.t.pos_detail_1 !== "副詞可能") || (q.t.pos === "助詞" && /[にと]$/.test(b)))) return "";      // 旧仮名の おれたち|はかま|はない・私に|はき|つと
+    return p.keep && !(i === 0 && st === "H") && !/[おごはやつっ]/.test(b) ? "" : "ha";                       // 旧仮名の文の語の中の は は、わ のことが多い
+  }
+
+  // 解析器が語を切った所。後の半分は、文節の頭に見えるが、頭ではない(仮名ばかりの文に多い)
+  const SPLIT = /がくかう|せかい|じかん|しゆんかん|[づず]かん|べんたう|わうさま|ひめさま|きもち|にもつ|たからもの|まもの|わかもの|けもの|しつかりもの|せんたくもの|はたらきもの|おくりもの|ねもと|くひしんばう|くいしんばう|ばしよ|あたま|なまへ|じぶん|おかはり|おかね|おかみさん|おかし[らい]|どうぶつ|すきま|きりかぶ|なかま|むかふ|ゆふがた|ゆふやけ|くびかざり|ゆうしや|でんしや|ちゆうしや|れつしや|みそしる|てんかう|なんだかんだ|どうのかうの|しんかんせん|せいかい|ふすま|さかさま|てすり|につき|わつしよい|うんしよ|よいしよ/g;
+  // places の答え(st)のうち、文節の頭でない H を直す。明治風では使わない
+  function mendHeads(ps, st) {
+    const at = [], no = new Set();
+    let all = "";
+    for (const p of ps) { at.push(all.length); all += p.conv; }
+    for (const m of all.matchAll(SPLIT)) { const n = at.indexOf(m.index); if (n >= 0) for (let i = 1; i < m[0].length; i++) no.add(m.index + i); }
+    return st.map((w, n) => (w !== "H" ? w : no.has(at[n]) ? "M" : headKind(ps, n, st)));
+  }
+  // 文節の頭に見える語 n は、本当に頭(H)か、複合語の後の語(J)か、前の語の続き(M)か
+  function headKind(ps, n, st) {
+    const p = ps[n], q = ps[n - 1], r = ps[n + 1], s = p.t.surface_form, c = p.conv, a = p.t.pos;
+    if (/^(?:[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョ]|まー)/.test(s)) return "M";                             // って・ったる・をりまーす
+    if (!q) return "H";
+    const w = q.conv, b = q.t.pos, next = r ? r.conv : "", stop = !r || !JP.test(r.t.surface_form), clause = n > 1 && ps[n - 2].t.pos === "動詞";
+    if (!JP.test(q.t.surface_form)) return /^(さん|さま|ちゃん|くん)$/.test(s) && /[」』）)]$/.test(q.t.surface_form) ? "M" : "H";
+    const not = (
+      /^(さん|さま|ちゃん|くん)$/.test(s) || (c.length > 1 && (c === w || w === "おほ"))                     // だん|だん・おほ|もの
+      || (p.t.pos_detail_1 === "特殊" && s === "そう")                                                    // 伝聞の さうだ
+      || (a === "動詞" && /^(する|為る)$/.test(p.t.basic_form) && b === "名詞" && q.t.pos_detail_1 !== "非自立")      // 勉強|する
+      || (b === "助詞" && /[てで]$/.test(w) && (/^た(?:つ[てけ]|ん(?!ぼ|す)|ら|より|だ$|し$)/.test(c) || s === "たっ"))      // 忘れて|たつて・思つて|た|より
+      || (c === "もん" && /^(助動詞|形容詞|動詞)$/.test(b) && (stop || /^(?:ね|なあ?$)/.test(next)) && !(w === "だ" && clause))      // だ|もん
+      || (c === "もの" && /^(だ|です)$/.test(w) && !clause) || (c === "もの" && /[すた]$/.test(w) && next === "ね")      // です|もの(富んだ|もの は頭)
+      || (/^[ぁ-ゖ]$/.test(w) && st[n - 1] === "H" && !/^(接続詞|感動詞)$/.test(b) && !(b === "助詞" && /^[とのがをもは]$/.test(w)))      // じ|ぶん・ず|しん
+      || (a !== "副詞" && /^か(?:つ[たてけ]|う$)/.test(c) && !/[をがにはも]$/.test(w))                       // 言はん|かつた・恐|かつた
+      || (/^やっ/.test(s) && /^(名詞|助動詞|助詞)$/.test(b) && !/[をがにはもで]$/.test(w) && q.t.pos_detail_1 !== "副詞可能")      // 好き|やつた・なん|やつて
+      || (/^や(?:き$|ろ|ね)/.test(c) && /(?:ん|好き|[子大こ])$/.test(w)) || /^(?:しまへ|まへん)/.test(c)       // あら|しまへん
+      || (/^だ(?:い|よ|つ[てた])/.test(c) && b !== "助詞") || (/^(?:す|さい)$/.test(c) && /ん$/.test(w)) || (c === "まへ" && w === "た")
+      || (/^さあ?$/.test(c) && a !== "動詞" && b === "助詞") || (/^さ/.test(c) && /^(?:くだ|下)$/.test(w))                   // それが|さ、・くだ|さり
+      || (/^ふ/.test(c) && STEM.test(w)) || (/^つ[てた]?$/.test(c) && !/[をに]$/.test(w)) || (c === "つと" && /[よやきぎ]$/.test(w))      // 旧仮名の 云|ふ・云|ふも|の・に|な|つて・ちよ|つと
+    );
+    return not ? "M" : c === "もの" && (b === "名詞" || /^連用/.test(q.t.conjugated_form || "")) ? "J" : "H";      // 贈り|もの
+  }
+
+  // 空きの前後の は が、助詞か。後ろも空いているか読点(Pro は 最高)か、空きの前が平仮名でない(iPhone は最高)なら助詞。分かち書きの しろい はこが は分からない
+  function aloneHa(ps, n) {
+    const q = ps[n - 1], q2 = ps[n - 2], r = ps[n + 1], gap = !!r && /^[\s\u3000、，]/.test(r.t.surface_form);
+    if (!q) return false;
+    if (JP.test(q.t.surface_form)) return gap && !/(?:は|あ|はつ)$/.test(q.conv) && q.t.pos !== "感動詞";
+    return /^[\s\u3000]+$/.test(q.t.surface_form) && !!q2 && JP.test(q2.t.surface_form) && (gap || (ps[n].t.pos === "助詞" && /[^ぁ-ゖ]$/.test(q2.conv)));
+  }
+
   // 助詞の ば が続ける形か。言い切りの形の後の ば は、語の切れ端(らん|ば|ちやん・た|ば|あひ・す|ば|しつこい)。願はくば・なくんば・知れなば は助詞
   function canBa(ps, n) {
     const q = ps[n - 1], w = q.conv, q2 = ps[n - 2];
@@ -116,32 +221,51 @@
 
   // 印を付ける。p.hen = conv の 1 単位ごとの、書く字(0 = そのまま)。返り値: 一つでも付けたか
   SK.hentaiApply = function (pieces, style) {
-    const S = STYLES[SK.hentaiStyle(style)];
-    if (!S) return false;
-    const st = places(pieces), some = new RegExp("[" + Object.keys(S).join("") + "]");
+    const R = rules(SK.hentaiStyle(style));
+    if (!R) return false;
+    const S = R.kana, st = R.wide ? mendHeads(pieces, places(pieces)) : places(pieces);
     let any = false;
     for (let n = 0; n < pieces.length; n++) {
       const p = pieces[n], c = p.conv, t = p.t, a = t.pos, at = st[n], q = pieces[n - 1], r = pieces[n + 1], was = q ? q.conv : "";
       p.hen = null;
-      if (at === "S" || !c || !some.test(c)) continue;
-      if (/^か[月所国國年条條村寺処處郡]/.test(c + (c === "か" && r ? r.conv : "")) && /[\p{N}一二三四五六七八九十百千半数數何幾]$/u.test(was)) continue;      // 三か月。昔の本では ケ・箇
+      if (at === "S" || !c || !R.some.test(c)) continue;
       const m = new Array(c.length).fill(0), last = c.length - 1, cont = p.span && !p.head && c.length === (p.tail || 0);      // cont: spanReplace の範囲の続き
       const attached = !p.span && at !== "H" && (a === "助詞" || a === "助動詞"), tail = !p.span && !NOT_NI.test(c) && (attached || a === "接続詞" || a === "副詞" || (a === "感動詞" && /は$/.test(c)));
-      const suru = a === "動詞" && /^(する|為る)$/.test(t.basic_form);
+      const suru = a === "動詞" && /^(する|為る)$/.test(t.basic_form), whole = /^や[うら]$/.test(c);
+      const counted = /^か[月所国國年条條村寺処處郡]/.test(c + (c === "か" && r ? r.conv : "")) && /[\p{N}一二三四五六七八九十百千半数數何幾]$/u.test(was);      // 三か月。昔の本では ケ・箇
+      const body = c[0] === "か" && a === "助詞" && ((was === "は" && q.t.pos === "助詞") || (c === "から" && r && r.conv === "だに"));      // は|から|だ|が(体が)・は|か|ば|だ
+      const place = (i) => {
+        const k = c[i], twin = i > 1 && i === c.length / 2 && c.slice(0, i) === c.slice(i);                                 // かさ|かさ の後の か
+        const head = (i === 0 && at === "H" && !cont) || (twin && !R.wide) || (body && i === 0), edge = (attached && (i === 0 || i === last)) || (tail && i === last && i > 0);
+        if (k === "は") {
+          if (R.wide && c === "は" && was === "お" && q.t.pos !== "助詞") return "ha";                                      // お|は|なし
+          if (edge && (t.surface_form.length !== c.length || t.surface_form[i] === "は") && !(c === "は" && inWord(pieces, n))) return "particle";      // かながは の は は わ
+          return !R.wide ? "" : (i === 3 && c === "ならでは") || (c === "は" && aloneHa(pieces, n)) ? "particle" : reading(pieces, n, i, at);
+        }
+        if (k === "ば") {
+          if ((attached && c === "ば" && n > 0 && (canBa(pieces, n) || /[をて]$/.test(was))) || (tail && i === last && i > 0 && !/^(しば|ずば|けば|がば)/.test(c))) return "particle";      // ばかり は変えない
+          return attached && c === "ば" ? "" : reading(pieces, n, i, at);
+        }
+        if (k === "ぱ") return "ha";
+        if (k === "に") return edge && !(c === "に" && badNi(pieces, n)) && !/^に[ゃやー]/.test(t.surface_form) ? "particle" : "";
+        if (k === "し") {
+          if (c === "し" && suru && r && ((r.conv === "まつ" && /[てで]$/.test(was)) || (r.conv === "ごと" && (!q || !JP.test(q.t.surface_form) || q.t.pos === "助詞")))) return "head";      // 忘れて|し|まつ|た・し|ごと(仕事)
+          return i === 0 && head && !attached && !suru && !((NOT_SI.test(c) && !(R.wide && /^しょう/.test(t.surface_form))) || !realHead(pieces, n) || (was === "か" && /^しら/.test(c)) || /^(なに|それ)が$/.test((n > 1 ? pieces[n - 2].conv : "") + was)) ? "head" : "";
+        }
+        if (k === "か" || k === "が") {
+          if (counted && i === 0) return null;
+          if (head) return "head";
+          if (k === "か" && i === 0 && at === "J") return "joint";
+          return (attached && i === 1 && /^に[かか]/.test(c)) || (p.keep && c === "か" && r && /^(?:は[つっるりらい]|らか|ぞ[へふ])/.test(r.conv)) ? "" : "inner";
+        }
+        if (whole && i === 0) return "word";
+        if ((attached && i === last) || (i === 0 && at === "M")) return "particle";
+        return head ? "head" : (i === 0 && at === "J") || twin ? "joint" : i === last && !p.span ? "end" : "inner";
+      };
       for (let i = 0; i <= last; i++) {
         if (!own(S, c[i])) continue;
-        const [sign, where] = S[c[i]], twin = i > 1 && i === c.length / 2 && c.slice(0, i) === c.slice(i);                     // かさ|かさ の後の か
-        const body = i === 0 && c[0] === "か" && a === "助詞" && ((was === "は" && q.t.pos === "助詞") || (c === "から" && r && r.conv === "だに"));      // は|から|だ|が(体が)・は|か|ば|だ
-        const head = (i === 0 && at === "H" && !cont) || twin || body, edge = (attached && (i === 0 || i === last)) || (tail && i === last && i > 0);
-        let yes = false;
-        if (where === "particle") {
-          if (c[i] === "は") yes = edge && (t.surface_form.length !== c.length || t.surface_form[i] === "は") && !(c === "は" && inWord(pieces, n));      // かながは の は は わ
-          else if (c[i] === "ば") yes = (attached && c === "ば" && n > 0 && (canBa(pieces, n) || /[をて]$/.test(was))) || (tail && i === last && i > 0 && !/^(しば|ずば|けば|がば)/.test(c));      // ばかり は変えない
-          else yes = edge && !(c === "に" && badNi(pieces, n)) && !/^に[ゃやー]/.test(t.surface_form);
-        } else if (where === "head" && c === "し" && suru && r && ((r.conv === "まつ" && /[てで]$/.test(was)) || (r.conv === "ごと" && (!q || !JP.test(q.t.surface_form) || q.t.pos === "助詞")))) yes = true;      // 忘れて|し|まつ|た・し|ごと(仕事)
-        else if (where === "head") yes = i === 0 && head && !attached && !(suru && c[i] === "し") && !(c[i] === "し" && (NOT_SI.test(c) || !realHead(pieces, n) || (was === "か" && /^しら/.test(c)) || /^(なに|それ)が$/.test((n > 1 ? pieces[n - 2].conv : "") + was)));
-        else yes = !head && !(c[i] === "か" && i === 0 && at === "J") && !(attached && i === 1 && /^に[かか]/.test(c)) && !(p.keep && c === "か" && r && /^(?:は[つっるりらい]|らか|ぞ[へふ])/.test(r.conv));
-        if (yes) { m[i] = sign; any = true; }
+        const w = place(i);
+        if (w !== null && (m[i] = signAt(S[c[i]], w))) any = true;
       }
       if (m.some(Boolean)) p.hen = m;
     }
@@ -168,7 +292,7 @@
   };
   // 書いた字を、もとの仮名に戻す(名前と比べる時・編集欄に返す時など)
   const PLAIN = new Map();
-  for (const S of Object.values(STYLES)) for (const [k, [sign]] of Object.entries(S)) PLAIN.set(sign, k);
+  for (const name of Object.keys(STYLES)) for (const [k, T] of Object.entries(rules(name).kana)) for (const c of Object.values(T)) if (c) PLAIN.set(c, k);
   const SIGN = new RegExp([...PLAIN.keys()].sort((x, y) => y.length - x.length).join("|"), "gu");
   SK.hentaiPlain = (s) => s.replace(SIGN, (x) => PLAIN.get(x));
 })();
