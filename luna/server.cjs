@@ -35,7 +35,7 @@ const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 // 既定は拡張機能の書き方「仮名だけ」(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。「標準」にしないのは、
 // Shift-JIS のゲームでは旧字体 373 字のうち 62 字が出せず新字体と混ざり、ルビを漢字と組にして別に持つゲーム(BGI)では、旧字体にした字のルビが消えるため。
 // 変体仮名・合略仮名は用意しない。UTF-16 で 2 つに分かれる字で、Unicode のゲーム 4 本で試して、変体仮名も こと の合略仮名(𛄣)も出なかった(README.md「設定」)。
-// jibo(もとの漢字)は拡張機能には無い設定。どの字も Shift-JIS にあり、1 字は 1 字のままなので、ゲームでも出せる見込み。
+// jibo(もとの漢字)は拡張機能には無い設定。どの字も Shift-JIS にあり、1 字は 1 字のまま。ゲーム 2 本(吉里吉里・SiglusEngine)で正しく出た。
 const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, jibo: false };
 
 // 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体と、もとの漢字の珍しい字(无・祢)、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている

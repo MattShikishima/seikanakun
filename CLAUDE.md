@@ -68,7 +68,7 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 
 ## This version (0.15.0) and the next
 
-0.15.0 is made on the branch `0.15.0-dev`, in its own worktree, because the user's LunaTranslator runs from the clone on `main`. `main` is the published web version. Theme: six styles of 変体仮名 (`hentai.js`), もとの漢字 (`SK.jibo`: web version and LunaTranslator bridge only), and `mend` in `content.js`. No kana rule changed: the accuracy counts are those of 0.14.0, and 明治風 converts exactly as before.
+0.15.0 was made on the branch `0.15.0-dev` and released on 2026-12-28; `main` is the published web version. The user's LunaTranslator runs from the clone on `main`, so develop in a separate worktree. Theme: six styles of 変体仮名 (`hentai.js`), もとの漢字 (`SK.jibo`: web version and LunaTranslator bridge only), and `mend` in `content.js`. No kana rule changed: the accuracy counts are those of 0.14.0, and 明治風 converts exactly as before.
 
 - `DEFAULTS` (nothing stored) is still what is now called 仮名だけ. Only `FIRST` in `background.js` stores 標準, at the first installation. Changing `DEFAULTS`, or writing settings on update, turns the pages of people who never opened the settings to 旧字体 (docs/extension.md「設定の保存と初めの値」).
 - 旧字体 must not touch text that is not Japanese: `foreignHan`, `weigh` and `plain` in `content.js`, `SK.chineseSpans` in `kyuji.js`.
