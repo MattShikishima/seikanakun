@@ -25,6 +25,15 @@ echo '今日はラジオを聞いている。' | node convert-file.cjs --model -
 要る物は Node（20 以降。26 で確かめている）と、Firefox 153 以降・Chrome 148 以降（無い方は飛ばす）、Python 3.9 以降（標準ライブラリだけ）、`build:chrome` に `unzip`。
 モデルや表を作り直す時だけ、[engine.md](engine.md) と [models.md](models.md) の各節に書いた大きなデータと PyTorch などが要る。
 
+ブラウザの試験は Windows でも動く（Windows 11 の Firefox 162 と Chrome 159 で確かめた）。`npm run test:browser` の代わりに、`py -X utf8 browser-test\run.py` とする。
+
+* **先に、アカウントのロックアウトを止める。** Chrome は、新しいプロファイルで起動するたびに、空のパスワードで Windows にログオンできるかを一度試す。試験は Chrome を何十回も新しいプロファイルで起動するので、
+  Windows 11 の初めの設定（10 分のうちに 10 回の失敗）では、使っているアカウントがロックされ、10 分のあいだパスワードを受け付けなくなる。管理者のターミナルで、`net accounts` の「ロックアウトしきい値」を控えてから
+  `net accounts /lockoutthreshold:0` とし、終わったら元の値に戻す。
+* SSH で走らせた時に、Firefox のページが、動かすプロセスを失うことがまれにあった（ふつうのデスクトップからの 2 回では出ていない。メモリーの不足ではなく、わけは分かっていない）。
+  起動の時なら、「起動し直す」と出して試験が自分でやり直す。後からなら「途中で止まつた」と出るので、その種類をもう一度走らせる。
+* Firefox の「signs」の `font-size-adjust` の 1 件は、Windows のフォントでは落ちる（理由は[変体仮名のフォント](extension.md#変体仮名のフォント)の「直せない所」）。
+
 ## Firefox に読み込む
 
 1. `about:debugging#/runtime/this-firefox` を開き、**「一時的なアドオンを読み込む…」** でこのフォルダの **`manifest.json`** を選ぶ。

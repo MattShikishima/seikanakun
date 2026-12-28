@@ -4,7 +4,7 @@
   popup() → 設定の画面のタブ / ext(タブ, 拡張機能の画面の中で評価する式) / click(タブ, id) / stop_background() / close()
   実行ファイルは PATH から探す。別の物は環境変数 FIREFOX・CHROME で指す。
 """
-import json, os, select, shutil, socket, subprocess, tempfile, time
+import json, os, queue, shutil, socket, subprocess, tempfile, threading, time
 
 ID = "seikanakun@mattshikishima.github.io"
 
@@ -26,9 +26,17 @@ def find(env, names):
 class Firefox:
     """Marionette(Firefox に組み込みの遠隔操作)で話す"""
     name = "firefox"
-    exe = staticmethod(lambda: find("FIREFOX", ["firefox", "firefox-esr", "firefox-bin", "/Applications/Firefox.app/Contents/MacOS/firefox"]))
+    exe = staticmethod(lambda: find("FIREFOX", ["firefox", "firefox-esr", "firefox-bin", "/Applications/Firefox.app/Contents/MacOS/firefox", "C:\\Program Files\\Mozilla Firefox\\firefox.exe"]))
 
     def __init__(self, ext, tmp, env=None):
+        for _ in range(3):
+            self._start(tmp, env); self.install(ext); time.sleep(1)
+            if wait(lambda: self.chrome('return Services.wm.getMostRecentWindow("navigator:browser").gBrowser.selectedBrowser.remoteType'), 5): break
+            # Windows の Firefox 162 は、まれに、頁を動かすプロセスの無いまま起動し、どの頁もいつまでも開かない(SSH で走らせた時にだけ見た。わけは分からない)
+            print("  firefox: 頁のプロセスが無いので、起動し直す", flush=True); self.close()
+        else: raise RuntimeError("Firefox が頁のプロセスを起動できない")
+
+    def _start(self, tmp, env):
         self.dir = tempfile.mkdtemp(prefix="fx", dir=tmp)
         with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
         prefs = {"marionette.port": port, "app.update.disabledForTesting": True, "browser.shell.checkDefaultBrowser": False, "datareporting.policy.dataSubmissionEnabled": False,
@@ -36,14 +44,14 @@ class Firefox:
                  "extensions.update.enabled": False, "xpinstall.signatures.required": False, "browser.sessionhistory.max_total_viewers": 8,
                  "dom.min_background_timeout_value": 4, "dom.timeout.enable_budget_timer_throttling": False}       # 後ろのタブの時計を遅らせない
         with open(self.dir + "/user.js", "w") as f: f.writelines(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items())
-        self.p = subprocess.Popen([self.exe(), "--headless", "--no-remote", "--marionette", "--remote-allow-system-access", "--profile", self.dir], env={**os.environ, **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # 拡張機能の画面を動かす許し。新しい Firefox(162 で確かめた)は、引数でなく環境変数の方を見る
+        self.p = subprocess.Popen([self.exe(), "--headless", "--no-remote", "--marionette", "--remote-allow-system-access", "--profile", self.dir], env={**os.environ, "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1", **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         def connect():
             try: return socket.create_connection(("127.0.0.1", port), 2)
             except OSError: return None
         self.s = wait(connect, 60, .2); self.s.settimeout(90); self.buf = b""; self.n = 0; self._read()
         self.cmd("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}}); self.cmd("WebDriver:SetTimeouts", {"script": 80000, "pageLoad": 60000})
-        self.install(ext); time.sleep(1)
 
     def _recv(self):
         d = self.s.recv(65536)
@@ -107,7 +115,8 @@ class Firefox:
     def popup(self, path="src/popup.html"):
         old = set(self.cmd("WebDriver:GetWindowHandles"))
         self.chrome('const w = Services.wm.getMostRecentWindow("navigator:browser"); w.gBrowser.addTrustedTab(WebExtensionPolicy.getByID(args[0]).getURL(args[1]), { inBackground: true });', ID, path)
-        tab = wait(lambda: (set(self.cmd("WebDriver:GetWindowHandles")) - old or [None]).pop()); time.sleep(1); return tab
+        tab = wait(lambda: (set(self.cmd("WebDriver:GetWindowHandles")) - old or [None]).pop())
+        wait(lambda: self.ext(tab, "typeof browser !== 'undefined' && document.readyState === 'complete'")); time.sleep(1); return tab
 
     def ext(self, tab, expr): self._go(tab); return self.cmd("WebDriver:ExecuteScript", {"script": "return " + expr, "args": []})
     def click(self, tab, i): self.ext(tab, f"document.getElementById('{i}').click()")
@@ -130,15 +139,29 @@ class Firefox:
 class Chrome:
     """DevTools の約束(CDP)をパイプで話す。ふつうの Chrome は --load-extension を受け付けないので、Extensions.loadUnpacked を使う"""
     name = "chrome"
-    exe = staticmethod(lambda: find("CHROME", ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "/opt/google/chrome/chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]))
+    exe = staticmethod(lambda: find("CHROME", ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "/opt/google/chrome/chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"]))
 
     def __init__(self, ext, tmp, env=None):
         self.dir = tempfile.mkdtemp(prefix="cr", dir=tmp); r1, self.w = os.pipe(); self.r, w2 = os.pipe()
-        self.p = subprocess.Popen(["bash", "-c", f'exec "$0" "$@" 3<&{r1} 4>&{w2}', self.exe(), "--headless=new", "--disable-gpu", "--disable-popup-blocking", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.dir}",
-                                   "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
-                                   "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", *(env or {}).get("CHROME_FLAGS", "").split(), "about:blank"], pass_fds=(r1, w2), env={**os.environ, **(env or {})}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        os.close(r1); os.close(w2); self.n = 0; self.buf = b""; self.tabs = {}
+        args = [self.exe(), "--headless=new", "--disable-gpu", "--disable-popup-blocking", "--no-first-run", "--no-default-browser-check", f"--user-data-dir={self.dir}",
+                "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+                "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", *(env or {}).get("CHROME_FLAGS", "").split()]; how = {"env": {**os.environ, **(env or {})}, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if os.name == "nt":       # Windows では 3・4 番の口を渡せないので、パイプのハンドルを引数で教へる
+            import msvcrt
+            hs = [msvcrt.get_osfhandle(r1), msvcrt.get_osfhandle(w2)]
+            for h in hs: os.set_handle_inheritable(h, True)
+            self.p = subprocess.Popen([*args, "--remote-debugging-io-pipes=%d,%d" % tuple(hs), "about:blank"], startupinfo=subprocess.STARTUPINFO(lpAttributeList={"handle_list": hs}), **how)
+        else: self.p = subprocess.Popen(["bash", "-c", f'exec "$0" "$@" 3<&{r1} 4>&{w2}', *args, "about:blank"], pass_fds=(r1, w2), **how)
+        os.close(r1); os.close(w2); self.n = 0; self.buf = b""; self.tabs = {}; self.q = queue.Queue(); threading.Thread(target=self._read, daemon=True).start()
         self.id = self.cmd("Extensions.loadUnpacked", {"path": os.path.abspath(ext)})["id"]; time.sleep(1.5)
+
+    def _read(self):
+        """届いた分を q に入れる。閉ぢたら b"" を入れて終はる(Windows の select はパイプを待てないので、別のスレッドで読む)"""
+        while True:
+            try: d = os.read(self.r, 1 << 20)
+            except OSError: d = b""
+            self.q.put(d)
+            if not d: return
 
     def cmd(self, method, params=None, session=None, t=90):
         self.n += 1; q = {"id": self.n, "method": method, "params": params or {}}
@@ -150,10 +173,10 @@ class Chrome:
                 if x.get("id") != self.n: continue
                 if "error" in x: raise RuntimeError(f"{method}: {x['error']}")
                 return x["result"]
-            if select.select([self.r], [], [], 1)[0]:
-                d = os.read(self.r, 1 << 20)
-                if not d: raise RuntimeError("Chrome が閉じた")
-                self.buf += d
+            try: d = self.q.get(timeout=1)
+            except queue.Empty: continue
+            if not d: raise RuntimeError("Chrome が閉じた")
+            self.buf += d
         raise RuntimeError(method + ": 時間切れ")
 
     def _eval(self, tab, expr):
@@ -165,7 +188,9 @@ class Chrome:
 
     def open(self, url, front=True):
         tab = self.cmd("Target.createTarget", {"url": url, "background": not front})["targetId"]
-        self.tabs[tab] = self.cmd("Target.attachToTarget", {"targetId": tab, "flatten": True})["sessionId"]; self.cmd("Page.enable", session=self.tabs[tab]); self._loaded(tab); return tab
+        self.tabs[tab] = self.cmd("Target.attachToTarget", {"targetId": tab, "flatten": True})["sessionId"]; self.cmd("Page.enable", session=self.tabs[tab])
+        if url != "about:blank": wait(lambda: self._eval(tab, "location.href") != "about:blank")      # 作つたばかりのタブは、まだ空の頁のことがある
+        self._loaded(tab); return tab
 
     def background_running(self): return any(t["type"] == "service_worker" and self.id in t["url"] for t in self.cmd("Target.getTargets")["targetInfos"])
     def start(self, tab, url): self.cmd("Page.navigate", {"url": url}, self.tabs[tab])

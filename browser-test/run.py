@@ -10,7 +10,7 @@
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
   python3 browser-test/run.py --old OLD.xpi        # 前の版からの更新も確かめる(Firefox)
 
-要る物: Python 3.9 以降、npm install、Firefox 153 以降か Chrome 148 以降。自分の Firefox・Chrome には触らない。
+要る物: Python 3.9 以降、npm install、Firefox 153 以降か Chrome 148 以降。自分の Firefox・Chrome には触らない。Windows での動かし方は docs/development.md「コマンド」。
 random の食ひ違ひは、すぐに誤りとは限らない。知られてゐるのは:
   * <rt> の中で語を割る。割るのと書き足しが同じ瞬間に起きる(切つた後に 1 語残る)
   * s_mark・s_split の後の f_data など: 印を付ける所を字数で決めるので、綴りの長さが変はる文では、二つの木で違ふ所に付く(試験の方の都合)
@@ -467,6 +467,7 @@ def web(b, url, out):
 
 def no_signs(tmp):
     """変体仮名のあるフォントを全部隠す設定(fontconfig)。使へない所では None"""
+    if os.name == "nt": return {}       # Windows 11 には、字のあるフォントが初めから無い(自分で入れてあれば、この試験は当てにならない)
     if not shutil.which("fc-list"): return None
     names = sorted({f.strip().replace("\\", "") for l in subprocess.run(["fc-list", ":charset=1b09e", "family"], capture_output=True, text=True).stdout.splitlines() for f in l.split(",")} - {""}); p = os.path.join(tmp, "fonts.conf")
     with open(p, "w", encoding="utf-8") as f: f.write('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include><selectfont><rejectfont>' + "".join(f'<pattern><patelt name="family"><string>{html.escape(n)}</string></patelt></pattern>' for n in names) + "</rejectfont></selectfont></fontconfig>")
@@ -503,7 +504,7 @@ def package(tmp, src):
     if src and os.path.isdir(src): shutil.make_archive(x, "zip", src); os.rename(x + ".zip", x)
     elif src: shutil.copy(src, x)
     else:
-        r = subprocess.run(["npx", "web-ext", "build", "--artifacts-dir", tmp, "--filename", "ext.zip", "--overwrite-dest"], cwd=ROOT, capture_output=True, text=True)
+        r = subprocess.run([shutil.which("npx") or "npx", "web-ext", "build", "--artifacts-dir", tmp, "--filename", "ext.zip", "--overwrite-dest"], cwd=ROOT, capture_output=True, text=True)
         if r.returncode: sys.exit("web-ext build が失敗した(npm install は済んでゐるか):\n" + r.stdout[-800:] + r.stderr[-800:])
         os.rename(os.path.join(tmp, "ext.zip"), x)
     zipfile.ZipFile(x).extractall(d); return x, d
@@ -551,7 +552,7 @@ def main():
             if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))
             if o.only in (None, "signs") and not o.names:
                 hide = no_signs(tmp); jobs.append((c, "signs", lambda b, out: signs(b, url, out, False, xpi)))
-                if hide: jobs.append((c, "signs フォントの無い時", lambda b, out: signs(b, url, out, True, xpi), (xpi, folder, hide)))
+                if hide is not None: jobs.append((c, "signs フォントの無い時", lambda b, out: signs(b, url, out, True, xpi), (xpi, folder, hide)))
             if o.only in (None, "web") and not o.names:
                 hide = no_signs(tmp); jobs.append((c, "web", lambda b, out: web(b, url, out), (xpi, folder, {**(hide or {}), "CHROME_FLAGS": "--disable-features=BackForwardCache"})))      # Chrome が頁を取つておかずに、読み直す時を見る
             if o.only in (None, "cases"):
