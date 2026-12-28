@@ -238,7 +238,7 @@ function seikanaContent(framed, late) {
       while (p < q) {
         while (same[k][0] + same[k][2] <= p) k++;
         const [x, y, len] = same[k], to = Math.min(q, p < x ? x : x + len);
-        s += p < x ? bare(now.slice(p, to)) : was.slice(at[y + p - x], at[y + to - x]);
+        s += p < x ? bare(now.slice(p, to), s || p > q - nd.nodeValue.length ? null : nd) : was.slice(at[y + p - x], at[y + to - x]);
         p = to;
       }
       if (nd.nodeValue && !ORIGINAL.has(nd)) { ORIGINAL.set(nd, s); WRITTEN.set(nd, nd.nodeValue); GUESSED.add(nd); }
@@ -502,7 +502,7 @@ function seikanaContent(framed, late) {
     // 待つ間に頁が書き換へた所には書かない(observer が拾つて変換し直す)
     const same = (nd, s) => source(nd) === s;
     stopObserving();
-    if (hentaigana && own === null) own = texts([document.body]).some((n) => font.has(source(n)));      // 枠では、外の頁から写した字(restore)を数へない
+    if (hentaigana && own === null) own = texts([document.body]).some((n) => font.has(source(n), n));      // 枠では、外の頁から写した字(restore)を数へない
     const done = [], wrote = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
