@@ -144,14 +144,16 @@
   }
 
   // 解析器が語を切った所。後の半分は、文節の頭に見えるが、頭ではない(仮名ばかりの文に多い)
-  const SPLIT = /がくかう|せかい|じかん|しゆんかん|[づず]かん|べんたう|わうさま|ひめさま|きもち|にもつ(?=[をがはのでに、。！]|$)|たからもの|まもの|わかもの|けもの|しつかりもの|せんたくもの|はたらきもの|おくりもの|ねもと|くひしんばう|くいしんばう|ばしよ|あたま|なまへ|じぶん|おかはり|おかね|おかみさん|おかし[らい]|どうぶつ|すきま|きりかぶ|なかま|むかふ|ゆふがた|ゆふやけ|くびかざり|ゆうしや|でんしや|ちゆうしや|れつしや|みそしる|てんかう|なんだかんだ|どうのかうの|しんかんせん|せいかい|ふすま|さかさま|てすり|まつすぐ|やうやく|わつしよい|うんしよ|よいしよ/g;
+  const SPLIT = /がくかう|せかい|じかん|しゆんかん|[づず]かん|べんたう|わうさま|ひめさま|きもち|にもつ(?=[をがはのでに、。！]|$)|たからもの|まもの|わかもの|けもの|しつかりもの|せんたくもの|はたらきもの|おくりもの|ねもと|くひしんばう|くいしんばう|ばしよ|あたま|なまへ|じぶん|おかはり|おかね|おかみさん|おかし[らい]|どうぶつ|すきま|きりかぶ|なかま|むかふ|ゆふがた|ゆふやけ|くびかざり|ゆうしや|でんしや|ちゆうしや|れつしや|みそしる|てんかう|なんだかんだ|どうのかうの|しんかんせん|せいかい|ふすま|さかさま|てすり|まつすぐ|やうやく|わつしよい|うんしよ|よいしよ|なじみ|えがしら|み[ずづ]しぶき/g;
   // places の答え(st)のうち、文節の頭でない H を直す。明治風では使わない
   function mendHeads(ps, st) {
     const at = [], no = new Set();
     let all = "";
     for (const p of ps) { at.push(all.length); all += p.conv; }
     for (const m of all.matchAll(SPLIT)) { const n = at.indexOf(m.index); if (n >= 0) for (let i = 1; i < m[0].length; i++) no.add(m.index + i); }
-    return st.map((w, n) => (w !== "H" ? w : no.has(at[n]) ? "M" : headKind(ps, n, st)));
+    // 高速|かつ|より低い の かつ(且つ)は、名詞と読まれても頭
+    const katsu = (n) => ps[n].conv === "かつ" && /(?![豚牛串鶏雞])\p{Script=Han}$/u.test(ps[n - 1].conv) && !!ps[n + 1] && (ps[n + 1].conv === "より" || /^(名詞|形容詞|副詞|連体詞)$/.test(ps[n + 1].t.pos));
+    return st.map((w, n) => (w === "J" && katsu(n) ? "H" : w !== "H" ? w : no.has(at[n]) ? "M" : headKind(ps, n, st)));
   }
   // 文節の頭に見える語 n は、本当に頭(H)か、複合語の後の語(J)か、前の語の続き(M)か
   function headKind(ps, n, st) {
@@ -171,7 +173,7 @@
       || (a !== "副詞" && (/^かつ[たてけ]/.test(c) || (c === "かつ" && /^た/.test(next) && /^助/.test(r.t.pos) && q.t.pos_detail_1 !== "副詞可能")) && !/[をがにはも]$/.test(w))      // 言はん|かつた・恐|かつ|た
       || (/^やっ/.test(s) && a !== "副詞" && (/^(?:な|も|や|へ)?ん$/.test(w) || (b === "名詞" && /^た/.test(next) && !/[をがにはもで]$/.test(w) && q.t.pos_detail_1 !== "副詞可能")))      // 好き|やつ|た・なん|やつて(歌手として|やつて は頭)
       || (/^や(?:き$|ろ|ね)/.test(c) && /(?:ん|好き|[子大こ])$/.test(w)) || /^(?:しまへん|まへん)/.test(c + next)      // あら|しまへ|ん(死んで|しまへ|ば は頭)
-      || (/^だ(?:い|よ|つ[てた]|さう)/.test(c + next) && b !== "助詞") || (/^(?:すか?|さい)$/.test(c) && /[んー]$/.test(w)) || (c === "まへ" && w === "た")
+      || (/^だ(?:い|よ|つ[てた]|さう)/.test(c + next) && b !== "助詞") || (/^(?:すか?|さい)$/.test(c) && /[んー]$/.test(w)) || (c === "まへ" && w === "た") || (c === "かつ" && /[豚牛串鶏雞]$/.test(w))
       || (/^さあ?$/.test(c) && a !== "動詞" && b === "助詞") || (/^さ/.test(c) && /^(?:くだ|下)$/.test(w))                   // それが|さ、・くだ|さり
       || (/^ふ/.test(c) && ((/^ふ[もこ]?$/.test(c) && !/^(助詞|連体詞|接続詞)$/.test(b) && q.t.conjugated_form !== "基本形") || STEM.test(w) || /(?:うい|おも)$/.test(w)))                 // 旧仮名の 云|ふ・伝|ふ・云|ふも|の・さ|うい|ふ
       || (/^つ(?:[てた]?|た[のなわ])$/.test(c) && !/[をに]$/.test(w)) || (c === "つけ" && /^[ただ]$/.test(w) && (stop || /^[よなのけ]/.test(next))) || (/^つ(?:と$|かり)/.test(c) && (b !== "助詞" || /[よやきぎ]$/.test(w)))      // に|な|つて・だ|つたの・ちよ|つと・もうす|つかり
@@ -196,6 +198,7 @@
   // 句の頭の 1 字の「助詞」の も・や が、助詞か。空きの前が平仮名でない(eCos や MQX)か、上の は と同じ所。も一つ・や まねこ は語の頭
   function aloneMo(ps, n) {
     const q = ps[n - 1], q2 = ps[n - 2], r = ps[n + 1], next = r ? r.conv : "";
+    if (ps[n].conv === "や" && next === "、" && q && /[？?]$/.test(q.t.surface_form)) return true;                // できるの？や、できないの？といつた
     return q && !STOP.test(q.t.surface_form) ? /^[\s\u3000]+$/.test(q.t.surface_form) && !!q2 && /[^ぁ-ゖ。、！？!?…]$/.test(q2.conv) && !/^[、！…]/.test(next) : /^(?![ぁ-ゟァアー一二三少])[\p{L}\p{N}]/u.test(next);
   }
 
@@ -245,7 +248,7 @@
       if (at === "S" || !c || !R.some.test(c)) continue;
       const m = new Array(c.length).fill(0), last = c.length - 1, cont = p.span && !p.head && c.length === (p.tail || 0);      // cont: spanReplace の範囲の続き
       const attached = !p.span && at !== "H" && (a === "助詞" || a === "助動詞"), tail = !p.span && !NOT_NI.test(c) && (attached || a === "接続詞" || a === "副詞" || (a === "感動詞" && /は$/.test(c)));
-      const suru = a === "動詞" && /^(する|為る)$/.test(t.basic_form), whole = /^や[うら]$/.test(c) && (a !== "動詞" || at === "H");
+      const suru = a === "動詞" && (/^(する|為る)$/.test(t.basic_form) || (R.wide && /^しと[つるらりれん]/.test(c))), whole = /^や[うら]$/.test(c) && t.surface_form[0] !== "ゃ" && (a !== "動詞" || at === "H");
       const counted = /^か[月所国國年条條村寺処處郡]/.test(c + (c === "か" && r ? r.conv : "")) && /[\p{N}一二三四五六七八九十百千半数數何幾]$/u.test(was);      // 三か月。昔の本では ケ・箇
       const body = c[0] === "か" && a === "助詞" && ((was === "は" && q.t.pos === "助詞") || (c === "から" && r && r.conv === "だに"));      // は|から|だ|が(体が)・は|か|ば|だ
       const place = (i) => {
@@ -258,6 +261,7 @@
         }
         if (k === "ば") {
           if ((attached && c === "ば" && n > 0 && (canBa(pieces, n) || /[をて]$/.test(was))) || (tail && i === last && i > 0 && !/^(しば|ずば|けば|がば)/.test(c))) return "particle";      // ばかり は変えない
+          if (R.wide && i === last && i > 0 && /^[ゃゅょ].*[けげせてねべめれ]ば$/.test(t.surface_form)) return "particle";      // ご|に|ょれば
           return R.wide && c === "ば" && /へ$/.test(was) ? "particle" : attached && c === "ば" ? "" : reading(pieces, n, i, at);      // 云|へ|ば
         }
         if (k === "ぱ") return "ha";

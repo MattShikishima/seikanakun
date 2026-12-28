@@ -113,7 +113,7 @@ const C={
  // 頁の書いた字が、変へた所の境で、偶然こちらの書いた字と同じになる(行かう と 行かない・ありがたう と ありがたい・だらう と もらう)
  re_own2:{h:OWN.map(([a])=>'<p>'+a+'</p>').join(''),f:async(z)=>{await sleep(300);OWN.forEach(([,b],i)=>{const p=z.children[i];if(i%2)p.textContent=b;else p.firstChild.data=b})}},
  // 消した所の前後が同じ字(の|はう|は音)。残つた は は、ほう の ほ ではない。変体仮名では、残つた か が、消した が の濁点を貰はないやうに
- re_same:{h:'<p id="t">昨日もずっと聞いていた歌は、最後のほうは音が悪い。</p><p id="u">もっと早く聞いていたら、彼が行くかどうか。</p>',f:async(z)=>{await sleep(300);const cut=(n,a,b)=>{const s=n.data;n.data=s.slice(0,s.indexOf(a)+a.length)+s.slice(s.search(b))};cut(q(z).firstChild,'最後の',/[は𛂞]音/u);cut(q(z,'#u').firstChild,'彼',/[か𛀚]どう/u)}},
+ re_same:{h:'<p id="t">昨日もずっと聞いていた歌は、最後のほうは音が悪い。</p><p id="u">もっと早く聞いていたら、彼が行くかどうか。</p>',f:async(z)=>{await sleep(300);const cut=(n,a,b)=>{const s=n.data;n.data=s.slice(0,s.indexOf(a)+a.length)+s.slice(s.search(b))};cut(q(z).firstChild,'最後の',/[は𛂞𛂦]音/u);cut(q(z,'#u').firstChild,'彼',/[か𛀚]どう/u)}},
  // 書き足した字の終はりが、前の字の終はりと同じ
  re_tail:{h:'<p id="t">もう一度、あっ</p>',f:async(z)=>{await sleep(300);q(z).textContent+='、ひとつ'}},
  // 変体仮名だけの字: 新しい編集欄へ写した時は元の字に。頁が自分で書いた物は、そのまま
