@@ -76,6 +76,11 @@ def dress(b, url, style):
     if style and not set(v) & set(STYLES[style]): raise RuntimeError(f"変体仮名の「{style}」が効かない: {v}")
 
 
+def picked(v):
+    """設定の画面・ウェブ版の欄で、変体仮名の書き方を選ぶ式(0.14 まではラジオボタン)"""
+    return f"((s) => {{ if (s) {{ s.value = '{v}'; s.dispatchEvent(new Event('change')); }} else document.querySelector('input[name=hentaigana][value=\"{v}\"]').click(); }})(document.querySelector('select#hentaigana'))"
+
+
 def reference(b, url, blocks):
     """現代文の HTML の一覧を、新しい頁で初めから変換した字"""
     tab = b.open(url + "ref.html"); b.page(tab, f"localStorage.setItem('ref', {json.dumps(''.join('<div class=x>' + h + '</div>' for h in blocks))})")
@@ -184,7 +189,7 @@ UPDATES = {"kana": ("", "", "今日は良い天気だつたので、友達と川
            "meiji": ("prewar", "meiji", "今日\U0001B09E良い天氣だつたので、友達と川へ行つた。"), "hentaigana": ("kana", "meiji", "今日\U0001B09E良い天気だつたので、友達と川へ行つた。")}
 def update(b, url, out, ext, way):
     want = UPDATES[way]; P = b.popup(); b.ext(P, "document.getElementById('hentaigana').click()" if way == "hentaigana" else f"document.querySelector('input[value={way}]').click()"); time.sleep(.6); was = b.ext(P, "browser.storage.local.get(null)"); b.close_tab(P)
-    b.install(ext); time.sleep(2); T = b.open(url + "page.html"); wait(lambda: text(b, T) == want[2], 10); P = b.popup(); v = lambda n: b.ext(P, f"(document.querySelector('input[name={n}]:checked') || {{}}).value || ''")
+    b.install(ext); time.sleep(2); T = b.open(url + "page.html"); wait(lambda: text(b, T) == want[2], 10); P = b.popup(); v = lambda n: b.ext(P, f"(document.querySelector('select#{n}, input[name={n}]:checked') || {{}}).value || ''")
     out.ok(f"{way} からの更新", [v("preset"), v("hentaigana"), text(b, T)], list(want)); out.ok("  保存してある設定", b.ext(P, "browser.storage.local.get(null)"), was)
 
 
@@ -381,12 +386,12 @@ def signs(b, url, out, none, ext):
     # 切つた時・変体仮名をやめた時は、頁に何も残らない
     P2 = b.popup(); b.front(T); left = "return [marks(), document.adoptedStyleSheets.length, document.fonts.size, ...['m', 'g', 'half'].map((i) => document.getElementById(i).textContent)]"; O = [0, 0, 0, T1, "★" + T1, "私…"]
     b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("切つた時", b.page(T, left), O); b.click(P2, "enabled"); wait(lambda: text(b, T, "m") == L, 5); out.ok("入れ直した時", [text(b, T, "m"), [x for x in b.page(T, "return bad()") if x != "v"]], [L, []])
-    b.ext(P2, "document.querySelector('input[name=hentaigana][value=\"\"]').click()"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("「使はない」にした時", b.page(T, left), O)
+    b.ext(P2, picked("")); wait(lambda: text(b, T, "m") == T1, 5); out.ok("「使はない」にした時", b.page(T, left), O)
     # 設定の画面の例文
-    b.ext(P2, "document.querySelector('input[name=hentaigana][value=meiji]').click()"); s = lambda: b.ext(P2, "document.getElementById('sample').textContent"); wait(lambda: "\U0001B09E" in s(), 5); out.ok("設定の画面の例文", ["\U0001B09E" in s(), b.ext(P2, "['sample', 'henhint'].every((i) => document.getElementById(i).hasAttribute('data-seikana-font'))") if none else True], [True, True])
+    b.ext(P2, picked("meiji")); s = lambda: b.ext(P2, "document.getElementById('sample').textContent"); wait(lambda: "\U0001B09E" in s(), 5); out.ok("設定の画面の例文", ["\U0001B09E" in s(), b.ext(P2, "['sample', 'henhint'].every((i) => document.getElementById(i).hasAttribute('data-seikana-font'))") if none else True], [True, True])
     # 書き方を替へながら、どの書き方の字も、明朝・ゴシック・太字・縦書きで出るか。W には、どの書き方の字も全部出る
     W = "お母さんが、桜の花を見に行くと言ったので、私もすぐに付いて行った。それは、もう夢のようだった。ふと足もとを見ると、つゆにぬれたすみれが、ほんの少し咲いていた。たぬきのしっぽは、りっぱなもので、やぶの中へつづく。さあ、しばらく休もう。わたしは、みかんをたっぷり取り出した。ゆっくり歩けば、まだ間に合う。やがて日がかたむき、まるい月が出た。"
-    def choose(v): b.ext(P2, f"browser.storage.local.set({{ hentaigana: '{v}' }}).then(() => browser.tabs.query({{}})).then((ts) => {{ for (const t of ts) browser.tabs.sendMessage(t.id, {{ type: 'apply' }}).catch(() => {{}}); return 1; }})")
+    choose = lambda v: b.ext(P2, picked(v))
     def paras(looks): T = b.open(url + "signs.html"); b.page(T, f"SG = {json.dumps(SG)}; document.body.innerHTML = {json.dumps(''.join(f'<p id={i} style={chr(39)}{c}{chr(39)}>{W}</p>' for i, c in looks.items()))}"); return T
     LOOKS = {"y1": "font-family: serif", "y2": "font-family: sans-serif", "y3": "font-family: sans-serif; font-weight: bold", "y4": "font-family: sans-serif; writing-mode: vertical-rl; height: 20em"}; T = paras(LOOKS); n = len(LOOKS)
     for v in STYLES:
@@ -411,10 +416,10 @@ def signs(b, url, out, none, ext):
 # ---- ウェブ版の画面(index.html)。拡張機能も入れてあるが、初めはこの頁で切つておく。字のあるフォントは隠す
 def web(b, url, out):
     W = "雨が降れば、私は家に居た。"; V = "雨\U0001B01A\u3099降れ\U0001B09E\u3099、私\U0001B09E家\U0001B08C居た。"; P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: ['127.0.0.1'] }).then(() => 1)"); b.close_tab(P)
-    state = lambda t: b.page(t, "return [(radios.find((r) => r.checked) || {}).value || '', style(), document.getElementById('presethint').textContent === hintOf((k) => document.getElementById(k).checked), document.getElementById('henhint').textContent === HENTAI[style()]]")
+    state = lambda t: b.page(t, "return [(radios.find((r) => r.checked) || {}).value || '', style(), document.getElementById('presethint').textContent === hintOf((k) => document.getElementById(k).checked), document.getElementById('henhint').textContent === [HENTAI[style()]].flat().pop()]")
     # 出力欄の 𛀚 が、字の無い符号と違ふ幅・形で出るか
     seen = lambda t: b.page(t, "const c = document.createElement('canvas').getContext('2d'), w = (s) => { c.font = '100px ' + getComputedStyle(output).fontFamily; const m = c.measureText(s); return [m.width, m.actualBoundingBoxRight, m.actualBoundingBoxAscent].map(Math.round).join() }; return w('\\u{1B01A}') !== w('\\u{1B12F}')")
-    pick = lambda t, n, v: b.page(t, f"document.querySelector('input[name={n}][value=\"{v}\"]').click()"); put = lambda t, s: b.page(t, f"input.value = {json.dumps(s)}"); got = lambda t: b.page(t, "return output.value")
+    pick = lambda t, n, v: b.page(t, picked(v) if n == "hentaigana" else f"document.querySelector('input[name={n}][value={v}]').click()"); put = lambda t, s: b.page(t, f"input.value = {json.dumps(s)}"); got = lambda t: b.page(t, "return output.value")
     def ready(t): wait(lambda: b.page(t, "return typeof OPTS !== 'undefined' && !button.disabled"), 40)
     def opened(): t = b.open(url + "root/index.html"); ready(t); return t
     def conv(t, want): b.page(t, "button.click()"); wait(lambda: got(t) == want, 30); return got(t)
@@ -424,10 +429,10 @@ def web(b, url, out):
     pick(T, "preset", "prewar"); pick(T, "hentaigana", "meiji"); time.sleep(.5); b.nav(T, url + "blank.html"); time.sleep(1); b.back(T); time.sleep(1.5); ready(T)
     out.ok("戻つた時", state(T), ["prewar", "meiji", True, True]); put(T, W); out.ok("戻つた後の変換", [conv(T, V), wait(lambda: seen(T), 5) and True], [V, True]); b.close_tab(T)
     # 初めの変換が済む前に設定を変へる
-    T = opened(); put(T, "今日は良い天気だった。"); b.page(T, "button.click(); document.querySelector('input[name=preset][value=kana]').click(); document.querySelector('input[name=hentaigana][value=meiji]').click()"); wait(lambda: "\U0001B09E" in got(T), 20); time.sleep(.5); out.ok("変換を待つ間に変へた設定", got(T), "今日\U0001B09E良い天気だつた。"); b.close_tab(T)
+    T = opened(); put(T, "今日は良い天気だった。"); b.page(T, "button.click(); document.querySelector('input[name=preset][value=kana]').click(); " + picked("meiji")); wait(lambda: "\U0001B09E" in got(T), 20); time.sleep(.5); out.ok("変換を待つ間に変へた設定", got(T), "今日\U0001B09E良い天気だつた。"); b.close_tab(T)
     # この頁でも拡張機能が働く時。設定の画面で変へても、出力欄の目印を取らない
     P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: [] }).then(() => 1)"); T = opened(); time.sleep(1.5); put(T, W); pick(T, "hentaigana", "meiji"); conv(T, V); time.sleep(1); b.close_tab(P); P = b.popup(); b.front(T); time.sleep(.5)
-    for v in ("meiji", ""): b.ext(P, f"document.querySelector('input[name=hentaigana][value=\"{v}\"]').click()"); time.sleep(1.5); out.ok(f"設定の画面で「{v or '使はない'}」にした後の出力欄", [got(T), seen(T)], [V, True])
+    for v in ("meiji", ""): b.ext(P, picked(v)); time.sleep(1.5); out.ok(f"設定の画面で「{v or '使はない'}」にした後の出力欄", [got(T), seen(T)], [V, True])
 
 
 def no_signs(tmp):

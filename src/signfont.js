@@ -68,13 +68,17 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   }
   // 頁のウェブフォントの、まだ届いてゐない物は、名前を除いて見る(書けば、頁の頼んでゐない物まで取りに行く)。届いたら見直す(EVENTS の loadingdone)
   function gothic(list) {
-    try {
-      if (!document.fonts.check("100px " + list, "十")) {
-        const bare = (s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase(), web = new Set(Array.from(document.fonts, (f) => bare(f.family)));
-        list = (list.match(/"[^"]*"|[^,]+/g) || []).filter((s) => s.trim() && !web.has(bare(s))).join();
-      }
-      if (!GOTHIC.has(list)) GOTHIC.set(list, strokes(list));
-    } catch (e) { GOTHIC.set(list, false); }
+    if (!GOTHIC.has(list)) {
+      let is = false, seen = list;
+      try {
+        if (!document.fonts.check("100px " + list, "十")) {
+          const bare = (s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase(), web = new Set(Array.from(document.fonts, (f) => bare(f.family)));
+          seen = (list.match(/"[^"]*"|[^,]+/g) || []).filter((s) => s.trim() && !web.has(bare(s))).join();
+        }
+        is = strokes(seen);
+      } catch (e) { /* 見分けられない */ }
+      GOTHIC.set(list, is);
+    }
     return GOTHIC.get(list);
   }
 
@@ -236,7 +240,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const shifted = (n) => n.nodeType === Node.ELEMENT_NODE && SIGN.test(n.textContent);
   // 全部を見るのは、こちらの字のある所か、その親が変はつた時だけ(飾りだけが動き続ける頁では見ない)
   const wide = (m) => m.type !== "attributes" || /^(link|style)$/i.test(m.target.nodeName) || m.target.hasAttribute(MARK) || !!m.target.querySelector(`[${MARK}]`) || (PLAIN.size > 0 && SIGN.test(m.target.textContent));
-  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", go], [window, "pageshow", go], [window, "load", go], [document, "visibilitychange", go], [document.fonts, "loadingdone", go]];      // 要素の load は、窓までは届かない
+  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", go], [window, "pageshow", go], [window, "load", go], [document, "visibilitychange", go], [document.fonts, "loadingdone", () => { GOTHIC.clear(); soon(); }]];      // 要素の load は、窓までは届かない
   // name の度に呼ぶ(何度呼んでも、二重には付かない)。頁は <body> を取り替へることがあり、document.open() は listener を消す(その時は content.js の listen からも呼ぶ)
   function listen() {
     if (!PROBES.size && !PLAIN.size && !main) return;
