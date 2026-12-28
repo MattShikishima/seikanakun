@@ -201,7 +201,7 @@ Firefox のリーダー表示にはこのフォントを渡せず、濁点がず
 * **本体コード**：MIT ライセンス（`LICENSE`）。
 * **kuromoji.js**：Apache-2.0。同梱の **IPADIC 辞書**（`dict/`）は
   ICOT/NAIST 由来の BSD 系ライセンス。いずれも再配布可・要表示（全文は `NOTICE` の終わりと `licenses/`）。
-* **`src/fonts/`（変体仮名の小さいフォント）**：Noto Serif Hentaigana（The Noto Project Authors）から 4 字と濁点を抜いたもの。
+* **`src/fonts/`（変体仮名の小さいフォント）**：Noto Serif Hentaigana（The Noto Project Authors）から 33 字と濁点・半濁点を抜いたもの（太さ 3 つ、合わせて 26KB）。
   **SIL Open Font License 1.1**（`licenses/OFL-1.1.txt`）。
 * **`src/engine/dict.js`・`data/wikt.json`（Wiktextract 由来）**：英語版 Wiktionary を
   [kaikki.org](https://kaikki.org)（Wiktextract）で機械可読化したものから抽出。
