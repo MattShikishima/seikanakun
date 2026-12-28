@@ -279,8 +279,16 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const DRESSED = new RegExp(`(${ANY})(${DOT}?)`, "gu"), plain = (s) => s.replace(DRESSED, (_, c, d) => plainOf(c, d));
   // 頁が字数で切ると、一字(2 単位)の半分だけが残ることがある。後ろの半分からは元の字が分かり、前の半分(どの字でも同じ)は捨てる
   const HALF = new RegExp(`\\uD82C(?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])([${ALL.map((c) => c[1]).join("")}])(${DOT}?)`);
-  const has = (s) => SIGN.test(s) || HALF.test(s);
-  const whole = (s) => plain(s).replace(new RegExp(HALF, "g"), (_, c, d) => c ? plainOf("\uD82C" + c, d) : "");
+  // 絵文字などの後ろの半分にも、同じ符号の物がある(👍・📝・🔗)。頁が一単位づつノードに分けた字で、前のノード(n の前)に前の半分があれば、頁の字なので触らない
+  function ahead(s, n) {
+    if (!n || !/^[\uDC00-\uDFFF]/.test(s)) return 0;
+    const w = document.createTreeWalker(n.getRootNode(), NodeFilter.SHOW_TEXT);
+    let p = w.currentNode = n;
+    do p = w.previousNode(); while (p && !p.nodeValue);
+    return p && /[\uD800-\uD82B\uD82D-\uDBFF]$/.test(p.nodeValue) ? 1 : 0;
+  }
+  const has = (s, n) => SIGN.test(s) || HALF.test(s.slice(ahead(s, n)));
+  const whole = (s, n) => { const k = ahead(s, n); return s.slice(0, k) + plain(s.slice(k)).replace(new RegExp(HALF, "g"), (_, c, d) => c ? plainOf("\uD82C" + c, d) : ""); };
 
   return { ready, retry, has, whole, name, one, plain, look, listen, strip, off };
 }

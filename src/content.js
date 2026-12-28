@@ -163,16 +163,16 @@ function seikanaContent(framed, late) {
   // 頁が、変体仮名の入つた字を書き直した(… で短くした・一字足した)。そのまま元の字と見ると、変体仮名をやめても残るので、ふつうの仮名にして元の字とする。
   // 頁が自分で変体仮名を使つてゐれば(初めて書く前に見る。own)、頁の字なので触らない
   let own = null;
-  const bare = (s) => own === false && font.has(s) ? font.whole(s) : s;
+  const bare = (s, node) => own === false && font.has(s, node) ? font.whole(s, node) : s;
   // 常に「現代表記」を元に変換する(再処理でも二重変換にならない)。頁が書き換へたノードの控へは捨てて、今の字を元の字にする
   // (でないと動的更新を「古い原文の変換結果」で上書きし、更新を消してしまう。頁から外してゐる間の書き換へは、observer には届かない)
   function source(node) {
     const now = node.nodeValue, was = ORIGINAL.get(node), out = WRITTEN.get(node);
-    if (was === undefined) return bare(now);
+    if (was === undefined) return bare(now, node);
     if (now === was) return now;
     if (now === out) return was;
     forget(node);
-    return out && out.length > 1 && extend(node, out, was) ? ORIGINAL.get(node) : bare(now);      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
+    return out && out.length > 1 && extend(node, out, was) ? ORIGINAL.get(node) : bare(now, node);      // 一字だけでは、頁が偶然その字を書いたのと見分けられない
   }
   // 二つとも捨てる。WRITTEN だけ残ると、頁が 再生 → 停止 → 再生 と書いた時に、停止 を 再生 の元の字と思つてしまふ
   function forget(node) { ORIGINAL.delete(node); WRITTEN.delete(node); }
