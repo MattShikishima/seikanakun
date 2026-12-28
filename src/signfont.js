@@ -39,8 +39,9 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   let main = null, trial = null;       // 目印 "3" の規則 / 代表("p3")の規則。代表だけを外して読めるやうに、分けてある
   let loading = null, asking = false, watch = null, timer = 0, deep = 0, next = 0, keep = 0, last = 0, cost = 0;
 
-  // 並び list で字がどう出るか。頁に入れない canvas で測るので、頁には何も起こらない。canvas の使へない頁では「無い」と同じに見る
+  // 測るための canvas。頁に入れないので、頁には何も起こらない
   const sketch = (more) => { const c = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas"); c.width = c.height = 140; return c.getContext("2d", more); };
+  // 並び list で字がどう出るか。canvas の使へない頁では「無い」と同じに見る
   function measure(list, bold) {
     const c = sketch(), signs = [], lacks = { signs, missing: true, good: false };
     if (!c) return lacks;
