@@ -99,7 +99,7 @@ async function first() {
   for (const t of await browser.tabs.query({})) browser.tabs.sendMessage(t.id, { type: "apply" }).catch(() => {});
 }
 
-// 変体仮名の小さいフォント(signfont.js)。字として渡すので、頁の CSP に掛からず、web_accessible_resources も要らない
+// 変体仮名の小さいフォント(signfont.js): 明朝の頁の字・太字・ゴシックの頁の字。字として渡すので、頁の CSP に掛からず、web_accessible_resources も要らない
 let signs = null;
 async function base64(path) {
   const r = await fetch(browser.runtime.getURL(path));
@@ -108,7 +108,7 @@ async function base64(path) {
   return btoa(s);
 }
 function signFont() {
-  if (!signs) signs = Promise.all([["1 599", "medium"], ["600 1000", "black"]].map(async ([weight, name]) => [weight, await base64(`src/fonts/hentaigana-${name}.woff2`)]))
+  if (!signs) signs = Promise.all([["1 599", "medium"], ["600 1000", "black"], ["1 599", "semibold", true]].map(async ([weight, name, gothic]) => [weight, await base64(`src/fonts/hentaigana-${name}.woff2`), gothic]))
     .catch((e) => { signs = null; console.error("[正仮名くん] 変体仮名のフォントを読み込めませんでした:", e); return null; });
   return signs;
 }

@@ -1,32 +1,38 @@
 // signfont.js — 変体仮名の字と濁点が、頁の中で正しく見えるやうにする(content.js・設定の画面・ウェブ版が使ふ)
 //
-// 濁点の付いた変体仮名には一字の符号が無く、字と濁点(U+3099)の二つで書く。並べ方はフォント次第で、濁点が次の字に載るフォントや、
+// 濁点の付いた変体仮名には一字の符号が無く、字と濁点(U+3099。半濁点は U+309A)の二つで書く。並べ方はフォント次第で、濁点が次の字に載るフォントや、
 // 縦書きで崩れるフォントが多い。それで、頁の書体の並びごとに、ブラウザの出す形を測つてから(measure)、足りない所だけを直す:
 //   1. そのままで正しい並び            → 何もしない(頁にも書かない)
 //   2. 濁点だけが悪い                  → 濁点のある段落だけ、字形の同じ別のフォントがパソコンにあれば、それを使ふ(LOCAL)
-//   3. 字が無い・2 のフォントも無い・縦書き → 拡張機能に入れてある小さいフォントを使ふ(PACK)。四字と濁点だけ
+//   3. 字が無い・2 のフォントも無い・縦書き → 拡張機能に入れてある小さいフォントを使ふ(PACK。頁の字がゴシックなら、線の少し太い THICK)
 // 2 と 3 では、字のある要素に目印(MARK)を付け、こちらのスタイルシートで、頁の並びの頭に名前を一つ足す。要素の style には書かない
 // (書くと、頁の 明朝/ゴシック の切り替へが効かなくなり、頁が写した時に編集欄にも残る)。
 // 末尾でなく頭に足すのは、serif のやうな総称の中に、濁点の悪いフォントが既に入つてゐることがあるため(Linux の Firefox)。
-// unicode-range が四字と濁点だけなので、ほかの字と行の高さは変はらない。
+// unicode-range が変体仮名と濁点だけなので、ほかの字と行の高さは変はらない。
 "use strict";
 
-// get: 小さいフォントを貰ふ関数。答へは [太さの範囲, 中身(base64 か ArrayBuffer)] の組
+// get: 小さいフォントを貰ふ関数。答へは [太さの範囲, 中身(base64 か ArrayBuffer), ゴシックの頁のための物か] の組
 // MARK: 目印の名。ウェブ版は別の名にする(拡張機能の入つたブラウザで開くと、互ひの目印を取つてしまふ)
 // redo: 頁が書体を変へて、字の出なくなつた要素を渡す関数(content.js が変換し直し、ふつうの仮名に戻す)
 function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
-  const LOCAL = "SeikanakunLocal", PACK = "SeikanakunHentaigana";
-  const SIGNS = ["\u{1B09E}", "\u{1B08C}", "\u{1B048}", "\u{1B01A}"], DAKUTEN = "\u3099";      // は に し か。src/fonts/ の字と同じ(train/hentaigana.py)
+  const LOCAL = "SeikanakunLocal", PACK = "SeikanakunHentaigana", THICK = "SeikanakunHentaiganaGothic", NAMES = [LOCAL, PACK, THICK];
+  // 仮名と字の組。engine/hentai.js の書き方に出る字の全部で、src/fonts/ の字と同じ(train/hentaigana.py。npm test が比べる)
+  const SIGNS = "お𛀕か𛀙か𛀚き𛀦け𛀳さ𛀾さ𛁁し𛁈す𛁍す𛁏そ𛁚た𛁞た𛁠つ𛁭な𛂁な𛂂に𛂌は𛂞は𛂦ふ𛂲ほ𛃀ま𛃂ま𛃅み𛃉も𛃙も𛃚や𛃝ゆ𛃥り𛃲り𛃶れ𛄀わ𛄌を𛄗";
+  const KANA = new Map(Array.from(SIGNS.matchAll(/(.)(.)/gu), (m) => [m[2], m[1]])), ALL = Array.from(KANA.keys()), ANY = `[${ALL.join("")}]`;
+  const DOTS = ["\u3099", "\u309A"], DOT = `[${DOTS.join("")}]`;              // 濁点・半濁点
+  const plainOf = (c, d) => (KANA.get(c) + d).normalize("NFC");              // 字と点 → ふつうの仮名(が・ぱ)
+  const PAIRS = DOTS.map((d) => ALL.filter((c) => plainOf(c, d).length === 1).map((c) => c + d));      // 点の付く字(か さ た は 行)
   const EMPTY = "\u{1B12F}";                         // 字の無い符号。フォントに無い字の見え方(箱)を知るため
-  const SIGN = new RegExp(`[${SIGNS.join("")}]`, "u"), VOICED = new RegExp(`[${SIGNS.join("")}]${DAKUTEN}`, "u");
-  const RANGE = SIGNS.concat(DAKUTEN).map((c) => "U+" + c.codePointAt(0).toString(16)).join();
+  const SIGN = new RegExp(ANY, "u"), VOICED = new RegExp(ANY + DOT, "u");
+  const RANGE = ALL.concat(DOTS).map((c) => "U+" + c.codePointAt(0).toString(16)).join();
   // 濁点の正しく付く、パソコンにあるかもしれないフォント。UniHentaiKana は、濁点の悪い 一点明朝正字(I.Ming Seiji)と字形が同じ
   const INSTALLED = 'local("UniHentaiKana-Regular"), local("UniHentaiKana Regular")';
 
-  const FACES = { [LOCAL]: [], [PACK]: [] };
+  const FACES = { [LOCAL]: [], [PACK]: [], [THICK]: [] };
   const LISTS = [];             // 番号 → [足す名前, 頁の並び]。増やすだけなので、頁が写した目印の番号も、いつまでも通じる
   const RULES = new Set();      // もう書いた規則("番号 要素名")
   const WAYS = new Map();       // 頁の並び → 足す名前
+  const GOTHIC = new Map();     // 頁の並び → 字がゴシックか
   const PROBES = new Map();     // 種類(kind)→ その代表の要素。頁が書体や 縦書き/横書き を変へたかどうかは、代表だけで見る
   const PLAIN = new Map();      // 同じく、目印の要らなかつた要素の代表 → [要素, その時の答へ(way)]。縦書きに変はれば、要るやうになる
   let mine = new WeakSet();     // name で見た要素。頁が innerHTML や cloneNode で写した要素には、目印はあつても、ここには無い
@@ -34,17 +40,43 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   let loading = null, asking = false, watch = null, timer = 0, deep = 0, next = 0, keep = 0, last = 0, cost = 0;
 
   // 並び list で字がどう出るか。頁に入れない canvas で測るので、頁には何も起こらない。canvas の使へない頁では「無い」と同じに見る
+  const sketch = (more) => { const c = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas"); c.width = c.height = 140; return c.getContext("2d", more); };
   function measure(list, bold) {
-    const c = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas").getContext("2d");
-    if (!c) return { signs: [], missing: true, good: false };
+    const c = sketch(), signs = [], lacks = { signs, missing: true, good: false };
+    if (!c) return lacks;
     c.font = (bold ? "bold " : "") + "100px " + list;
     const box = (s) => { const m = c.measureText(s); return [m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent]; };
-    const none = String(box(EMPTY)), signs = SIGNS.map(box), missing = signs.some((b) => String(b) === none);
-    const ka = signs[3], ga = box(SIGNS[3] + DAKUTEN), out = ga[2] - ka[2];       // 正しい濁点は、か の右肩に少し出る(17〜23)。次の字に載れば 117、左に寄れば 0
-    return { signs, missing, good: !missing && Math.abs(ga[0] - ka[0]) < 5 && out > 5 && out < 45 };
+    const none = String(box(EMPTY));
+    for (const x of ALL) { const b = box(x); if (String(b) === none) return lacks; signs.push(b); }      // 一字でも無ければ、使はない(二つの字形が混ざる)
+    // 点が、字の右肩からどれだけ出るか。正しいフォントでは -3〜31(幅の広い字では、出ないこともある)。次の字に載れば 117、真ん中や左に寄れば、どの字でも 0
+    const outs = (ps) => ps.map((p) => { const a = signs[ALL.indexOf(p.slice(0, 2))], b = box(p); return Math.abs(b[0] - a[0]) < 5 ? b[2] - a[2] : 99; });
+    return { signs, missing: false, good: PAIRS.map(outs).every((o) => o.every((x) => x > -6 && x < 45) && o.filter((x) => Math.abs(x) < 1).length <= o.length / 4) };
   }
   // 字形が同じか。幅(初めの数)は比べない。太字のフォントが無い時に Firefox が作る太字は、パソコンのフォントでだけ幅が 2 ふえる
-  const alike = (a, b) => a.signs.every((x, i) => x.every((v, k) => !k || Math.abs(v - b.signs[i][k]) < 2));
+  const alike = (a, b) => a.signs.every((x, i) => x.every((v, k) => !k || Math.abs(v - b.signs[i][k]) < 3));
+
+  // 並び list の日本語の字は、ゴシックか。十 を書いてみて、縦の線と横の線の太さを比べる(ゴシックは 1.0〜1.1 倍、明朝は 2.4〜2.9 倍)。
+  // 線と見えない答へ(canvas を読ませない設定では、白一色か出たらめの色になる)なら、明朝と同じに見る
+  function strokes(list) {
+    const n = 140, c = sketch({ willReadFrequently: true }), rows = new Array(n).fill(0), cols = new Array(n).fill(0);
+    c.font = "100px " + list; c.fillText("十", 20, 110);
+    const d = new Uint8ClampedArray(c.getImageData(0, 0, n, n).data);      // 写してから読む(Firefox は、頁の側の配列を一つづつ読ませない)
+    for (let i = 0; i < n * n; i++) { const a = d[i * 4 + 3] / 255; rows[Math.floor(i / n)] += a; cols[i % n] += a; }
+    const line = (l) => { const s = l.filter((v) => v > .5).sort((p, q) => p - q); return [s[s.length >> 1], s[s.length - 1]]; };      // [線の太さ, 交はる線の長さ]
+    const [[v, wide], [h, tall]] = [rows, cols].map(line);
+    return Math.min(v, h) > 1 && Math.max(v, h) < 30 && Math.min(wide, tall) > 60 && Math.max(wide, tall) < 110 && v / h < 1.6;
+  }
+  // 頁のウェブフォントの、まだ届いてゐない物は、名前を除いて見る(書けば、頁の頼んでゐない物まで取りに行く)。届いたら見直す(EVENTS の loadingdone)
+  function gothic(list) {
+    try {
+      if (!document.fonts.check("100px " + list, "十")) {
+        const bare = (s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase(), web = new Set(Array.from(document.fonts, (f) => bare(f.family)));
+        list = (list.match(/"[^"]*"|[^,]+/g) || []).filter((s) => s.trim() && !web.has(bare(s))).join();
+      }
+      if (!GOTHIC.has(list)) GOTHIC.set(list, strokes(list));
+    } catch (e) { GOTHIC.set(list, false); }
+    return GOTHIC.get(list);
+  }
 
   function use(font) {
     for (const f of FACES[font]) if (!document.fonts.has(f)) document.fonts.add(f);
@@ -60,7 +92,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
       if (to === null && (r = add(PACK)) && r.good) to = PACK;
       WAYS.set(key, to);                             // 後で測り直さない。一つの頁に二つの字形が混ざらないやうに
     }
-    return WAYS.get(key);
+    return WAYS.get(key) === PACK && !bold && FACES[THICK].length && gothic(list) ? THICK : WAYS.get(key);
   }
 
   // フォントを読んでおく。変換を頼むのと同時に呼び、答へを書く前に必ず待つ(字の無い答へでも。でないと、後の答へが先の答へを追ひ越す)。
@@ -69,14 +101,14 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     if (loading) return loading;
     // Firefox は、起動して 1〜2 秒の間、まだ読んでゐないフォントの字を「無い」と答へる。一度尋ねると読み始める。
     // それまでの頁には PACK を使ひ、読み終はつた頃に一度だけ測り直して、パソコンのフォントで足りれば、それに戻す
-    if (measure("serif").missing) setTimeout(() => { if (!measure("serif").missing) { WAYS.clear(); again(); } }, 2500);
+    if (measure("serif").missing) setTimeout(() => { if (!measure("serif").missing) { WAYS.clear(); GOTHIC.clear(); again(); } }, 2500);
     return loading = (async () => {
       asking = true;
       const got = await Promise.resolve(get()).catch(() => null);
       asking = false;
       const load = async (font, src, more) => { try { FACES[font].push(await new FontFace(font, src, { unicodeRange: RANGE, ...more }).load()); } catch (e) { /* 入つてゐない */ } };
       if (!got) loading = null;                      // 次の変換の時に、もう一度頼む
-      await Promise.all([FACES[LOCAL].length ? null : load(LOCAL, INSTALLED), ...(got || []).map(([weight, b64]) => load(PACK, typeof b64 === "string" ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer : b64, { weight }))]);
+      await Promise.all([FACES[LOCAL].length ? null : load(LOCAL, INSTALLED), ...(got || []).map(([weight, b64, thick]) => load(thick ? THICK : PACK, typeof b64 === "string" ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer : b64, { weight }))]);
       WAYS.clear();
     })();
   }
@@ -89,7 +121,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     if (!main) { main = new CSSStyleSheet(); trial = new CSSStyleSheet(); RULES.clear(); }
     const on = document.adoptedStyleSheets;
     for (const s of [main, trial]) if (!Array.from(on).includes(s)) on.push(s);
-    for (const font of [LOCAL, PACK]) if (LISTS.some((l) => l[0] === font)) use(font);
+    for (const font of NAMES) if (LISTS.some((l) => l[0] === font)) use(font);
   }
   function bared(sheets, f) {                        // こちらの規則を外して読む。同じ仕事の中で戻すので、画面には出ず、頁にも伝はらない
     const set = (v) => { if (main) for (const s of sheets) s.disabled = v; };
@@ -97,7 +129,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     try { return f(); } finally { set(false); }
   }
   // 頁の決めた並び。親の目印から受け継いだこちらの名前は取る
-  const OURS = new RegExp(`^(?:"?(?:${LOCAL}|${PACK})"?,\\s*)+`);
+  const OURS = new RegExp(`^(?:"?(?:${NAMES.join("|")})"?,\\s*)+`);
   // 四つ目は、目印を付けない所: 閉ぢた <select> は <option> でなく <select> の書体で字を出し(一覧は頁の外で描く)、
   // 部品(shadow DOM)の中へ差し込まれる字は、親でなく <slot> の周りの書体を受け継ぐ。"monospace" だけの並びは、名前を足すと字の大きさが変はる
   // (13px → 16px。大きさも書けば、頁の 文字の大きさ のボタンが効かなくなる)。ブラウザが自分で正しく出す時だけ、字を使ふ
@@ -118,11 +150,11 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const room = (map, el) => { if (map.size >= LIMIT) for (const [k, v] of map) if (!el(v).isConnected) map.delete(k); return map.size < LIMIT; };
   const unmark = (el) => { if (el.hasAttribute(MARK)) el.removeAttribute(MARK); };
   const text = (el) => Array.from(el.childNodes, (n) => n.nodeType === Node.TEXT_NODE ? n.nodeValue : "\n").join("");
-  const wants = (font, s) => font === PACK || (font === LOCAL && VOICED.test(s));
+  const wants = (font, s) => font === PACK || font === THICK || (font === LOCAL && VOICED.test(s));
 
   function mark(el, font, list) {
     let n = LISTS.findIndex((l) => l[0] === font && l[1] === list);
-    if (n < 0) n = LISTS.push([font, list]) - 1;
+    if (n < 0) { n = LISTS.push([font, list]) - 1; use(font); }      // attach は、もう使つてゐるフォントだけを足す
     const t = el.localName;
     if (!RULES.has(n + " " + t)) {
       RULES.add(n + " " + t);
@@ -138,7 +170,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   function pass(el, font) { const k = kind(el, font), was = PLAIN.get(k); if (was ? !was[0].isConnected : room(PLAIN, (x) => x[0])) PLAIN.set(k, [el, font]); }
 
   // 目印を付けても字の出ない所。頁の規則の方が強い(style 属性や @layer の !important) / 頭の一字か一行目だけ書体が違ふ(::first-letter・::first-line)
-  const HEAD = new RegExp(`^[\\s\\p{P}]*[${SIGNS.join("")}]`, "u");
+  const HEAD = new RegExp(`^[\\s\\p{P}]*${ANY}`, "u");
   const loses = (el) => !OURS.test(getComputedStyle(el).fontFamily) || !OURS.test(getComputedStyle(el, "::first-line").fontFamily) || (HEAD.test(text(el)) && !OURS.test(getComputedStyle(el, "::first-letter").fontFamily));
 
   // 字を書いたテキストノードの親に、要るなら目印を付ける。書いたのと同じ仕事の中で呼ぶ(間に画面が出ない)。
@@ -204,7 +236,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const shifted = (n) => n.nodeType === Node.ELEMENT_NODE && SIGN.test(n.textContent);
   // 全部を見るのは、こちらの字のある所か、その親が変はつた時だけ(飾りだけが動き続ける頁では見ない)
   const wide = (m) => m.type !== "attributes" || /^(link|style)$/i.test(m.target.nodeName) || m.target.hasAttribute(MARK) || !!m.target.querySelector(`[${MARK}]`) || (PLAIN.size > 0 && SIGN.test(m.target.textContent));
-  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", go], [window, "pageshow", go], [window, "load", go], [document, "visibilitychange", go]];      // 要素の load は、窓までは届かない
+  const EVENTS = [[window, "click", late], [window, "change", late], [document, "load", sheet], [window, "resize", go], [window, "pageshow", go], [window, "load", go], [document, "visibilitychange", go], [document.fonts, "loadingdone", go]];      // 要素の load は、窓までは届かない
   // name の度に呼ぶ(何度呼んでも、二重には付かない)。頁は <body> を取り替へることがあり、document.open() は listener を消す(その時は content.js の listen からも呼ぶ)
   function listen() {
     if (!PROBES.size && !PLAIN.size && !main) return;
@@ -226,7 +258,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     clearTimeout(timer); clearTimeout(deep); clearInterval(keep); timer = deep = keep = 0;
     for (const [at, e, f] of EVENTS) at.removeEventListener(e, f, true);
     if (main) document.adoptedStyleSheets = Array.from(document.adoptedStyleSheets).filter((s) => s !== main && s !== trial);
-    for (const f of [...FACES[LOCAL], ...FACES[PACK]]) document.fonts.delete(f);
+    for (const f of NAMES.flatMap((n) => FACES[n])) document.fonts.delete(f);
     main = trial = null; mine = new WeakSet(); PROBES.clear(); PLAIN.clear();
   }
 
@@ -239,12 +271,11 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     return font !== null;
   }
   // 字をふつうの仮名に戻す
-  const KANA = ["は", "に", "し", "か"], DULL = ["ば", "に", "じ", "が"];
-  const plain = (s) => s.replace(new RegExp(`(${SIGNS.join("|")})(${DAKUTEN}?)`, "gu"), (_, c, d) => (d ? DULL : KANA)[SIGNS.indexOf(c)]);
-  // 頁が字数で切ると、一字(2 単位)の半分だけが残ることがある。後ろの半分からは元の字が分かり、前の半分は捨てる
-  const HALF = /\uD82C(?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC9E\uDC8C\uDC48\uDC1A]/;
+  const DRESSED = new RegExp(`(${ANY})(${DOT}?)`, "gu"), plain = (s) => s.replace(DRESSED, (_, c, d) => plainOf(c, d));
+  // 頁が字数で切ると、一字(2 単位)の半分だけが残ることがある。後ろの半分からは元の字が分かり、前の半分(どの字でも同じ)は捨てる
+  const HALF = new RegExp(`\\uD82C(?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])([${ALL.map((c) => c[1]).join("")}])(${DOT}?)`);
   const has = (s) => SIGN.test(s) || HALF.test(s);
-  const whole = (s) => plain(s).replace(new RegExp(HALF, "g"), (c) => KANA[SIGNS.findIndex((x) => x[1] === c)] || "");
+  const whole = (s) => plain(s).replace(new RegExp(HALF, "g"), (_, c, d) => c ? plainOf("\uD82C" + c, d) : "");
 
   return { ready, retry, has, whole, name, one, plain, look, listen, strip, off };
 }
