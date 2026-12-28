@@ -11,7 +11,7 @@
 // unicode-range が変体仮名と濁点だけなので、ほかの字と行の高さは変はらない。
 "use strict";
 
-// get: 小さいフォントを貰ふ関数。答へは [太さの範囲, 中身(base64 か ArrayBuffer), ゴシックの頁のための物か] の組
+// get: 小さいフォントを貰ふ関数。答へは [太さの範囲, 中身(base64 か ArrayBuffer), ゴシックの頁のための物か(無ければ、明朝の頁にもゴシックの頁にも使ふ)] の組
 // MARK: 目印の名。ウェブ版は別の名にする(拡張機能の入つたブラウザで開くと、互ひの目印を取つてしまふ)
 // redo: 頁が書体を変へて、字の出なくなつた要素を渡す関数(content.js が変換し直し、ふつうの仮名に戻す)
 function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
@@ -31,8 +31,8 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const FACES = { [LOCAL]: [], [PACK]: [], [THICK]: [] };
   const LISTS = [];             // 番号 → [足す名前, 頁の並び]。増やすだけなので、頁が写した目印の番号も、いつまでも通じる
   const RULES = new Set();      // もう書いた規則("番号 要素名")
-  const WAYS = new Map();       // 頁の並び → 足す名前
-  const GOTHIC = new Map();     // 頁の並び → 字がゴシックか
+  const WAYS = new Map();       // 太さ・向き・頁の並び → 足す名前
+  const GOTHIC = new Map();     // 太さと頁の並び → 字がゴシックか
   const PROBES = new Map();     // 種類(kind)→ その代表の要素。頁が書体や 縦書き/横書き を変へたかどうかは、代表だけで見る
   const PLAIN = new Map();      // 同じく、目印の要らなかつた要素の代表 → [要素, その時の答へ(way)]。縦書きに変はれば、要るやうになる
   let mine = new WeakSet();     // name で見た要素。頁が innerHTML や cloneNode で写した要素には、目印はあつても、ここには無い
@@ -41,11 +41,11 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
 
   // 測るための canvas。頁に入れないので、頁には何も起こらない
   const sketch = (more) => { const c = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas"); c.width = c.height = 140; return c.getContext("2d", more); };
-  // 並び list で字がどう出るか。canvas の使へない頁では「無い」と同じに見る
-  function measure(list, bold) {
+  // 並び list で字がどう出るか。canvas の使へない頁では「無い」と同じに見る。太さも頁のままにする(違へば、頁の使はない太さのウェブフォントまで取りに行く)
+  function measure(list, weight = 400) {
     const c = sketch(), signs = [], lacks = { signs, missing: true, good: false };
     if (!c) return lacks;
-    c.font = (bold ? "bold " : "") + "100px " + list;
+    c.font = weight + " 100px " + list;
     const box = (s) => { const m = c.measureText(s); return [m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent]; };
     const none = String(box(EMPTY));
     for (const x of ALL) { const b = box(x); if (String(b) === none) return lacks; signs.push(b); }      // 一字でも無ければ、使はない(二つの字形が混ざる)
@@ -57,30 +57,32 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const alike = (a, b) => a.signs.every((x, i) => x.every((v, k) => !k || Math.abs(v - b.signs[i][k]) < 3));
 
   // 並び list の日本語の字は、ゴシックか。十 を書いてみて、縦の線と横の線の太さを比べる(ゴシックは 1.0〜1.1 倍、明朝は 2.4〜2.9 倍)。
+  // 線の細いゴシック(font-weight: 200 など。ふつうは 7.9、Light は 5.0)には、THICK は太すぎるので、明朝と同じに見る。
   // 線と見えない答へ(canvas を読ませない設定では、白一色か出たらめの色になる)なら、明朝と同じに見る
-  function strokes(list) {
+  function strokes(list, weight = 400) {
     const n = 140, c = sketch({ willReadFrequently: true }), rows = new Array(n).fill(0), cols = new Array(n).fill(0);
-    c.font = "100px " + list; c.fillText("十", 20, 110);
+    c.font = weight + " 100px " + list; c.fillText("十", 20, 110);
     const d = new Uint8ClampedArray(c.getImageData(0, 0, n, n).data);      // 写してから読む(Firefox は、頁の側の配列を一つづつ読ませない)
     for (let i = 0; i < n * n; i++) { const a = d[i * 4 + 3] / 255; rows[Math.floor(i / n)] += a; cols[i % n] += a; }
     const line = (l) => { const s = l.filter((v) => v > .5).sort((p, q) => p - q); return [s[s.length >> 1], s[s.length - 1]]; };      // [線の太さ, 交はる線の長さ]
     const [[v, wide], [h, tall]] = [rows, cols].map(line);
-    return Math.min(v, h) > 1 && Math.max(v, h) < 30 && Math.min(wide, tall) > 60 && Math.max(wide, tall) < 110 && v / h < 1.6;
+    return Math.min(v, h) > 5.5 && Math.max(v, h) < 30 && Math.min(wide, tall) > 60 && Math.max(wide, tall) < 110 && v / h < 1.6;
   }
   // 頁のウェブフォントの、まだ届いてゐない物は、名前を除いて見る(書けば、頁の頼んでゐない物まで取りに行く)。届いたら見直す(EVENTS の loadingdone)
-  function gothic(list) {
-    if (!GOTHIC.has(list)) {
+  function gothic(list, weight) {
+    const key = [weight, list].join();
+    if (!GOTHIC.has(key)) {
       let is = false, seen = list;
       try {
-        if (!document.fonts.check("100px " + list, "十")) {
+        if (!document.fonts.check(weight + " 100px " + list, "十")) {
           const bare = (s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase(), web = new Set(Array.from(document.fonts, (f) => bare(f.family)));
           seen = (list.match(/"[^"]*"|[^,]+/g) || []).filter((s) => s.trim() && !web.has(bare(s))).join();
         }
-        is = strokes(seen);
+        is = strokes(seen, weight);
       } catch (e) { /* 見分けられない */ }
-      GOTHIC.set(list, is);
+      GOTHIC.set(key, is);
     }
-    return GOTHIC.get(list);
+    return GOTHIC.get(key);
   }
 
   function use(font) {
@@ -88,16 +90,17 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     return FACES[font].length > 0;
   }
   // 並び list に足す名前。"" = 足さなくてよい / null = 何を足しても出ない(頁のフォントを使はない設定など)。縦書きで正しく並ぶフォントは見つかつてゐない
-  function way(list, bold, vertical) {
-    const key = [bold, vertical, list].join(), add = (font) => use(font) && measure(font + ", " + list, bold);
+  function way(list, weight, vertical) {
+    const key = [weight, vertical, list].join(), add = (font) => use(font) && measure(font + ", " + list, weight);
     if (!WAYS.has(key)) {
-      const own = vertical ? null : measure(list, bold);
+      const own = vertical ? null : measure(list, weight);
       let to = own && own.good ? "" : null, r;
       if (own && !own.good && !own.missing && (r = add(LOCAL)) && r.good && alike(own, r)) to = LOCAL;
       if (to === null && (r = add(PACK)) && r.good) to = PACK;
       WAYS.set(key, to);                             // 後で測り直さない。一つの頁に二つの字形が混ざらないやうに
     }
-    return WAYS.get(key) === PACK && !bold && FACES[THICK].length && gothic(list) ? THICK : WAYS.get(key);
+    // 太字でも THICK にする(中の太字は同じ物)。頁が後から太さだけを変へた時(:hover・既読の印)に、名前を替へずに済む
+    return WAYS.get(key) === PACK && FACES[THICK].length && gothic(list, weight) ? THICK : WAYS.get(key);
   }
 
   // フォントを読んでおく。変換を頼むのと同時に呼び、答へを書く前に必ず待つ(字の無い答へでも。でないと、後の答へが先の答へを追ひ越す)。
@@ -113,7 +116,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
       asking = false;
       const load = async (font, src, more) => { try { FACES[font].push(await new FontFace(font, src, { unicodeRange: RANGE, ...more }).load()); } catch (e) { /* 入つてゐない */ } };
       if (!got) loading = null;                      // 次の変換の時に、もう一度頼む
-      await Promise.all([FACES[LOCAL].length ? null : load(LOCAL, INSTALLED), ...(got || []).map(([weight, b64, thick]) => load(thick ? THICK : PACK, typeof b64 === "string" ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer : b64, { weight }))]);
+      await Promise.all([FACES[LOCAL].length ? null : load(LOCAL, INSTALLED), ...(got || []).flatMap(([weight, b64, thick]) => { const data = typeof b64 === "string" ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer : b64; return [thick !== true && load(PACK, data, { weight }), thick !== false && load(THICK, data, { weight })]; })]);
       WAYS.clear();
     })();
   }
@@ -140,7 +143,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   // (13px → 16px。大きさも書けば、頁の 文字の大きさ のボタンが効かなくなる)。ブラウザが自分で正しく出す時だけ、字を使ふ
   function read(el) {
     const at = real(el), s = getComputedStyle(at), f = s.fontFamily.replace(OURS, "");
-    return [f, s.fontWeight >= 600, s.writingMode !== "horizontal-tb", at !== el || f === "monospace"];
+    return [f, Math.round(s.fontWeight / 100) * 100 || 400, s.writingMode !== "horizontal-tb", at !== el || f === "monospace"];
   }
   function real(el) {
     if (/^option$/i.test(el.localName)) return el.closest("select") || el;
@@ -148,7 +151,7 @@ function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
     if (!root && el.localName.includes("-")) try { const { dom } = globalThis.browser || {}; root = el.openOrClosedShadowRoot || (dom && dom.openOrClosedShadowRoot(el)); } catch (e) { /* <font-face> など、HTML でない要素 */ }
     return (root && root.querySelector("slot:not([name])")) || el;
   }
-  const choose = ([list, bold, vertical, fixed], s) => { const to = way(list, bold, vertical); return fixed && wants(to, s) ? null : to; };
+  const choose = ([list, weight, vertical, fixed], s) => { const to = way(list, weight, vertical); return fixed && wants(to, s) ? null : to; };
   // 番号だけの違ふ id・class(c1・c2)は同じ種類と見る。代表は LIMIT まで。頁が次々に取り替へる要素(会話・コメント)を、いつまでも持たないやうに
   const LIMIT = 200, same = (s) => String(s || "").replace(/[\d,]+/g, "0");
   const kind = (el, n) => { const p = el.parentElement, c = (x) => x ? x.localName + "." + same(x.getAttribute("class")) : ""; return [n, c(el), p && same(p.id), c(p)].join(); };

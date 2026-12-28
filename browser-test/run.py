@@ -405,8 +405,22 @@ def signs(b, url, out, none, ext):
     choose("meiji"); T = paras({f"o{i}": f'font-family: {x}"{f}", serif' for i, (x, f) in enumerate((x, f) for x in ("", '"Noto Sans CJK JP", ') for f in ("UniHentaiKana", "Noto Serif Hentaigana"))}); wait(lambda: b.page(T, "return all().length") == 4, 8); time.sleep(.5)
     r = b.page(T, "return all().map((e) => [fine(e), e.hasAttribute(M)])"); out.ok("字の正しいフォントの入つてゐる時の目印", [x for x in r if x == [True, True]], []); out.ok("字の悪い所", b.page(T, "return bad()"), [])
     if not none and [True, False] not in r: out.say("  字の正しいフォント(UniHentaiKana・Noto Serif Hentaigana)が入つてゐないので、それを使ふ所は見てゐない")
-    # ゴシックかどうかを見るために、頁の使つてゐないウェブフォントを取りに行かない
-    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', `<style>@font-face { font-family: Web; src: url(blank.html); unicode-range: U+5341 }</style><p id=wf style='font-family: Web, sans-serif'>雨が降れば、行く。</p>`); await zz(1500); const p = document.getElementById('wf'); return [all().includes(p) && good(p), [...document.fonts].filter((f) => f.family.includes('Web')).map((f) => f.status)]"); out.ok("頁の使つてゐないウェブフォント", r, [True, ["unloaded"]])
+    # ゴシックかどうかを見るためにも、字の形を測るためにも、頁の使つてゐないウェブフォント(十 の分・ほかの太さ)を取りに行かない
+    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', `<style>@font-face { font-family: Web; src: url(blank.html); unicode-range: U+5341 } @font-face { font-family: Web2; src: url(blank.html?3); font-weight: 300 } @font-face { font-family: Web2; src: url(blank.html?4); font-weight: 400 }</style><p id=wf style='font-family: Web, sans-serif'>雨が降れば、行く。</p><p style='font-family: Web2, sans-serif; font-weight: 300'>雨が降れば、行く。</p>`); await zz(1500); const p = document.getElementById('wf'); return [all().includes(p) && good(p), [...document.fonts].filter((f) => /Web/.test(f.family) && f.weight !== '300').map((f) => f.status)]"); out.ok("頁の使つてゐないウェブフォント", r, [True, ["unloaded", "unloaded"]])
+    if none:
+        # 頁が後から太さだけを変へても(:hover のやうに、知らせの無い変はり方)、太字の字になる。線の細いゴシックには、太い方を使はない
+        T = paras({"w1": "font-family: sans-serif", "w2": "font-family: serif", "w3": "font-family: sans-serif; font-weight: 100"}); wait(lambda: b.page(T, "return all().length") == 3, 8); time.sleep(.5)
+        out.ok("細い字", b.page(T, "return wrong()"), []); thin = b.page(T, "return gothic(document.getElementById('w1')) && !gothic(document.getElementById('w3'))")
+        if not thin: out.say("  線の細いゴシックのフォントが入つてゐないので、細い字の所は、ふつうの太さで見た")
+        out.ok("太さだけを変へた時", b.page(T, "const s = new CSSStyleSheet(); s.insertRule('p { font-weight: bold !important }'); document.adoptedStyleSheets.push(s); return ['w1', 'w2'].map((i) => { const p = document.getElementById(i); return ink(p) === ink(p, 'SeikanakunHentaigana'); })"), [True, True])
+        # x の高さで字の大きさを合はせる頁でも、隣の字と同じ大きさになる(x の高さは、フォントに書いてある)
+        r = b.page(T, "document.body.insertAdjacentHTML('beforeend', '<p id=fa style=\"font-family: serif; font-size-adjust: .5\">雨が降れば、行く。</p>'); await zz(1200); const n = document.getElementById('fa').firstChild, w = (a, b) => { const r = document.createRange(); r.setStart(n, a); r.setEnd(n, b); return r.getBoundingClientRect().width; }; return Math.round(w(1, 4) / w(0, 1) * 10) / 10"); out.ok("font-size-adjust のある頁の、字の大きさ", r, 1)
+        # 後から届いたウェブフォントがゴシックなら、見直す。届いた物は、パソコンのゴシックで代はりにする
+        r = b.page(T, "document.body.innerHTML = '<p id=wg style=\"font-family: Late, serif\">雨が降れば、行く。</p>'; await zz(1200); const p = document.getElementById('wg'), a = cut(p); for (const n of ['Noto Sans CJK JP', 'Noto Sans CJK JP Regular', 'Noto Sans JP Regular', 'IPAexGothic', 'IPAGothic', 'VL Gothic Regular']) { const f = new FontFace('Late', `local(\"${n}\")`); document.fonts.add(f); if (await f.load().then(() => 1, () => document.fonts.delete(f)) === 1) { await zz(1500); return [a, gothic(p), cut(p)]; } } return null")
+        if r: out.ok("後から届いたゴシックのウェブフォント", r, ["SeikanakunHentaigana", True, "SeikanakunHentaiganaGothic"])
+        else: out.say("  名前の分かるゴシックのフォントが入つてゐないので、後から届いたウェブフォントは見てゐない")
+    # 頁が一単位づつ別のノードに書いた絵文字。後ろの半分は 𛁏・𛃝・𛄗 の後ろの半分と同じ符号だが、頁の字なので触らない
+    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', '<p id=em></p>'); const p = document.getElementById('em'); for (const c of '雨が降れば👍📝🔗、行く。'.split('')) { p.append(c); await zz(30); } await zz(1200); return [p.textContent, p.childNodes.length]"); out.ok("一単位づつ書いた絵文字", r, ["雨\U0001B01A\u3099降れ\U0001B09E\u3099👍📝🔗、行く。", 15])
     choose("meiji")
     # 拡張機能の更新の前から開いてゐる頁は、変体仮名の入つたまま、字もそのまま見える
     if b.name != "firefox": return

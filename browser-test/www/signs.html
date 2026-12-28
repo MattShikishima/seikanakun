@@ -27,13 +27,18 @@ function right(font, weight) {
 }
 const good = (el) => right(getComputedStyle(el).fontFamily, getComputedStyle(el).fontWeight);
 const fine = (el) => right(own(el), getComputedStyle(el).fontWeight);       // こちらのフォントを足さなくても、正しく出るか
-// 頁の並びの字がゴシックか。十 の左の腕と下の足の太さを比べる
+// 頁の並びの字がゴシックか。十 の左の腕と下の足の太さを比べる。線の細いゴシック(Light・Thin)は、明朝と同じに見る
 function gothic(el) {
-  const c = document.createElement("canvas").getContext("2d"); c.font = "80px " + own(el); c.fillText("十", 10, 80);
-  const sum = (...at) => c.getImageData(...at).data.reduce((n, v, i) => n + (i % 4 === 3 ? v : 0), 0); return sum(25, 0, 1, 100) > sum(0, 78, 100, 1) * .6;
+  const c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(el).fontWeight + " 80px " + own(el); c.fillText("十", 10, 80);
+  const sum = (...at) => c.getImageData(...at).data.reduce((n, v, i) => n + (i % 4 === 3 ? v : 0), 0) / 255, arm = sum(25, 0, 1, 100); return arm > sum(0, 78, 100, 1) * .6 && arm > 4.4;
+}
+// か の変体仮名の、今の書体での黒さ。font を渡せば、その並びで
+function ink(el, font = getComputedStyle(el).fontFamily) {
+  const c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(el).fontWeight + " 100px " + font; c.fillText("\u{1B01A}", 10, 110);
+  return c.getImageData(0, 0, 130, 140).data.reduce((n, v, i) => n + (i % 4 === 3 ? v : 0), 0);
 }
 const cut = (el) => (/^"?(Seikanakun\w+)/.exec(getComputedStyle(el).fontFamily) || ["", ""])[1];       // 足した名前
-const wrong = () => all().filter((e) => e.hasAttribute(M) && cut(e) !== "SeikanakunHentaigana" + (gothic(e) && getComputedStyle(e).fontWeight < 600 ? "Gothic" : "")).map((e) => (e.id || e.parentElement.id) + " " + cut(e));
+const wrong = () => all().filter((e) => e.hasAttribute(M) && cut(e) !== "SeikanakunHentaigana" + (gothic(e) ? "Gothic" : "")).map((e) => (e.id || e.parentElement.id) + " " + cut(e));
 const all = () => [...document.querySelectorAll("p, #v")].filter((e) => /[\u{1B000}-\u{1B12F}]/u.test(e.textContent));
 const bad = () => all().filter((e) => !good(e)).map((e) => e.id || e.parentElement.id);
 const own = (el) => getComputedStyle(el).fontFamily.replace(/^(?:"?Seikanakun\w+"?,\s*)+/, "");

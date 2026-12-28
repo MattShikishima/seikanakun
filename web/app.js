@@ -5,7 +5,7 @@ const input = $("input"), output = $("output"), button = $("convert"), status = 
 // 版の番号(index.html の ?0.14.0)を、フォント・worker・エンジンの番地にも付ける。付けないと、更新の後に、ブラウザが取っておいた前の版のファイルと混ざる
 const VER = new URL(document.currentScript.src).search;
 // 変体仮名のフォント(src/signfont.js)
-const font = seikanaFont(() => Promise.all([["1 599", "medium"], ["600 1000", "black"], ["1 599", "semibold", true]].map(async ([weight, name, gothic]) => {
+const font = seikanaFont(() => Promise.all([["1 599", "medium", false], ["600 1000", "black"], ["1 599", "semibold", true]].map(async ([weight, name, gothic]) => {
   const r = await fetch(`src/fonts/hentaigana-${name}.woff2${VER}`);
   if (!r.ok) throw new Error(r.status);
   return [weight, await r.arrayBuffer(), gothic];

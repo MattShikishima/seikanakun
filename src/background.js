@@ -108,7 +108,7 @@ async function base64(path) {
   return btoa(s);
 }
 function signFont() {
-  if (!signs) signs = Promise.all([["1 599", "medium"], ["600 1000", "black"], ["1 599", "semibold", true]].map(async ([weight, name, gothic]) => [weight, await base64(`src/fonts/hentaigana-${name}.woff2`), gothic]))
+  if (!signs) signs = Promise.all([["1 599", "medium", false], ["600 1000", "black"], ["1 599", "semibold", true]].map(async ([weight, name, gothic]) => [weight, await base64(`src/fonts/hentaigana-${name}.woff2`), gothic]))
     .catch((e) => { signs = null; console.error("[正仮名くん] 変体仮名のフォントを読み込めませんでした:", e); return null; });
   return signs;
 }
