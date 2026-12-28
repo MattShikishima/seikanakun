@@ -34,8 +34,7 @@
     .presets input:checked + span { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
     .presets input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: -3px; }
     .hentai { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
-    .hentai .presets { flex: 1; margin-top: 0; }
-    .two { grid-template-columns: repeat(2, 1fr); }
+    .hentai select { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
     .hint { margin: 6px 0 0; color: var(--muted); font-size: 12px; min-height: 3em; }
     #sample { margin: 6px 0 0; padding: 8px 10px; background: var(--soft); border-radius: 6px; font: 14px/1.75 var(--text-font); min-height: calc(5.25em + 16px); }
     body.off .style { opacity: .45; }
@@ -67,12 +66,7 @@
       <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
     </div>
     <p class="hint" id="presethint"></p>
-    <div class="hentai"><span id="henlabel">変体仮名</span>
-      <div class="presets two" role="radiogroup" aria-labelledby="henlabel" aria-describedby="henhint">
-        <label><input type="radio" name="hentaigana" value=""><span>使はない</span></label>
-        <label><input type="radio" name="hentaigana" value="meiji"><span>明治風</span></label>
-      </div>
-    </div>
+    <div class="hentai"><label for="hentaigana">変体仮名</label><select id="hentaigana" aria-describedby="henhint"></select></div>
     <p class="hint" id="henhint"></p>
     <p id="sample" aria-label="今の設定での例"></p>
     <div class="foot">

@@ -80,6 +80,7 @@ const FACTS = {{facts}};
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const LABELS = { kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など）も使ふ（このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ",
+  jibo: "平仮名を、もとの漢字（字母）で書く（和太之波。読み仮名は付きません）",
   names: "名前も変換する", kata: "片仮名も変換する", sense: "仮名で書いた語を見分ける", model: "前後の文から推定する" };
 let seen = 0, view = null, lines = [], open = null, dead = false;
 

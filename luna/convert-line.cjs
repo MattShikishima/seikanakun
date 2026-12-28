@@ -234,6 +234,8 @@ function convertItems(items, engine, opts, why) {
     else if (it.type === "label" || (it.type === "break" && !joins(items, i))) flush();
   });
   flush();
+  // もとの漢字(字母)。本文だけを変え、名札・制御記号・ルビの読みは仮名のまま。1 字は 1 字のままなので、訳の位置もずれない
+  if (opts.jibo) items.forEach((it, i) => { if (it.type === "text") out[i] = SK.jibo(out[i], opts.kyuji); });
   if (why) {
     const start = [];
     out.reduce((n, s, i) => { start[i] = n; return n + s.length; }, 0);
@@ -286,6 +288,7 @@ function fitSjis(SK, src, out) {
 function convertLine(src, engine, opts, why) {
   if (!JP.test(src)) return src;
   const items = parse(src);
+  if (opts.jibo) opts = { ...opts, odoriji: false };      // 踊り字は仮名の字
   const tries = [opts];
   if (opts.charset !== "unicode") {   // 新字体に戻せない字が出たら、その設定を外してやり直す(くの字点 〳〵、せん馬 → 騸馬)
     if (opts.odoriji) tries.push({ ...opts, odoriji: false });

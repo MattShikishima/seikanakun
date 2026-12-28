@@ -44,7 +44,14 @@
     .presets input:checked + span { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
     .presets input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: -3px; }
     .hentai { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
-    .two { grid-template-columns: repeat(2, minmax(5.2em, 1fr)); }
+    .hentai select { font: inherit; padding: 6px 8px; max-width: 100%; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+    /* もとの漢字の、読みを添へた文 */
+    #reading { margin-top: 16px; }
+    #reading[hidden] { display: none; }
+    #reading h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+    #ruby { max-height: 32rem; overflow: auto; padding: 4px 12px 10px; font: 17px/2.4 var(--text-font); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #ruby div { content-visibility: auto; contain-intrinsic-size: auto 2.4em; min-height: 1em; }
+    #ruby rt { font-size: .55em; color: var(--muted); user-select: none; -webkit-user-select: none; }
     details { margin-top: 10px; }
     summary { cursor: pointer; }
     .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 4px 40px; }
@@ -81,12 +88,7 @@
       <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
     </div>
     <p class="hint" id="presethint"></p>
-    <div class="hentai"><span id="henlabel">変体仮名</span>
-      <div class="presets two" role="radiogroup" aria-labelledby="henlabel" aria-describedby="henhint">
-        <label><input type="radio" name="hentaigana" value="" checked><span>使はない</span></label>
-        <label><input type="radio" name="hentaigana" value="meiji"><span>明治風</span></label>
-      </div>
-    </div>
+    <div class="hentai"><label for="hentaigana">変体仮名</label><select id="hentaigana" aria-describedby="henhint"></select></div>
     <p class="hint" id="henhint"></p>
     <details id="more">
       <summary>詳しい設定</summary>
@@ -126,6 +128,10 @@
       <textarea id="output" readonly spellcheck="false"></textarea>
     </div>
   </div>
+  <section id="reading" hidden>
+    <h2 id="readinglabel">読み仮名付き</h2>
+    <div id="ruby" tabindex="0" role="region" aria-labelledby="readinglabel"></div>
+  </section>
 
   <footer>
     変換はこのブラウザの中だけで行はれ、入力した文はどこにも送られません。

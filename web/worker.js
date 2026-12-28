@@ -1,6 +1,6 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana("" か書き方の名前 "meiji") }
-//   送信: { ready: true } / { ready: false, error } / { id, out } / { id, error }
+//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana("" か書き方の名前 "meiji"。"jibo" は もとの漢字) }
+//   送信: { ready: true } / { ready: false, error } / { id, out, jibo(もとの漢字の時だけ。out と同じ長さ) } / { id, error }
 "use strict";
 const V = self.location.search;      // 版の番号(app.js から)。読み込むファイル全部に付ける
 importScripts(...[
@@ -52,6 +52,13 @@ function convertLine(line, tokenizer, od, fb, style) {
   return out;
 }
 
+// もとの漢字(字母)にする。ルビの読み(漢字《かんじ》・｜親文字《おやもじ》)は仮名のまま
+function jibo(s, old) {
+  let r = "", at = 0;
+  for (const m of s.matchAll(/(?:｜[^《》｜\n]+|[一-鿿㐀-䶿々〆ヶ])(《[^》\n]*》)/g)) { const end = m.index + m[0].length; r += SK.jibo(s.slice(at, end - m[1].length), old) + m[1]; at = end; }
+  return r + SK.jibo(s.slice(at), old);
+}
+
 let tokenizer = null;
 const ready = new Promise((resolve) => {
   // kuromoji は dicPath + ファイル名 を単純連結する(docs/development.md「kuromoji 同梱のメモ」)ので末尾スラッシュ必須
@@ -83,11 +90,12 @@ function loadSense() {
 onmessage = (e) => {
   const m = e.data;
   ready.then(() => (m.sense ? loadSense() : null)).then(() => {
-    const style = { ligature: !!m.ligature, hentaigana: SK.hentaiStyle(m.hentaigana), model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
+    const toJibo = m.hentaigana === "jibo";            // 踊り字と合略仮名は仮名の字なので、使はない
+    const style = { ligature: !!m.ligature && !toJibo, hentaigana: SK.hentaiStyle(m.hentaigana), model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
-      .map((line) => convertLine(line, tokenizer, !!m.odoriji, true, style))
+      .map((line) => convertLine(line, tokenizer, !!m.odoriji && !toJibo, true, style))
       .join("\n");
-    postMessage({ id: m.id, out });
+    postMessage(toJibo ? { id: m.id, out, jibo: jibo(out, style.kyuji) } : { id: m.id, out });
   }).catch((err) => postMessage({ id: m.id, error: String(err && err.message || err) }));
 };

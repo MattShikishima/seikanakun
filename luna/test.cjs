@@ -91,6 +91,14 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
 
   for (const [cat, list] of Object.entries(MARKUP)) for (const [src, exp = src] of list) check(`${cat}] [${JSON.stringify(src)}`, convertLine(src, engine, base), exp);
 
+  // もとの漢字: 本文だけ。名札・制御記号・ルビの読みは仮名のまま。長さは変はらず、どの字も Shift-JIS にある
+  for (const [src, exp, more] of [
+    ["わたしは、もう帰らないよ。", "和太之波、毛宇帰良奈以与。"], ["【かおり】「そうだね、\\nいっしょに行こう」", "【かおり】「左宇太祢、\\n以川之与仁行加宇」"], ["かおり「うん、ゆっくりね」", "かおり「宇无、由川久利祢」"],
+    ["{思/おも}い出[l]は、\\C[2]たいせつ\\C[0]だ。", "{思/おも}比出[l]波、\\C[2]太以世川\\C[0]太。"], ["<ruby>学校<rt>がっこう</rt></ruby>でラジオをきいた。", "<ruby>学校<rt>がくかう</rt></ruby>天ラヂオ遠幾以太。"],
+    ["ただ、為すべきことをしたのだ。", "太太、爲寸部幾己止遠之太乃太。", { kyuji: true, odoriji: true, charset: "unicode" }], ["私は彼のことをおもう。", "私波彼乃己止遠於毛不。", { nameList: [{ name: "こと", always: false }] }]
+  ]) check(`もとの漢字] [${src}`, convertLine(src, engine, { ...base, jibo: true, ...more }), exp);
+  { const all = [...Array(0x3097 - 0x3041)].map((_, i) => String.fromCharCode(0x3041 + i)).join("") + "ゝゞ", ok = sjisChars(); for (const o of [false, true]) { const s = engine.SK.jibo(all, o); check(`もとの漢字: 全部の平仮名 ${o}`, [s.length, /[ぁ-ゟ]/.test(s), [...s].filter((c) => !ok.has(c)).join("")], [all.length, false, ""]); } }
+
   const old = { ...base, kyuji: true, oldwords: true };
   for (const [src, sjis, uni] of SJIS) {
     check(`Shift-JIS] [${src}`, convertLine(src, engine, old), sjis);
@@ -144,7 +152,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     const ext = new Function("return " + /const DEFAULTS = (\{.*?\});/s.exec(src)[1])();
     for (const k of ["enabled", "offSites", "ligature", "hentaigana"]) delete ext[k];   // サーバーには要らない・ゲームでは表示できない(README.md「設定」)
     const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
-    check("既定の設定が src/content.js と同じ", sorted(DEFAULTS), sorted(ext));
+    check("既定の設定が src/content.js と同じ(jibo はここだけの設定で、初めは切)", sorted(DEFAULTS), sorted({ ...ext, jibo: false }));
     check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null, idle: 0 });
     check("残した設定のうち知っているものだけ", known({ kyuji: true, names: "x", charset: "ebcdic", constructor: true }), { kyuji: true });
     check("書く場所", [defaultDir({ XDG_STATE_HOME: "/s" }, "linux"), defaultDir({ XDG_STATE_HOME: "s" }, "linux") === path.join(os.homedir(), ".local/state/seikanakun-luna")], [path.join("/s", "seikanakun-luna"), true]);

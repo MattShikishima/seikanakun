@@ -295,4 +295,13 @@
   for (const name of Object.keys(STYLES)) for (const [k, T] of Object.entries(rules(name).kana)) for (const c of Object.values(T)) if (c) PLAIN.set(c, k);
   const SIGN = new RegExp([...PLAIN.keys()].sort((x, y) => y.length - x.length).join("|"), "gu");
   SK.hentaiPlain = (s) => s.replace(SIGN, (x) => PLAIN.get(x));
+
+  // ---- もとの漢字(字母): 平仮名を、そのもとになった漢字で書く。ウェブ版と luna/ が、出来上がった文に使う(拡張機能の設定には無い) ----
+  //   1 字は 1 字のままで、どれも Shift-JIS にある。濁点は取れる(か も が も 加)。片仮名・漢字・記号はそのまま。
+  //   字の形は、平仮名のもとになった形(祢・与・礼)。ただし旧字体の文では 曾・爲・惠。一覧の出どころは docs/engine.md「もとの漢字」
+  const JIBO = new Map(("あ安い以う宇え衣お於か加き幾く久け計こ己さ左し之す寸せ世そ曽た太ち知つ川て天と止な奈に仁ぬ奴ね祢の乃は波ひ比ふ不へ部ほ保ま末み美む武め女も毛や也ゆ由よ与ら良り利る留れ礼ろ呂わ和ゐ為ゑ恵を遠ん无"
+    + "ぁ安ぃ以ぅ宇ぇ衣ぉ於っ川ゃ也ゅ由ょ与ゎ和ゕ加ゖ計ゔ宇ゝ々ゞ々").match(/../g).map((x) => [x[0], x[1]]));
+  for (const [k, [base]] of MARKS) JIBO.set(k, JIBO.get(base));
+  const JIBO_OLD = { "曽": "曾", "為": "爲", "恵": "惠" };
+  SK.jibo = (s, old) => s.replace(/[ぁ-ゖゝゞ]/g, (k) => { const c = JIBO.get(k); return (old && JIBO_OLD[c]) || c; });
 })();

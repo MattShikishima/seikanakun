@@ -36,7 +36,8 @@ worker.onmessage = (e) => {
     return;
   }
   font.one(output, m.out);                            // 字の出るフォントが無くても、写せるやうに字はそのまま出す
-  output.value = m.out;
+  output.value = m.jibo || m.out;
+  read(m.out, m.jibo);
   status.textContent = note;
   button.disabled = false;
 };
@@ -44,6 +45,25 @@ worker.onerror = (e) => {
   status.textContent = "変換エンジンを起動できませんでした。";
   console.error("[正仮名くん]", e.message);
 };
+
+// もとの漢字の文に、読み仮名を添へて見せる(欄の中にはルビが書けないので、下に別に出す)。kana と kanji は一字づつ合ふ
+function read(kana, kanji) {
+  $("reading").hidden = !kanji;
+  const lines = [];
+  for (let at = 0; kanji && at <= kanji.length;) {
+    const to = kanji.indexOf("\n", at), end = to < 0 ? kanji.length : to, div = document.createElement("div");
+    for (let i = at, j; i < end; i = j) {
+      const same = kanji[i] === kana[i];
+      for (j = i; j < end && (kanji[j] === kana[j]) === same; j++);
+      if (same) { div.append(kanji.slice(i, j)); continue; }
+      const ruby = document.createElement("ruby");
+      for (let k = i; k < j; k++) { const rt = document.createElement("rt"); rt.textContent = kana[k]; ruby.append(kanji[k], rt); }
+      div.append(ruby);
+    }
+    lines.push(div); at = end + 1;
+  }
+  $("ruby").replaceChildren(...lines);
+}
 
 function convert() {
   const msg = { id: ++seq, text: input.value, hentaigana: style() };
@@ -55,18 +75,19 @@ function convert() {
 
 button.addEventListener("click", convert);
 // 今の設定に合わせて、組み合わせの印と説明を直す
-const radios = [...document.querySelectorAll("input[name=preset]")], hentai = [...document.querySelectorAll("input[name=hentaigana]")];
-const style = () => (hentai.find((r) => r.checked) || {}).value || "";      // 変体仮名の書き方
+const radios = [...document.querySelectorAll("input[name=preset]")];
+fillHentai($("hentaigana"), { jibo: JIBO });
+const style = () => $("hentaigana").value;      // 変体仮名の書き方
 function show() {
   const p = presetOf((k) => $(k).checked);
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
-  $("henhint").textContent = HENTAI[style()];
-  if (style()) font.ready().then(() => { font.one($("henhint"), $("henhint").textContent); if (output.value) font.one(output, output.value); });
+  $("henhint").textContent = (HENTAI[style()] || JIBO)[1];
+  if (HENTAI[style()] && style()) font.ready().then(() => { font.one($("henhint"), $("henhint").textContent); if (output.value) font.one(output, output.value); });
 }
 // 設定を変えたら、変換済みか変換中の時だけ出力を作り直す
 function changed() { show(); if (seq || output.value) convert(); }
-for (const x of [...OPTS.map($), ...hentai]) x.addEventListener("change", changed);
+for (const x of [...OPTS, "hentaigana"].map($)) x.addEventListener("change", changed);
 for (const r of radios) r.addEventListener("change", () => {
   for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
   changed();

@@ -483,6 +483,9 @@ loadTokenizer(engine, async (err, tok) => {
   for (const [name, list] of Object.entries(HENS)) run("変体仮名: " + name, list, (s) => SK.convert(s, tok, false, true, { ...DEF, hentaigana: name }));
   // どの書き方でも、字を元の仮名に戻せば、設定の無い時と同じ
   for (const name of Object.keys(SK.HENTAI)) run(`変体仮名: 元の仮名に戻す(${name})`, HEN.concat(...Object.values(HENS)).map(([s]) => [s, SK.convert(s, tok, false, true, DEF)]), (s) => SK.hentaiPlain(SK.convert(s, tok, false, true, { ...DEF, hentaigana: name })));
+  // もとの漢字(字母): 1 字は 1 字、濁点は取れ、旧字体の文では 曾・爲・惠
+  run("もとの漢字", [["きょうは、がっこうへ行った。", "幾与宇波、加川己宇部行川太。"], ["ゐゑヰヱ、ぱっと、ゞ。ヴゔー", "為恵ヰヱ、波川止、々。ヴ宇ー"], ["そのまゑ、ゐる", "曽乃末恵、為留"]], (s) => SK.jibo(s, false));
+  run("もとの漢字(旧字体の文)", [["そのゑ、ゐる。れよね", "曾乃惠、爲留。礼与祢"]], (s) => SK.jibo(s, true));
   run("変体仮名: 知らない書き方と、設定の無い時", [["彼は東京に行く。"]], (s) => (SK.convert(s, tok, false, true, { hentaigana: "edo?" }) === s ? SK.convert(s, tok, false, true, { hentaigana: "" }) : "変わった"));
   run("変体仮名+ほかの書き方", [["ただ、ここには、しみじみ、かかる。", "たゞ、こゝ𛂌𛂞、𛁈み〴〵、かゝる。"], ["そのことは東京より静かだ。", `その${KOTO}𛂞東京ゟ靜𛀚だ。`], ["基礎編は台風の話が中心だ。", "基礎篇𛂞颱風の話𛀚゙中心だ。"]],
     (s) => SK.convert(s, tok, true, true, { ...DEF, kyuji: true, oldwords: true, ligature: true, hentaigana: "meiji" }));
@@ -1678,7 +1681,9 @@ loadTokenizer(engine, async (err, tok) => {
       if (same.length) fails.push(`[設定画面の例文] ${p} の変体仮名「${same}」が、ほかと同じ`);
     }
     for (const [v, want] of [[true, "meiji"], [false, ""], [undefined, ""], ["meiji", "meiji"], ["toString", ""], [1, ""]]) { n++; if (H.hentaiOf(v) !== want || SK.hentaiStyle(v) !== want) fails.push(`[変体仮名の設定の値] ${v} → ${H.hentaiOf(v)}・${SK.hentaiStyle(v)}`); }
-    for (const f of ["src/popup.html", "index.html"]) { n++; const got = [...fs.readFileSync(path.join(__dirname, f), "utf8").matchAll(/name="hentaigana" value="([^"]*)"/g)].map((m) => m[1]); if (JSON.stringify(got) !== JSON.stringify(["", ...Object.keys(SK.HENTAI)]) || JSON.stringify(Object.keys(H.HENTAI)) !== JSON.stringify(got)) fails.push(`[変体仮名の選び方] ${f} ${got}`); }
+    // 選ぶ欄は、どちらの画面でも presets.js の一覧から作る(fillHentai)。並びは hentai.js の表と同じ(時代の順)。もとの漢字 はウェブ版だけ
+    { n++; const got = Object.keys(H.HENTAI), want = ["", ...Object.keys(SK.HENTAI)]; if (String(got) !== String(want) || Object.values(H.HENTAI).some((x) => x.length !== 2 || !x[0] || !x[1])) fails.push(`[変体仮名の選び方] presets.js ${got}(hentai.js は ${want})`); }
+    for (const [f, js, extra] of [["src/popup.html", "src/popup.js", false], ["index.html", "web/app.js", true]]) { n++; const read = (x) => fs.readFileSync(path.join(__dirname, x), "utf8"); if (!read(f).includes('<select id="hentaigana"') || !/^fillHentai\(/m.test(read(js)) || read(js).includes("JIBO") !== extra) fails.push(`[変体仮名の選び方] ${f}`); }
     // 初めて入れた時に書く設定とウェブ版の初めの印は「標準」、保存の無い時の値は「仮名だけ」(background.js の FIRST に理由)
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8"), object = (f, name) => new Function("return " + new RegExp(`const ${name} = (\\{.*?\\});`).exec(read(f))[1])();
     const first = object("src/background.js", "FIRST"), content = object("src/content.js", "DEFAULTS"), popup = object("src/popup.js", "DEFAULTS"), web = read("index.html"), KEYS = [...P.SCOPE_KEYS, ...P.STYLE_KEYS];
@@ -1714,9 +1719,7 @@ loadTokenizer(engine, async (err, tok) => {
     const used = list(rows), codes = list(rows.map((x) => x.slice(1)));                          // 仮名と字の組。一つの字は、どの書き方でも同じ仮名(でないと、元の仮名に戻せない)
     const js = list([...(/SIGNS = "([^"]*)"/.exec(read("src/signfont.js")) || ["", ""])[1].matchAll(/([ぁ-ゖ])([^ぁ-ゖ])/gu)].map((m) => m[1] + hex(m[2]))), py = list([...(/SIGNS = "([^"]*)"/.exec(read("train/hentaigana.py")) || ["", ""])[1].matchAll(/[\u{1B001}-\u{1B11E}]/gu)].map((m) => hex(m[0])));
     n++; if (used.split(",").length !== codes.split(",").length) fails.push(`[変体仮名の一覧] 二つの仮名に使ふ字がある: ${used}`);
-    const styles = list(["", ...Object.keys(SK.HENTAI)]), shown = (f, re) => list([...read(f).matchAll(re)].map((m) => m[1]));
-    for (const [name, got, want] of [["signfont.js の字", js, used], ["hentaigana.py の字", py, codes], ["popup.html の書き方", shown("src/popup.html", /name="hentaigana" value="(\w*)"/g), styles], ["index.html の書き方", shown("index.html", /name="hentaigana" value="(\w*)"/g), styles],
-      ["presets.js の書き方", list(Object.keys(new Function(read("src/presets.js") + "; return HENTAI")())), styles]]) { n++; if (got !== want) fails.push(`[変体仮名の一覧] ${name}: ${got}(hentai.js は ${want})`); }
+    for (const [name, got, want] of [["signfont.js の字", js, used], ["hentaigana.py の字", py, codes]]) { n++; if (got !== want) fails.push(`[変体仮名の一覧] ${name}: ${got}(hentai.js は ${want})`); }
   }
   // 配る物に要る許諾の文が揃っているか(IPADIC の文は 0.13.0 まで抜けていた)
   {
