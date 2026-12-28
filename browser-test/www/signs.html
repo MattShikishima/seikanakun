@@ -14,13 +14,26 @@ body { font-size: 20px } #m, #b, #box { font-family: serif } #g { font-family: s
 <p id="hard" style="font-family: serif !important">雨が降れば、私は家に居た。</p>
 <div id="ed" contenteditable="true">下書き</div>
 <script>
-const M = "data-seikana-font", PLAIN = { "\u{1B09E}": "は", "\u{1B08C}": "に", "\u{1B048}": "し", "\u{1B01A}": "か" };
-// 段落の並びで、か と が がどう出るか。正しい濁点は、か の右肩に少し出る(次の字に載れば、一字の幅だけ右へ出る)
-function good(el) {
-  const s = getComputedStyle(el), c = document.createElement("canvas").getContext("2d"); c.font = (s.fontWeight >= 600 ? "bold " : "") + "100px " + s.fontFamily;
-  const box = (t) => { const m = c.measureText(t); return [m.width, m.actualBoundingBoxRight, m.actualBoundingBoxAscent]; }, none = String(box("\u{1B12F}")), ka = box("\u{1B01A}"), ga = box("\u{1B01A}\u3099");
-  return Object.keys(PLAIN).every((x) => String(box(x)) !== none) && Math.abs(ka[0] - ga[0]) < 5 && ga[1] - ka[1] > 5 && ga[1] - ka[1] < 45;
+const M = "data-seikana-font";
+var SG = "";       // 仮名と字の組。run.py が、エンジンの表から入れる(ここに字を書くと、拡張機能は、頁が自分で変体仮名を使つてゐると見る)
+// 並び font で、どの字も出て、点(濁点・半濁点)が正しい所に付くか。正しい点は、字の右肩に少し出る(次の字に載れば、一字の幅だけ右へ出る。真ん中に載れば、どの字でも出ない)
+function right(font, weight) {
+  const c = document.createElement("canvas").getContext("2d"), kana = new Map([...SG.matchAll(/(.)(.)/gu)].map((m) => [m[2], m[1]])); c.font = (weight >= 600 ? "bold " : "") + "100px " + font;
+  const box = (t) => { const m = c.measureText(t); return [m.width, m.actualBoundingBoxRight, m.actualBoundingBoxAscent]; }, none = String(box("\u{1B12F}"));
+  return kana.size > 0 && [...kana.keys()].every((x) => String(box(x)) !== none) && ["\u3099", "\u309A"].every((d) => {
+    const outs = [...kana].filter(([, k]) => (k + d).normalize("NFC").length === 1).map(([x]) => { const a = box(x), b = box(x + d); return Math.abs(a[0] - b[0]) < 5 ? b[1] - a[1] : 99; });
+    return outs.every((o) => o > -6 && o < 45) && outs.filter((o) => Math.abs(o) < 1).length <= outs.length / 4;
+  });
 }
+const good = (el) => right(getComputedStyle(el).fontFamily, getComputedStyle(el).fontWeight);
+const fine = (el) => right(own(el), getComputedStyle(el).fontWeight);       // こちらのフォントを足さなくても、正しく出るか
+// 頁の並びの字がゴシックか。十 の左の腕と下の足の太さを比べる
+function gothic(el) {
+  const c = document.createElement("canvas").getContext("2d"); c.font = "80px " + own(el); c.fillText("十", 10, 80);
+  const sum = (...at) => c.getImageData(...at).data.reduce((n, v, i) => n + (i % 4 === 3 ? v : 0), 0); return sum(25, 0, 1, 100) > sum(0, 78, 100, 1) * .6;
+}
+const cut = (el) => (/^"?(Seikanakun\w+)/.exec(getComputedStyle(el).fontFamily) || ["", ""])[1];       // 足した名前
+const wrong = () => all().filter((e) => e.hasAttribute(M) && cut(e) !== "SeikanakunHentaigana" + (gothic(e) && getComputedStyle(e).fontWeight < 600 ? "Gothic" : "")).map((e) => (e.id || e.parentElement.id) + " " + cut(e));
 const all = () => [...document.querySelectorAll("p, #v")].filter((e) => /[\u{1B000}-\u{1B12F}]/u.test(e.textContent));
 const bad = () => all().filter((e) => !good(e)).map((e) => e.id || e.parentElement.id);
 const own = (el) => getComputedStyle(el).fontFamily.replace(/^(?:"?Seikanakun\w+"?,\s*)+/, "");

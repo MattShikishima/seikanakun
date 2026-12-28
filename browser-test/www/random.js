@@ -113,7 +113,7 @@ function reset(i,x){for(const p of[live,twin]){let e=p.children[i];if(!e){e=docu
 function init(seed){const r=rng(seed);live.replaceChildren();twin.replaceChildren();LOG=[];for(let i=0;i<N;i++)reset(i,html(r))}
 const texts=(p)=>[...p.children].map(e=>e.textContent);
 let LOST=0,SN=0;const SENT=document.createElement('p');SENT.style.position='absolute';document.body.prepend(SENT);
-async function quiet(on){if(on){const k=String(++SN);SENT.textContent='使いたい'+k;const t0=performance.now();while(!SENT.textContent.startsWith('使ひたい'+k)&&performance.now()-t0<20000)await sleep(10);if(performance.now()-t0>=20000)LOST++;}let last=null,since=performance.now();const end=since+15000;for(;;){const x=texts(live).join('\n');const t=performance.now();if(x!==last){last=x;since=t}else if(t-since>CFG.quiet||t>end)return;await sleep(20)}}
+async function quiet(on){if(on){const k=String(++SN);SENT.textContent='使いたい'+k;const t0=performance.now();while(SENT.textContent==='使いたい'+k&&performance.now()-t0<20000)await sleep(10);if(performance.now()-t0>=20000)LOST++;}let last=null,since=performance.now();const end=since+15000;for(;;){const x=texts(live).join('\n');const t=performance.now();if(x!==last){last=x;since=t}else if(t-since>CFG.quiet||t>end)return;await sleep(20)}}
 async function round(seed,names,on){ // 1 回: いくつかの操作 → 静まるのを待つ → 今の姿
   const r=rng(seed),k=1+Math.floor(r()*4),jobs=[];
   for(let j=0;j<k;j++){

@@ -3,9 +3,10 @@
 
   python3 browser-test/run.py                      # Firefox と Chrome で全部(8 スレッドで 7 分、4 スレッドで 17 分ほど)
   python3 browser-test/run.py --browser firefox    # 片方だけ
-  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 136 通り。変体仮名でも) / random(乱数で重ねた書き換へ)
+  python3 browser-test/run.py --only basic         # 種類だけ: basic(設定・戻る・背景の停止など) / frames(枠 iframe の中) / langs(言葉の印と旧字体) / signs(変体仮名のフォント) / web(ウェブ版の画面) / cases(頁の書き換へ 136 通り。変体仮名の一番多い書き方でも) / random(乱数で重ねた書き換へ)
   python3 browser-test/run.py --only cases --names rx6,un_text
   python3 browser-test/run.py --only random --seed 123 --sets N,X --rounds 25     # 同じ seed なら同じ操作になる
+  python3 browser-test/run.py --only cases --hentai edo                           # cases・random を、その書き方の変体仮名で(src/engine/hentai.js の表の名。"" なら使はずに)
   python3 browser-test/run.py --ext OLD.xpi ...    # 別の版で走らせる(前からの食ひ違ひかどうかを見る。0.11.0 までは Chrome で動かないので --browser firefox)
   python3 browser-test/run.py --old OLD.xpi        # 前の版からの更新も確かめる(Firefox)
 
@@ -15,7 +16,7 @@ random の食ひ違ひは、すぐに誤りとは限らない。知られてゐ�
   * s_mark・s_split の後の f_data など: 印を付ける所を字数で決めるので、綴りの長さが変はる文では、二つの木で違ふ所に付く(試験の方の都合)
 はつきりしない時は、--ext で前の版と同じ seed を比べる。random だけの食ひ違ひでは、終了コードは 0 のまま。
 """
-import argparse, collections, functools, html, http.server, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, zipfile
+import argparse, collections, functools, html, http.server, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
@@ -37,6 +38,12 @@ SETS = {
     "J": "k_type k_per k_jq k_rep k_clone k_put k_det k_grow",
 }
 SETS["all"] = " ".join(sorted({o for v in SETS.values() for o in v.split()} - {"k_type", "k_per", "k_jq", "k_rep", "k_clone", "k_put", "k_det", "k_grow"}))
+def tables():
+    """変体仮名の表(src/engine/hentai.js の STYLES)→ {書き方: {字: 仮名}}"""
+    s = open(os.path.join(ROOT, "src/engine/hentai.js"), encoding="utf-8").read(); s = s[s.index("const STYLES"):]; s = s[:s.index("\n  };")]; p = re.split(r"^    (\w+): \{", s, flags=re.M)
+    return {n: {c: unicodedata.normalize("NFD", k)[0] for k, row in re.findall(r'"(\w)": (\{[^{}]*\}|"[^"]*")', t) for c in re.findall("[\U0001B001-\U0001B11E]", row)} for n, t in zip(p[1::2], p[2::2])}
+STYLES = tables(); SG = "".join(k + c for c, k in {c: k for t in STYLES.values() for c, k in t.items()}.items())      # SG: 仮名と字の組(signs.html が使ふ)
+DENSE = "teika"       # cases の二度目に使ふ書き方。字の種類も数も一番多く、だ・た・す など、語の終はりの仮名も変はる
 cut = lambda s: s if len(s) < 200 else s[:60] + " … " + s[-120:]
 
 
@@ -52,7 +59,7 @@ class Out:
 def text(b, tab, i="a"): return b.page(tab, f"return (document.getElementById('{i}') || {{}}).textContent || ''")
 def converted(b, tab):
     """初めの変換を待つ。始まらなければ止める(変換しない頁どうしを比べると、同じになつてしまふ)"""
-    if not wait(lambda: "だつた" in text(b, tab), 40): raise RuntimeError("変換が始まらない(拡張機能が動いてゐない)")
+    if not wait(lambda: "だった" not in (text(b, tab) or "だった"), 40): raise RuntimeError("変換が始まらない(拡張機能が動いてゐない)")
 
 
 def plain(b, old_ext):
@@ -60,6 +67,13 @@ def plain(b, old_ext):
     P = b.popup()
     if not old_ext: wait(lambda: b.ext(P, "browser.storage.local.get(null).then((r) => 'kyuji' in r)"), 20)      # 「標準」が書かれてから
     b.ext(P, "browser.storage.local.set({ kata: true, kyuji: false, oldwords: false, common: false, odoriji: false }).then(() => 1)"); b.close_tab(P)
+
+
+def dress(b, url, style):
+    """変体仮名の書き方を決める(この後に開いた頁で効く)。その書き方を知らない版では止める"""
+    P = b.popup(); b.ext(P, f"browser.storage.local.set({{ hentaigana: '{style}' }}).then(() => 1)"); b.close_tab(P)
+    if style: T = b.open(url + "cases.html"); converted(b, T); v = text(b, T); b.close_tab(T)
+    if style and not set(v) & set(STYLES[style]): raise RuntimeError(f"変体仮名の「{style}」が効かない: {v}")
 
 
 def reference(b, url, blocks):
@@ -118,6 +132,7 @@ def rand(b, url, out, name, seed, rounds):
             y = next(want); st["変換"] += 1
             if x != y and (x, y) not in seen: seen.add((x, y)); bad.append(("変換", x, y, log))
     out.n += sum(st.values()); out.say(f"  random {name} seed {seed}: 変換 {st['変換']}・切つた時 {st['切つた時']} のうち、食ひ違ひ {len(bad)}")
+    if snaps and snaps[-1]["lost"]: out.say(f"  △ 見張りの字が {snaps[-1]['lost']} 度、20 秒待つても変はらなかつた")
     for what, x, y, log in bad: out.say(f"  △ {what}\n     今   {cut(x)}\n     期待 {cut(y)}\n     操作 {log}")
 
 
@@ -325,11 +340,11 @@ def langs(b, url, out):
 def signs(b, url, out, none, ext):
     S = "雨\U0001B01A\u3099降れ\U0001B09E\u3099、私\U0001B09E家\U0001B08C居た。"; L = S + "\U0001B048ばらくすれ\U0001B09E\u3099行く\U0001B01A\u3099。"; T0 = "雨が降れば、私は家に居た。"; T1 = T0 + "しばらくすれば行くが。"
     P = b.popup(); b.ext(P, "browser.storage.local.set({ hentaigana: 'meiji' })"); time.sleep(.5)
-    def fresh(q=""): t = b.open(url + "signs.html" + q); wait(lambda: text(b, t, "box") == S, 12); time.sleep(.4); return t
+    def fresh(q=""): t = b.open(url + "signs.html" + q); b.page(t, f"SG = {json.dumps(SG)}"); wait(lambda: text(b, t, "box") == S, 12); time.sleep(.4); return t
     for name, q in (("ふつうの頁", ""), ("CSP の厳しい頁", "?csp=" + urllib.parse.quote("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"))):
         T = fresh(q); out.ok(f"{name}: 字", [text(b, T, i) for i in ("m", "g", "b", "v", "n")], [L, L, L, L, "今日も暑い。"]); wait(lambda: not b.page(T, "return bad()"), 4)
         out.ok(f"{name}: 濁点の悪い所(縦書きは除く)", [x for x in b.page(T, "return bad()") if x != "v"], []); out.ok(f"{name}: 縦書き・字の無い段落", b.page(T, "return [document.getElementById('v').hasAttribute(M), document.getElementById('n').hasAttribute(M)]"), [True, False])
-        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length, document.getElementById('hard').textContent]"), [6, 6, T0])
+        if none: out.ok(f"{name}: 目印", b.page(T, "return [marks(), all().length, document.getElementById('hard').textContent, wrong()]"), [6, 6, T0, []])
         if q: b.close_tab(T)
     out.ok("行の高さ", b.page(T := fresh(), "const h = (i) => document.getElementById(i).getClientRects()[0].height; const a = document.createElement('p'); a.textContent = 'あ'; a.style.fontFamily = 'serif'; document.body.append(a); return h('n') === h('m') || h('m') === a.getClientRects()[0].height || [h('m'), a.getClientRects()[0].height]"), True)
     # 頁の書体の切り替へ
@@ -369,6 +384,25 @@ def signs(b, url, out, none, ext):
     b.ext(P2, "document.querySelector('input[name=hentaigana][value=\"\"]').click()"); wait(lambda: text(b, T, "m") == T1, 5); out.ok("「使はない」にした時", b.page(T, left), O)
     # 設定の画面の例文
     b.ext(P2, "document.querySelector('input[name=hentaigana][value=meiji]').click()"); s = lambda: b.ext(P2, "document.getElementById('sample').textContent"); wait(lambda: "\U0001B09E" in s(), 5); out.ok("設定の画面の例文", ["\U0001B09E" in s(), b.ext(P2, "['sample', 'henhint'].every((i) => document.getElementById(i).hasAttribute('data-seikana-font'))") if none else True], [True, True])
+    # 書き方を替へながら、どの書き方の字も、明朝・ゴシック・太字・縦書きで出るか。W には、どの書き方の字も全部出る
+    W = "お母さんが、桜の花を見に行くと言ったので、私もすぐに付いて行った。それは、もう夢のようだった。ふと足もとを見ると、つゆにぬれたすみれが、ほんの少し咲いていた。たぬきのしっぽは、りっぱなもので、やぶの中へつづく。さあ、しばらく休もう。わたしは、みかんをたっぷり取り出した。ゆっくり歩けば、まだ間に合う。やがて日がかたむき、まるい月が出た。"
+    def choose(v): b.ext(P2, f"browser.storage.local.set({{ hentaigana: '{v}' }}).then(() => browser.tabs.query({{}})).then((ts) => {{ for (const t of ts) browser.tabs.sendMessage(t.id, {{ type: 'apply' }}).catch(() => {{}}); return 1; }})")
+    def paras(looks): T = b.open(url + "signs.html"); b.page(T, f"SG = {json.dumps(SG)}; document.body.innerHTML = {json.dumps(''.join(f'<p id={i} style={chr(39)}{c}{chr(39)}>{W}</p>' for i, c in looks.items()))}"); return T
+    LOOKS = {"y1": "font-family: serif", "y2": "font-family: sans-serif", "y3": "font-family: sans-serif; font-weight: bold", "y4": "font-family: sans-serif; writing-mode: vertical-rl; height: 20em"}; T = paras(LOOKS); n = len(LOOKS)
+    for v in STYLES:
+        shown = lambda: [sorted(set(re.findall("[\U0001B001-\U0001B11E]", text(b, T, i)))) for i in LOOKS]; want = [sorted(STYLES[v])] * n; choose(v); wait(lambda: shown() == want, 8); time.sleep(.3)
+        out.ok(f"{v}: どの字も出る", shown(), want); out.ok(f"{v}: 字の悪い所(縦書きは、目印だけを見る)", b.page(T, "return [bad().filter((x) => x !== 'y4'), document.getElementById('y4').hasAttribute(M)]"), [[], True])
+        if none: out.ok(f"{v}: 明朝とゴシックの使ひ分け", b.page(T, "return [marks(), wrong()]"), [n, []])
+    kinds = b.page(T, "return ['y1', 'y2'].map((i) => gothic(document.getElementById(i)))")
+    if none and kinds != [False, True]: out.say(f"  serif・sans-serif がゴシックか: {kinds}。両方が揃はないので、使ひ分けは片方だけを見た")
+    choose(""); wait(lambda: not any(shown()), 5); out.ok("書き方を替へた後で「使はない」にした時", [b.page(T, "return [marks(), document.adoptedStyleSheets.length, document.fonts.size]"), shown()], [[0, 0, 0], [[]] * n])
+    # パソコンのフォントで正しく出る時は、ゴシックの頁でも、こちらのフォントを使はない
+    choose("meiji"); T = paras({f"o{i}": f'font-family: {x}"{f}", serif' for i, (x, f) in enumerate((x, f) for x in ("", '"Noto Sans CJK JP", ') for f in ("UniHentaiKana", "Noto Serif Hentaigana"))}); wait(lambda: b.page(T, "return all().length") == 4, 8); time.sleep(.5)
+    r = b.page(T, "return all().map((e) => [fine(e), e.hasAttribute(M)])"); out.ok("字の正しいフォントの入つてゐる時の目印", [x for x in r if x == [True, True]], []); out.ok("字の悪い所", b.page(T, "return bad()"), [])
+    if not none and [True, False] not in r: out.say("  字の正しいフォント(UniHentaiKana・Noto Serif Hentaigana)が入つてゐないので、それを使ふ所は見てゐない")
+    # ゴシックかどうかを見るために、頁の使つてゐないウェブフォントを取りに行かない
+    r = b.page(T, "document.body.insertAdjacentHTML('beforeend', `<style>@font-face { font-family: Web; src: url(blank.html); unicode-range: U+5341 }</style><p id=wf style='font-family: Web, sans-serif'>雨が降れば、行く。</p>`); await zz(1500); const p = document.getElementById('wf'); return [all().includes(p) && good(p), [...document.fonts].filter((f) => f.family.includes('Web')).map((f) => f.status)]"); out.ok("頁の使つてゐないウェブフォント", r, [True, ["unloaded"]])
+    choose("meiji")
     # 拡張機能の更新の前から開いてゐる頁は、変体仮名の入つたまま、字もそのまま見える
     if b.name != "firefox": return
     T = fresh(); wait(lambda: not b.page(T, "return bad()"), 4); look = "return [document.body.textContent, bad().filter((x) => x !== 'v')]"; time.sleep(2); before = b.page(T, look); b.install(ext); time.sleep(5); P = b.popup(); b.front(T); b.click(P, "enabled"); time.sleep(1.5); out.ok("入れ直した時に開いてゐた頁(切つても、そのまま)", b.page(T, look), before)
@@ -449,7 +483,7 @@ def without_top(tmp, folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "signs", "web", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old")
+    ap.add_argument("--browser", choices=["firefox", "chrome"]); ap.add_argument("--only", choices=["basic", "frames", "langs", "signs", "web", "cases", "random"]); ap.add_argument("--names"); ap.add_argument("--ext"); ap.add_argument("--old"); ap.add_argument("--hentai", choices=["", *STYLES])
     ap.add_argument("--seed", type=int, default=random.randrange(1, 100000)); ap.add_argument("--sets", default=",".join(SETS)); ap.add_argument("--rounds", type=int, default=20)
     ap.add_argument("--jobs", type=int, default=max(1, min(5, (os.cpu_count() or 2) * 2 // 3))); o = ap.parse_args()
     use = [c for c in (Firefox, Chrome) if o.browser in (None, c.name)]
@@ -487,11 +521,11 @@ def main():
                 hide = no_signs(tmp); jobs.append((c, "web", lambda b, out: web(b, url, out), (xpi, folder, {**(hide or {}), "CHROME_FLAGS": "--disable-features=BackForwardCache"})))      # Chrome が頁を取つておかずに、読み直す時を見る
             if o.only in (None, "cases"):
                 m = max(1, min(5, len(names) // 8))
-                for k in range(m): jobs.append((c, f"cases {k + 1}/{m}", lambda b, out, p=names[k::m]: cases(b, url, out, p)))
-                if not o.ext:                         # 変体仮名は 2〜3 単位なので、字の位置を数へる所が別に要る
-                    for k in range(m): jobs.append((c, f"cases 変体仮名 {k + 1}/{m}", lambda b, out, p=names[k::m]: (b.ext(P := b.popup(), "browser.storage.local.set({ hentaigana: 'meiji' }).then(() => 1)"), b.close_tab(P), cases(b, url, out, p))))
+                # 変体仮名は 2〜3 単位なので、字の位置を数へる所が別に要る。それで二度走らせる(前の版は、その書き方を知らないかもしれないので、一度だけ)
+                for v in ([o.hentai] if o.hentai is not None else [""] if o.ext else ["", DENSE]):
+                    for k in range(m): jobs.append((c, f"cases {v and v + ' '}{k + 1}/{m}", lambda b, out, p=names[k::m], v=v: (dress(b, url, v), cases(b, url, out, p))))
             if o.only in (None, "random") and not o.names:
-                for k, s in enumerate(o.sets.split(",")): jobs.append((c, f"random {s}", lambda b, out, s=s, k=k: rand(b, url, out, s, o.seed + k, o.rounds)))
+                for k, s in enumerate(o.sets.split(",")): jobs.append((c, f"random {o.hentai and o.hentai + ' ' or ''}{s}", lambda b, out, s=s, k=k: (dress(b, url, o.hentai or ""), rand(b, url, out, s, o.seed + k, o.rounds))))
         print(f"{len(jobs)} 件を {o.jobs} つづつ({'・'.join(c.name for c in use)}、seed {o.seed})", flush=True); total = collections.Counter()
 
         def run(job):
