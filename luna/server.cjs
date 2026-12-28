@@ -35,7 +35,7 @@ const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 // 既定は拡張機能の書き方「仮名だけ」(src/content.js の DEFAULTS)と同じ。ずれると test.cjs が失敗する。「標準」にしないのは、
 // Shift-JIS のゲームでは旧字体 373 字のうち 62 字が出せず新字体と混ざり、ルビを漢字と組にして別に持つゲーム(BGI)では、旧字体にした字のルビが消えるため。
 // 変体仮名・合略仮名は用意しない。UTF-16 で 2 つに分かれる字で、Unicode のゲーム 4 本で試して、変体仮名も こと の合略仮名(𛄣)も出なかった(README.md「設定」)。
-// jibo(もとの漢字)は拡張機能には無い設定。どの字も Shift-JIS にあり、1 字は 1 字のまま。ゲーム 2 本(吉里吉里・SiglusEngine)で正しく出た。
+// jibo(もとの漢字)は拡張機能には無い設定。どの字も Shift-JIS にあり、1 字は 1 字のまま。ゲーム 3 本(吉里吉里・SiglusEngine・Shift-JIS の CodeX)で出た。
 const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, jibo: false };
 
 // 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体と、もとの漢字の珍しい字(无・祢)、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている
@@ -110,10 +110,19 @@ function createBridge(engine, opts, store = openStore(null)) {
     }
     while (state.outputs.size > KEEP_OUTPUTS) state.outputs.delete(state.outputs.keys().next().value);
   };
+  // もとの漢字にした文は、覚えていなくても分かる: 平仮名が無く、漢字の多くが字母。頁に文をためるゲームは、つないだ形や行の途中で切った形で送り返し、
+  // セーブから読むと、サーバーが覚えていないこともある。もう一度変換すると、仮名の 礼・与・祢 が、旧字体の 禮・與・禰 になってしまう。
+  // 元から仮名の無い 失礼・授与・天気予報 は、字母が半分までなので、これまでどおり変換する
+  const JIBO = new Set([false, true].flatMap((old) => [...engine.SK.jibo("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわゐゑをん", old)]));
+  const isJibo = (s) => {
+    const t = bare(s), han = t.match(/[一-鿿々]/g) || [], n = han.filter((c) => JIBO.has(c)).length;
+    return !/[ぁ-ゖ]/.test(t) && (n * 2 > han.length || (n >= 4 && n * 3 >= han.length));
+  };
   // 自分の変換した文なら、変えなくてよい文(覚えた行と新しい行が混じっていれば、新しい行だけを変えた文)。そうでなければ null。
   // 設定や名前を変えても忘れない(元の今の仮名遣いの文は、新しい設定で変わる。覚えているのは変えた後の文だけ)
   const own = (s, o) => {
-    const mine = (x) => state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)), all = split(s);
+    const mine = (x) => state.outputs.has(bare(x)) || state.outputs.has(bare(unnamed(x))) || state.outputs.has(read(x)) || (o.jibo && isJibo(x));
+    const all = o.jibo ? split(s).flatMap((x) => x.split(/(?<=[。！？!?　])(?![。！？!?　」』）])/)) : split(s);
     if (mine(s)) return s;
     return all.some(mine) ? all.map((x) => (mine(x) ? x : convertLine(x, engine, o))).join("") : null;
   };

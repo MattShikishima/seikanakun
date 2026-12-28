@@ -238,6 +238,15 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     check("設定を変えたら、元の文は新しい設定で変わる", echo("学校へ行こう", "学校へ行こう", (b) => b.act({ what: "set", key: "kyuji", value: true })), "學校へ行かう");
     check("新しい文が付いていれば、そこだけ変える", echo("「ずっと待ってた」", "「ずつと待つてた」\n「そうだろう」"), "「ずつと待つてた」\n「さうだらう」");
     check("変わらなかった部分は、自分の変換した文と見ない", echo("そう言った「会いたい」", "会いたい"), "会ひたい");
+    // もとの漢字にした文: 頁ごとつないだ形・途中で切った形でも、サーバーを動かし直した後でも、もう一度は変えない(仮名の 礼・与・祢 が 禮・與・禰 になる)
+    {
+      const jibo = { ...base, kyuji: true, jibo: true }, fresh = (s) => createBridge(engine, jibo).convert(s, { game: "g" });
+      const lines = ["ずるずる引きずられてきていた。", "それにのんびり日傘姿で伴っていたのは、涙。", "「どれだけ失礼な人間なんですか」", "「もう寝ようよ、ねえ」"], b = createBridge(engine, jibo), out = lines.map((s) => b.convert(s, { game: "g" }));
+      check("もとの漢字", out, ["寸留寸留引幾寸良礼天幾天爲太。", "曾礼仁乃无比利日傘姿天伴川天爲太乃波、涙。", "「止礼太計失禮奈人間奈无天寸加」", "「毛宇寢与宇与、祢衣」"]);
+      for (const s of [...out, out.join("　"), out.join(""), out[0].slice(5), out[1].slice(0, 10)]) for (const [name, f] of [["", (x) => b.convert(x, { game: "g" })], ["(動かし直した後)", fresh]]) check(`送り返された、もとの漢字${name}: ${s}`, f(s), s);
+      check("もとの漢字の頁に、新しい文が付いた時", fresh(out[0] + "　それはそうだ。"), out[0] + "　曾礼波左宇太。");
+      for (const [src, want] of [["「失礼！」", "「失禮！」"], ["授与式", "授與式"], ["天気予報", "天氣豫報"], ["無礼千万。", "無禮千萬。"], ["与党、国会。", "與黨、國會。"]]) check(`元から平仮名の無い文は変える: ${src}`, fresh(src), want);
+    }
     const b = createBridge(engine, base);
     for (let i = 0; i < 200; i++) b.convert(`${i}人いると言う。`, { game: "g" });
     const v = b.view(0), t0 = Date.now(); b.view(v.lines.at(-1).id);
