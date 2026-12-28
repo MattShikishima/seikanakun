@@ -5,6 +5,7 @@
 Noto Serif Hentaigana(SIL OFL 1.1)から、使ふ字だけを抜く。元の字形は変へず、次の所だけを直す:
   ・縦書きの寸法(vhea・vmtx)を足す。元のフォントには無いので、縦に並べると一字が 1.44 字分の長さになる
   ・上下の寸法を 1em ちやうど(880/-120)にする。元は 1.44em で、line-height: normal の行が高くなる
+  ・x の高さを、日本語のふつうのフォント(Noto Serif CJK JP は 514、Noto Sans CJK JP は 543)に合はせる。元は 880 で、font-size-adjust のある頁では字が六割の大きさになる
   ・名前を変へる。パソコンに入つてゐる元のフォントと取り違へないやうに
 濁点(U+3099)・半濁点(U+309A)の付いた字は、元のフォントの ccmp が一つの字形(幅 1em)にしてくれるので、それも残す。
 太さは三つ: Medium は明朝のふつうの字と、SemiBold はゴシックのふつうの字と、Black は太字と、線の太さが合ふ。
@@ -35,7 +36,7 @@ def make(weight, out):
     m.metrics = {n: (1000 if wide[n][0] else 0, UP - getattr(glyf[n], "yMax", UP)) for n in t.getGlyphOrder()}
     v.advanceHeightMax = 1000; v.minTopSideBearing = min(b for _, b in m.metrics.values()); v.minBottomSideBearing = 0; v.yMaxExtent = 1000
     h, w = t["hhea"], t["OS/2"]
-    h.ascent = w.sTypoAscender = w.usWinAscent = UP; h.descent = w.sTypoDescender = DOWN; w.usWinDescent = -DOWN; h.lineGap = w.sTypoLineGap = 0
+    h.ascent = w.sTypoAscender = w.usWinAscent = UP; h.descent = w.sTypoDescender = DOWN; w.usWinDescent = -DOWN; h.lineGap = w.sTypoLineGap = 0; w.sxHeight = 530
     for i, x in ((1, NAME), (2, "Regular"), (3, f"1.000;{NAME} {weight}"), (4, f"{NAME} {weight}"), (5, "Version 1.000"), (6, f"SeikanakunHentaigana-{weight}")): t["name"].setName(x, i, 3, 1, 0x409)
     t.flavor = "woff2"; t.save(out)
     c = TTFont(out); m = c.getBestCmap(); assert set(m) == set(map(ord, SIGNS + "".join(MARKS))), sorted(map(hex, m))
