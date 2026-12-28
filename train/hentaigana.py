@@ -16,7 +16,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont, newTable
 
 # signfont.js の SIGNS と同じ字(src/engine/hentai.js の STYLES の全部。npm test が比べる)。名は「HENTAIGANA LETTER KA-1」のやうに、仮名の読みで始まる
-SIGNS = "𛀕𛀙𛀚𛀦𛀳𛀾𛁁𛁈𛁍𛁏𛁚𛁞𛁠𛁭𛂁𛂂𛂌𛂞𛂦𛂲𛃀𛃂𛃅𛃉𛃙𛃚𛃝𛃥𛃲𛃶𛄀𛄌𛄗"
+SIGNS = "𛀙𛀚𛀦𛁁𛁈𛁍𛁏𛁠𛁭𛂁𛂂𛂌𛂞𛂦𛃀𛃉𛃚𛃝𛃥𛃶𛄀𛄌𛄗"
 MARKS = {"\u3099": "KSTH", "\u309A": "H"}            # 点 → それの付く行(か・さ・た・は)
 PAIRS = [c + m for m, rows in MARKS.items() for c in SIGNS if unicodedata.name(c).split()[-1][0] in rows]
 CUTS = {"Medium": "medium", "SemiBold": "semibold", "Black": "black"}

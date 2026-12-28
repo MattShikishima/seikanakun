@@ -123,7 +123,7 @@ This add-on bundles and/or derives from the following works:
 
 11. Hentaigana font (src/fonts/hentaigana-medium.woff2,
     hentaigana-semibold.woff2, hentaigana-black.woff2)
-   - 33 letters and the two voicing marks, extracted from Noto Serif
+   - 23 letters and the two voicing marks, extracted from Noto Serif
      Hentaigana by train/hentaigana.py. The outlines are unchanged; metrics
      for vertical writing were added, and the font was renamed.
    - Copyright 2023 The Noto Project Authors

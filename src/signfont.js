@@ -17,7 +17,7 @@
 function seikanaFont(get, { MARK = "data-seikana-font", redo = null } = {}) {
   const LOCAL = "SeikanakunLocal", PACK = "SeikanakunHentaigana", THICK = "SeikanakunHentaiganaGothic", NAMES = [LOCAL, PACK, THICK];
   // 仮名と字の組。engine/hentai.js の書き方に出る字の全部で、src/fonts/ の字と同じ(train/hentaigana.py。npm test が比べる)
-  const SIGNS = "お𛀕か𛀙か𛀚き𛀦け𛀳さ𛀾さ𛁁し𛁈す𛁍す𛁏そ𛁚た𛁞た𛁠つ𛁭な𛂁な𛂂に𛂌は𛂞は𛂦ふ𛂲ほ𛃀ま𛃂ま𛃅み𛃉も𛃙も𛃚や𛃝ゆ𛃥り𛃲り𛃶れ𛄀わ𛄌を𛄗";
+  const SIGNS = "か𛀙か𛀚き𛀦さ𛁁し𛁈す𛁍す𛁏た𛁠つ𛁭な𛂁な𛂂に𛂌は𛂞は𛂦ほ𛃀み𛃉も𛃚や𛃝ゆ𛃥り𛃶れ𛄀わ𛄌を𛄗";
   const KANA = new Map(Array.from(SIGNS.matchAll(/(.)(.)/gu), (m) => [m[2], m[1]])), ALL = Array.from(KANA.keys()), ANY = `[${ALL.join("")}]`;
   const DOTS = ["\u3099", "\u309A"], DOT = `[${DOTS.join("")}]`;              // 濁点・半濁点
   const plainOf = (c, d) => (KANA.get(c) + d).normalize("NFC");              // 字と点 → ふつうの仮名(が・ぱ)

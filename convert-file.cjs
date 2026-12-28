@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // convert-file.cjs — プレーンテキストを現代仮名→歴史的仮名に変換(Aozora 等の評価用)
-//   node convert-file.cjs [--odoriji] [--no-fallback] [--model] [--model-js FILE] [--kyuji] [--kata] [--oldwords] [--sense] [--common] [--names] [--ligature] [--hentai=meiji|edo|kirishitan|teika|heian|tosa|soseki] input.txt > out.txt   /   cat input.txt | node convert-file.cjs
+//   node convert-file.cjs [--odoriji] [--no-fallback] [--model] [--model-js FILE] [--kyuji] [--kata] [--oldwords] [--sense] [--common] [--names] [--ligature] [--hentai=meiji|edo|kirishitan|heian|tosa|soseki] input.txt > out.txt   /   cat input.txt | node convert-file.cjs
 const fs = require("fs");
 const loadTokenizer = require("./tokenizer.cjs");
 globalThis.SK = {};

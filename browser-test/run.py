@@ -44,7 +44,7 @@ def tables():
     s = open(os.path.join(ROOT, "src/engine/hentai.js"), encoding="utf-8").read(); s = s[s.index("const STYLES"):]; s = s[:s.index("\n  };")]; p = re.split(r"^    (\w+): \{", s, flags=re.M)
     return {n: {c: unicodedata.normalize("NFD", k)[0] for k, row in re.findall(r'"(\w)": (\{[^{}]*\}|"[^"]*")', t) for c in re.findall("[\U0001B001-\U0001B11E]", row)} for n, t in zip(p[1::2], p[2::2])}
 STYLES = tables(); SG = "".join(k + c for c, k in {c: k for t in STYLES.values() for c, k in t.items()}.items())      # SG: 仮名と字の組(signs.html が使ふ)
-DENSE = "teika"       # cases の二度目に使ふ書き方。字の種類も数も一番多く、だ・た・す など、語の終はりの仮名も変はる
+DENSE = "edo"       # cases の二度目に使ふ書き方。字の種類も数も一番多く、だ・た・す など、語の終はりの仮名も変はる
 cut = lambda s: s if len(s) < 200 else s[:60] + " … " + s[-120:]
 
 
