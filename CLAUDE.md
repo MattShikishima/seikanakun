@@ -27,7 +27,7 @@ There is no filter for a single test. To try one sentence with the settings of a
 echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --kyuji --oldwords --names --sense
 ```
 
-Further flags match the other settings: `--common --odoriji --ligature --hentai=edo` (or another style); without `--kyuji --oldwords` it is 書き方「仮名だけ」. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
+Further flags match the other settings: `--common --odoriji --ligature --hentai=edo` (or another style); without `--kyuji --oldwords` it is 書き方「仮名だけ」, with `--no-hira` and without `--kata` 「漢字だけ」; `--small` keeps the small kana. `node test-engine.cjs --show` prints every case with its result, and `--engine DIR` runs the tests against another copy of `src/engine` (`eval-aozora.cjs` and most `train/*.cjs` scorers take it too), which is the easy way to compare two versions.
 
 To load the extension in Firefox: `about:debugging#/runtime/this-firefox` → load `manifest.json` as a temporary add-on. In Chrome: `npm run build:chrome`, then `chrome://extensions` → developer mode → load `web-ext-artifacts/chrome/` unpacked.
 
@@ -66,7 +66,16 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
 - Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`), `names-table.js` (`node train/names.cjs`) and `lone-table.js` (`node train/lone.cjs`), so retrain on the main PC.
 
-## This version (0.15.0) and the next
+## The next version (0.16.0), the last one (0.15.0) and the plan
+
+0.16.0 is being made on the branch `0.16.0-dev`; until the release, `manifest.json` and `index.html` stay at 0.15.0 and `CHANGELOG.md` has 「未公開（0.16.0）」. So far: stretched words (`stretch.js`), and what the user asked for after playing games with the bridge. What to keep in mind:
+
+- `hira` (平仮名を歴史的仮名遣ひにする, on by default) and `small` (小さい仮名を残す, off by default). With `hira` off, `SK.analyze` stops after the tokens (`asIs`): 旧字体 and 戦前の表記の語 only need the tokens. The preset 「漢字だけ」 is `hira` off, `kyuji` and `oldwords` on. `small` is in `FREE_KEYS` (`presets.js`): it belongs to no preset and changing one keeps it.
+- `small` never changes a rule: everything runs in big kana, and `smallBack` at the very end of `process` makes those small again that were small in the original (`SK.smallKana`). A new rule must not look at the setting. Enlarging the result must give the normal output (without 踊り字 and 変体仮名).
+- With `small` on or `hira` off, a converted page cannot be told from an unconverted one by its small kana. After an update `reinjected` in `content.js` then takes every open page with Japanese text for converted and waits for a reload.
+- `stretch.js` lists the words that may be read without their ー, never the exceptions, and changes only these words: the rest of the sentence keeps the reading of the original text. ー in place of a vowel (おはよー, おかーさん, おーたにさん = 大谷) stays. Before adding a word, look at real text: the first version was wrong in 2% of 4,891 places, mostly where an interjection stands before another word (あぁ|おいで).
+- つっ is written out (つつ) except in つゝ立つ and つゝつく. Counts by author, not by occurrence, decided this: the furigana of two authors had made ゝ look like the rule (docs/engine.md「踊り字」). `SK.repeatMarks` holds the marks that the text and the furigana share.
+- The bridge finds out by itself whether a game is Shift-JIS (`autoCharset` in `luna/advice.cjs`, from LunaTranslator's hook code); the choice on the page and `--sjis` / `--unicode` win over it.
 
 0.15.0 was made on the branch `0.15.0-dev` and released on 2026-12-28; `main` is the published web version. The user's LunaTranslator runs from the clone on `main`, so develop in a separate worktree. Theme: six styles of 変体仮名 (`hentai.js`), もとの漢字 (`SK.jibo`: web version and LunaTranslator bridge only), and `mend` in `content.js`. No kana rule changed: the accuracy counts are those of 0.14.0, and 明治風 converts exactly as before.
 
@@ -111,7 +120,7 @@ Known mistakes and misses that stay on purpose or are still open: 「いた！�
 
 **Engine (`src/engine/`):** plain scripts that attach to a global `SK` object, so load order matters. `SK.convert` (one string), `SK.convertRun` (several nodes) and `SK.convertRuby` (furigana, looked up by its base kanji) are the entry points. The first two go through these steps, in this order:
 
-1. `SK.analyze` in `convert.js`: expand 踊り字 → hide an emphatic っ・ー・ぅ at the end of a phrase (`hideEmphasis`; same length, put back at the end) → kuromoji tokens → rules for each token with the tables in `dict.js` and `lexicon.js` → okurigana table (`SK.OKURI`) → `SK.FALLBACK` words → small kana to full size → context model (`context.js`) → homophone model (`sense.js`) → kana words with only one possible spelling (`lone.js`) → old-book spellings (`SK.commonApply` in `ruby.js`) → names (`names.js`) → restore the emphatic endings and 踊り字.
+1. `SK.analyze` in `convert.js` (called through `SK.stretchRead` in `stretch.js`: if there are stretched words, all of the following runs a second time on the text without their marks, and only the words that were really read are taken over): expand 踊り字 → hide an emphatic っ・ー・ぅ at the end of a phrase (`hideEmphasis`; same length, put back at the end) → kuromoji tokens → rules for each token with the tables in `dict.js` and `lexicon.js` → okurigana table (`SK.OKURI`) → `SK.FALLBACK` words → small kana to full size → context model (`context.js`) → homophone model (`sense.js`) → kana words with only one possible spelling (`lone.js`) → old-book spellings (`SK.commonApply` in `ruby.js`) → names (`names.js`) → restore the emphatic endings and 踊り字.
 2. Then the optional styles: 合略仮名, `kyuji.js`, `oldwords.js`, `kata.js`, and the marks for 変体仮名 (`hentai.js`). The marks only sit in `p.hen`; the signs are written at the very end of `finish`, after 踊り字, because each sign is two or three UTF-16 units and every step before counts one unit per character.
 
 All steps work on the same list of `pieces` (`{ t, start, L, conv, rule, keep, … }`, one per token):

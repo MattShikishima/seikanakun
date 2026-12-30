@@ -1079,7 +1079,7 @@ globalThis.SK = globalThis.SK || {};
   // 旧仮名の引用・古文は kuromoji の解析が乱れ、変換すると崩れる。現代文にはまず現れない
   // 綴りを含む文(句点・改行で区切った単位)は、そのまま通す。
   // かう は、かうして・かういふ のような続きの時だけ目印にする(からかうしかない・からかういい機会 は今の文)。
-  const HIST_MARK = /ゐ[るたてまなられりつ]|(?:[ぁ-ゖ一-鿿](?!ゑ(?:びす|み)))ゑ|でせう|ませう|だらう(?!ま|れ|な|ご|だら|ち[にのはでがも]|がい[しをや薬]|る[させ]|しろ|け[たてるよ]|か[っんぶ]|とう)|[はがもで]あらう|たらう(?=[。、ねよ」]|と(?!う)|が(?!い)|か(?!が|れ|っ|ん|ぶ|り)|$)|やう(?:に|な(?![ぎじずづ]|され|り[声ごを]))|さう[しで]|(?<![一-鿿むたかつ])かう(?:し(?:[てた]|よう|ちや|ま[しすせ]|な[けさ])|い(?:ふ|ひ|は[れん]|つ[たてちと]))|[言云思]ふ|といふ|[言云思]ひ[まて]|(?<![一-鿿])[言云思]は[なれずぬ]|なほ(?:、|さら|さう)|まづ[、は第]|候ふ|(?<![補支供需配時日週月年有昇減俸恩女自発受初任薪])給[ふひ]|わづか/;
+  const HIST_MARK = /ゐ[るたてまなられりつ]|ちゃうだい(?![たぶ])|(?<![ぁ-ゖ])ちゃうど|てんじゃう|(?:[ぁ-ゖ一-鿿](?!ゑ(?:びす|み)))ゑ|でせう|ませう|だらう(?!ま|れ|な|ご|だら|ち[にのはでがも]|がい[しをや薬]|る[させ]|しろ|け[たてるよ]|か[っんぶ]|とう)|[はがもで]あらう|たらう(?=[。、ねよ」]|と(?!う)|が(?!い)|か(?!が|れ|っ|ん|ぶ|り)|$)|やう(?:に|な(?![ぎじずづ]|され|り[声ごを]))|さう[しで]|(?<![一-鿿むたかつ])かう(?:し(?:[てた]|よう|ちや|ま[しすせ]|な[けさ])|い(?:ふ|ひ|は[れん]|つ[たてちと]))|[言云思]ふ|といふ|[言云思]ひ[まて]|(?<![一-鿿])[言云思]は[なれずぬ]|なほ(?:、|さら|さう)|まづ[、は第]|候ふ|(?<![補支供需配時日週月年有昇減俸恩女自発受初任薪])給[ふひ]|わづか/;
   function historicalSpans(text) {
     if (!HIST_MARK.test(text)) return null;
     const spans = [];
@@ -1421,7 +1421,12 @@ globalThis.SK = globalThis.SK || {};
   //   sense: 仮名で書いた語の見分け(sense.js)を使うか(true = 既定、{ tau, keep, noLen } = 指定)。
   //   common: 昔の本に多い綴り(ずゐぶん・どぜう)を優先するか(ruby.js・common-table.js)
   //   names: 仮名で書いた名前も変えるか(names.js・names-table.js)
-  SK.analyze = function (text, tokenizer, useFallback, model, sense, common, names) {
+  //   asIs: 平仮名を変えない(設定「平仮名を歴史的仮名遣ひにする」が切)。語に分けるだけで、字は小書きも含めて元のまま返す。漢字と片仮名の手順は、語の切れ目と品詞だけを使う
+  SK.analyze = function (text, tokenizer, useFallback, model, sense, common, names, asIs) {
+    const read = (s) => analyze(s, tokenizer, useFallback, model, sense, common, names, asIs);
+    return SK.stretchRead && !asIs ? SK.stretchRead(text, read, names) : read(text);                   // 勢いで伸ばした語(stretch.js)
+  };
+  function analyze(text, tokenizer, useFallback, model, sense, common, names, asIs) {
     // 入力にある踊り字(いたゞく・こゝ)は解析器が読めない(て|い|た|ゞ|く → 誤って てゐたゞく)。
     // 展開した文(同じ長さ)で解析・変換し、最後に、変わらなかった字だけ踊り字へ戻す。
     const src = text;
@@ -1444,10 +1449,14 @@ globalThis.SK = globalThis.SK || {};
         while (si < spans.length && spans[si][1] <= start) si++;
         keep = si < spans.length && spans[si][0] <= start;
       }
-      const [conv, rule] = keep ? [t.surface_form, ""] : convertToken(tokens, i);
+      const [conv, rule] = keep || asIs ? [t.surface_form, ""] : convertToken(tokens, i);
       // フォールバック候補 = 変換されなかった平仮名だけのトークン
       const cand = !!useFallback && !keep && !rule && ALL_HIRA.test(conv);
       pieces.push({ t, start, L: t.surface_form.length, conv, rule, cand, keep });
+    }
+    if (asIs) {                                                              // 解析のために開いた踊り字と、隠した勢いの っ も、元の字に戻す
+      for (const p of pieces) { const s = src.substr(p.start, p.L); if (s !== p.conv) p.conv = p.said = s; }
+      return pieces;
     }
     // 漢字だけのトークンの直後の送り仮名(SK.OKURI)
     {
@@ -1505,10 +1514,11 @@ globalThis.SK = globalThis.SK || {};
     if (text !== plain) restoreEmphasis(plain, text, pieces);
     if (plain !== src) restoreOdoriji(src, plain, pieces);
     return pieces;
-  };
+  }
 
   // ---- 表記の好み(任意): 合略仮名 -----------------------------------------------------
-  //   style = { ligature, hentaigana, model, sense, common, names, kyuji, kata, oldwords }(model・sense・common・names はSK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が、hentaigana は変体仮名で hentai.js が行う)。語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  //   style = { ligature, hentaigana, model, sense, common, names, kyuji, kata, oldwords, hira, small }(model・sense・common・names はSK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が、hentaigana は変体仮名で hentai.js が行う。
+  //   hira: false = 平仮名を変えない(SK.analyze の asIs。無ければ変える)、small: true = 小さい仮名を残す(smallBack))。語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
   const LIG_YORI = "ゟ", LIG_KOTO = "\u{1B123}";
@@ -1534,17 +1544,20 @@ globalThis.SK = globalThis.SK || {};
   //   hens: 変体仮名の印(hentai.js)。踊り字の後、終わりに書く。map(訳のため)は、書いた後の位置に直す
   const finish = (s, useOdoriji, style, cuts, map, around, hens) => {
     const src = s, write = !!hens && hens.some(Boolean), m = useOdoriji && write ? map || [] : map;
-    if (useOdoriji) s = SK.odoriji(s, cuts, m, around);
+    if (useOdoriji) s = SK.odoriji(s, cuts, m, around, useOdoriji === "short");      // "short": くの字点は書き下す
     if (write) { const back = map ? [] : null; s = SK.hentaiWrite(src, s, hens, useOdoriji ? m.slice() : null, back); if (map) map.splice(0, map.length, ...back); }
     return style && style.ligature ? kataLigatures(s) : s;
   };
   const hensOf = (p) => p.hen || new Array(p.conv.length).fill(0);
-  // 踊り字を使ってよい所の印(SK.odoriji の cuts)を、語 1 つの出力の字ごとに作る
-  function cutsOf(p, prev) {
-    const m = new Array(p.conv.length).fill(0), f = p.said || p.t.surface_form;            // said: 勢いの っ を隠して解析した語の、元の字
-    if (m.length) m[0] = /^[とのて]$/.test(p.conv) || (p.conv === "のち" && prev && prev.conv === "その") ? 2 : 1;
-    if (p.conv.length === f.length) for (let i = f.indexOf("っ"); i >= 0; i = f.indexOf("っ", i + 1)) if (i + 1 < m.length && !m[i + 1]) m[i + 1] = 3;
-    if (p.conv.length === f.length) for (let i = 0; i < f.length; i++) if (/[ぁぃぅぇぉ]/.test(f[i])) m[i] += 4;
+  // つ の後の っ は つつ と書き下す(うつつてゐる・つつ込む・つつと)。ゝ と書いた本もあるが、著者の数では半々で、本文では つつ の方が多い。ゝ の方がはっきり多い
+  // つゝ立つ・つゝつく だけを ゝ にする(docs/engine.md「踊り字」)
+  const tsuHead = (text, at) => /^つっ(?:[立起]|つ[かきくけこい])/.test(text.slice(at, at + 4)) && !/[っつ]$/.test(text.slice(0, at));
+
+  // 踊り字を使ってよい所の印(SK.odoriji の cuts)を、語 1 つの出力の字ごとに作る。text: 元の文
+  function cutsOf(p, prev, text) {
+    const f = p.said || p.t.surface_form, m = SK.repeatMarks(f, p.conv);            // said: 勢いの っ を隠して解析した語の、元の字
+    if (m.length) m[0] = (m[0] & ~3) | (/^[とのて]$/.test(p.conv) || (p.conv === "のち" && prev && prev.conv === "その") ? 2 : 1);
+    if (p.conv.length === f.length) for (let i = f.indexOf("つっ"); i >= 0; i = f.indexOf("つっ", i + 1)) if (!(i === 0 && tsuHead(text, p.start))) m[i + 1] |= 3;
     return m;
   }
 
@@ -1586,24 +1599,47 @@ globalThis.SK = globalThis.SK || {};
     return true;
   };
 
+  // 小さい仮名を残す(設定)。語ごとに、元の字と見くらべて小書きに戻す(kana.js の smallKana)。spanReplace でまとめて置き換へた語は、一つにして見る。
+  // 規則も変体仮名の印も大書きの字を見るので、その後で呼ぶ。小書きに戻した字には、変体仮名を使はない
+  function smallBack(text, pieces) {
+    if (!SK.SMALL_KANA.test(text)) return;
+    const cont = (p) => !!p && p.span && !p.head && p.conv.length === (p.tail || 0);
+    for (let i = 0, j; i < pieces.length; i = j + 1) {
+      j = i;
+      if (pieces[i].span) while (cont(pieces[j + 1]) && (j === i || !pieces[j].conv)) j++;
+      const src = text.slice(pieces[i].start, pieces[j].start + pieces[j].L);
+      if (!SK.SMALL_KANA.test(src)) continue;
+      const out = pieces.slice(i, j + 1).map((p) => p.conv).join(""), now = SK.smallKana(src, out);
+      if (now === out) continue;
+      let at = 0;
+      for (const p of pieces.slice(i, j + 1)) {
+        const c = now.substr(at, p.conv.length);
+        at += p.conv.length;
+        if (p.hen) for (let k = 0; k < c.length; k++) if (c[k] !== p.conv[k]) p.hen[k] = 0;
+        p.conv = c;
+      }
+    }
+  }
+
   // 解析から表記の好み・旧字体・片仮名までの共通の手順(convert / convertRun)
   function process(text, tokenizer, useFallback, style) {
-    const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model, style && style.sense, style && style.common, style && style.names);
+    const pieces = SK.analyze(text, tokenizer, useFallback, style && style.model, style && style.sense, style && style.common, style && style.names, !!style && style.hira === false);
     applyStyle(pieces, style);
     const skip = style && (style.kyuji || style.oldwords) && SK.chineseSpans ? SK.chineseSpans(text) : null;      // 中国語の所
     if (style && style.kyuji && SK.kyujiApply) SK.kyujiApply(text, pieces, 0, !!style.common, skip);
     if (style && style.oldwords && SK.oldwordsApply) SK.oldwordsApply(text, pieces, !!style.kyuji, !!style.common, skip);
     if (style && style.kata && SK.kataApply) SK.kataApply(text, pieces);
     pieces.hen = !!(style && style.hentaigana && SK.hentaiApply) && SK.hentaiApply(pieces, style.hentaigana);      // 印だけ。字は finish で書く
+    if (style && style.small) smallBack(text, pieces);
     return pieces;
   }
 
   // 1文字列の変換(単独ノード・ルビ読み・単体テスト用)
   SK.convert = function (text, tokenizer, useOdoriji, useFallback, style) {
-    if (!tokenizer) return SK.convertString(text);
+    if (!tokenizer) return SK.convertString(text, style);
     const pieces = process(text, tokenizer, useFallback, style);
     let out = "", cuts = useOdoriji ? [] : null, hens = pieces.hen ? [] : null;
-    pieces.forEach((p, i) => { out += p.conv; if (cuts) for (const x of cutsOf(p, pieces[i - 1])) cuts.push(x); if (hens) for (const x of hensOf(p)) hens.push(x); });
+    pieces.forEach((p, i) => { out += p.conv; if (cuts) for (const x of cutsOf(p, pieces[i - 1], text)) cuts.push(x); if (hens) for (const x of hensOf(p)) hens.push(x); });
     return finish(out, useOdoriji, style, cuts, null, null, hens);
   };
 
@@ -1629,7 +1665,7 @@ globalThis.SK = globalThis.SK || {};
   //   ・SK.spanReplace が置き換えた範囲の前後の字は、元のノードへ
   //   trace(省略可): 配列を渡すと、出力に足した順に [ノードの番号, 字数, pieces の要素] を入れる(explainRun 用)
   SK.convertRun = function (strings, tokenizer, useOdoriji, useFallback, style, trace) {
-    if (!tokenizer) return strings.map((s) => SK.convertString(s));
+    if (!tokenizer) return strings.map((s) => SK.convertString(s, style));
     const concat = strings.join("");
     const out = strings.map(() => "");
     if (!concat) return out;
@@ -1662,7 +1698,7 @@ globalThis.SK = globalThis.SK || {};
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i];
       off = 0;
-      if (useOdoriji) { mark = cutsOf(p, prev); prev = p; }
+      if (useOdoriji) { mark = cutsOf(p, prev, concat); prev = p; }
       if (hens) hen = hensOf(p);
       // 文字ごとに配るのは長さが同じ時だけ
       if (p.span) {
@@ -1734,9 +1770,10 @@ globalThis.SK = globalThis.SK || {};
     }
     return out;
   }
-  SK.convertString = function (text) {
+  SK.convertString = function (text, style) {
+    if (style && style.hira === false) return text;
     let out = "", buf = "";
-    const flush = () => { if (buf) { out += convertJapaneseRun(buf); buf = ""; } };
+    const flush = () => { if (buf) { const s = convertJapaneseRun(buf); out += style && style.small ? SK.smallKana(buf, s) : s; buf = ""; } };
     for (const ch of text) {
       if (SK.isJapaneseChar(ch)) buf += ch;
       else { flush(); out += ch; }

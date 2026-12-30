@@ -58,6 +58,7 @@
       "src/engine/oldwords-table.js",
       "src/engine/oldwords.js",
       "src/engine/hentai.js",
+      "src/engine/stretch.js",
       "src/engine/bert.js",
       "src/engine/sense.js",
       "src/modelstore.js",

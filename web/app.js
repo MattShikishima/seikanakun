@@ -10,7 +10,7 @@ const font = seikanaFont(() => Promise.all([["1 599", "medium", false], ["600 10
   if (!r.ok) throw new Error(r.status);
   return [weight, await r.arrayBuffer(), gothic];
 })), { MARK: "data-seikana-web" });
-const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS]; // 設定の名前と書き方の組み合はせは src/presets.js
+const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS, ...FREE_KEYS]; // 設定の名前と書き方の組み合はせは src/presets.js
 
 const worker = new Worker("web/worker.js" + VER);
 // 版数は拡張機能と同じ manifest.json から取る
@@ -83,6 +83,7 @@ function show() {
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
   $("henhint").textContent = (HENTAI[style()] || JIBO)[1];
+  { const off = idle((k) => $(k).checked); for (const k of OPTS) $(k).disabled = off.includes(k) || (k === "small" && style() === "jibo"); }
   if (HENTAI[style()] && style()) font.ready().then(() => { font.one($("henhint"), $("henhint").textContent); if (output.value) font.one(output, output.value); });
 }
 // 設定を変えたら、変換済みか変換中の時だけ出力を作り直す

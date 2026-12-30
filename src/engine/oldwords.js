@@ -88,7 +88,7 @@
       const s = p.t.surface_form;
       if (p.span || (skip && skip[p.start]) || !/回[らりるれろっつさしすせそわは]/.test(s) || !/マ[ワハ]/.test(p.t.reading || "") || isName(p) || !p.conv.includes("回")) continue;
       if (/^回[しせさ]/.test(s) && p.start > 0 && /[何数幾0-9０-９一二三四五六七八九十百千]/.test(text[p.start - 1])) continue;
-      p.conv = p.conv.replace(/回(?=[らりるれろつつさしすせそはゝゞ])/g, "廻"); p.rule = "oldword"; changed++;
+      p.conv = p.conv.replace(/回(?=[らりるれろつっさしすせそはわゝゞ])/g, "廻"); p.rule = "oldword"; changed++;
     }
     for (let pi = 1; pi < pieces.length; pi++) {
       const p = pieces[pi];

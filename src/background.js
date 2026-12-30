@@ -1,6 +1,6 @@
 // background.js — kuromoji の初期化 & エンジンのホスト & ツールバー切替
 //
-// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,lone-table,lone,kata-table,kata,oldwords-table,oldwords,hentai,bert,sense → modelstore.js → 本ファイル。
+// 読み込み順(manifest 参照。Chrome では service-worker.js が同じ順に読み込む): vendor/kuromoji.js → engine/kana,lexicon,dict,convert,context-model,context,kyuji-table,kyuji-model,kyuji,ruby-table,ruby,common-table,names-table,names,lone-table,lone,kata-table,kata,oldwords-table,oldwords,hentai,stretch,bert,sense → modelstore.js → 本ファイル。
 // 仮名で書いた語の見分けの重み(engine/sense-model.json・.bin、約 8 MB)は、その設定を使ふ時に初めて読み込む。
 // 形態素解析器の辞書(dict/*.dat.gz, 約18MB)は、ブラウザの起動の時と初めの変換の時に読む。しばらく使わないと、ブラウザが背景ごと止め、次の変換でまた読む。
 "use strict";
@@ -42,6 +42,7 @@ const ready = () => loading || (loading = new Promise((resolve) => {
 //   sense: 仮名で書いた語を見分けるか(sense.js。こうえん → こうゑん / かうえん。本文のみ)
 //   names: 仮名で書いた名前も変えるか(names.js。ゐのうへ・かをり。本文だけ。ルビは親文字で決まる)
 //   common: 昔の本に多い綴りを優先するか(ruby.js・common-table.js。ずゐぶん・どぜう。本文とルビの読み)
+//   hira: 平仮名を歴史的仮名遣ひにするか(本文とルビの読み。false の時だけ変へない) / small: 小さい仮名を残すか(とほって。片仮名も)
 //   noKyuji: ランごとの「旧字体にしない・片仮名を変えない」印(中国語などの所と、日本語の頁とまだ分からない所。content.js の plain)
 // 仮名で書いた語の見分けの重み。設定が入つてゐる時だけ、最初の変換の前に読み込む(読めなければ見分けなしで変換する)。
 let senseLoading = null;
@@ -156,8 +157,8 @@ async function answer(msg, framed, t0 = Date.now()) {
   const explain = msg.type === "explain", run = explain ? SK.explainRun : SK.convertRun;
   const od = !!msg.odoriji;
   const fb = true; // 仮名書き和語の補正(SK.FALLBACK)はいつも使ふ
-  const style = { ligature: !!msg.ligature, hentaigana: SK.hentaiStyle(msg.hentaigana), model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names };
-  const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common };
+  const style = { ligature: !!msg.ligature, hentaigana: SK.hentaiStyle(msg.hentaigana), model: !!msg.model, kyuji: !!msg.kyuji, kata: !!msg.kata, oldwords: !!msg.oldwords, sense: !!msg.sense, common: !!msg.common, names: !!msg.names, hira: msg.hira !== false, small: !!msg.small };
+  const rtStyle = { kyuji: !!msg.kyuji, kata: !!msg.kata, common: !!msg.common, hira: style.hira, small: style.small };
   const plain = Object.assign({}, style, { kyuji: false, kata: false, oldwords: false });
   const skip = Array.isArray(msg.noKyuji) ? msg.noKyuji : [];
   // 1 つのランで失敗しても、ほかのランは変換する(失敗したランは元のまま)
@@ -175,6 +176,7 @@ async function answer(msg, framed, t0 = Date.now()) {
     return r;
   };
   await ready();
+  if (!style.hira) style.sense = false;                                        // 平仮名を変へない時は、見分けの重み(8 MB)も要らない
   if (style.sense) await Promise.all([loadSense(), loadBig()]);
   if (style.sense && big) {
     // 大きいモデルは 1 か所に数十ミリ秒かかる。初めの変換では計算済みの所だけに使ひ、まだの所があるランの番号を wait で返す。

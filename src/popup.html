@@ -26,7 +26,7 @@
     #siterow[hidden] { display: none; }
     .site { overflow-wrap: anywhere; }
     /* 書き方の組み合はせ */
-    .presets { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .presets { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
     .presets label { position: relative; text-align: center; border-left: 1px solid var(--line); }
     .presets label:first-child { border-left: 0; }
     .presets input { position: absolute; opacity: 0; }
@@ -52,6 +52,7 @@
     fieldset { border: 0; margin: 8px 0 0; padding: 0; }
     legend { padding: 0; color: var(--muted); font-size: 11px; }
     fieldset label { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+    fieldset label:has(input:disabled) { opacity: .5; cursor: default; }
     .eg { margin-left: auto; color: var(--muted); font-size: 12px; font-family: var(--text-font); white-space: nowrap; }
     .note { margin: 0 0 2px 24px; color: var(--muted); font-size: 11px; }
   </style>
@@ -61,6 +62,7 @@
   <label id="siterow" hidden><input type="checkbox" id="siteoff"><span><span class="site" id="site"></span> では変換しない</span></label>
   <div class="style">
     <div class="presets" role="radiogroup" aria-label="書き方" aria-describedby="presethint">
+      <label><input type="radio" name="preset" value="kanji"><span>漢字だけ</span></label>
       <label><input type="radio" name="preset" value="kana"><span>仮名だけ</span></label>
       <label><input type="radio" name="preset" value="standard"><span>標準</span></label>
       <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
@@ -82,6 +84,8 @@
       </fieldset>
       <fieldset>
         <legend>書き方</legend>
+        <label><input type="checkbox" id="hira"><span class="name">平仮名を歴史的仮名遣ひにする</span><span class="eg">思ふ・さう</span></label>
+        <label><input type="checkbox" id="small"><span class="name">小さい仮名を残す</span><span class="eg">とほって</span></label>
         <label><input type="checkbox" id="kata"><span class="name">片仮名も変換する</span><span class="eg">ラヂオ・ニユース</span></label>
         <label><input type="checkbox" id="kyuji"><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
         <label><input type="checkbox" id="oldwords"><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>

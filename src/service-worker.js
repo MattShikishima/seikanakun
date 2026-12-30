@@ -25,6 +25,7 @@ importScripts(
   "engine/oldwords-table.js",
   "engine/oldwords.js",
   "engine/hentai.js",
+  "engine/stretch.js",
   "engine/bert.js",
   "engine/sense.js",
   "modelstore.js",

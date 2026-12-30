@@ -36,14 +36,15 @@
     }
     textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
     .style { margin: 14px 0 4px; }
-    .presets { display: inline-grid; grid-template-columns: repeat(3, minmax(5.2em, 1fr)); max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .presets { display: inline-grid; grid-template-columns: repeat(4, minmax(5.2em, 1fr)); max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
     .presets label { position: relative; text-align: center; border-left: 1px solid var(--line); cursor: pointer; }
     .presets label:first-child { border-left: 0; }
     .presets input { position: absolute; opacity: 0; }
     .presets span { display: block; padding: 6px 8px; }
+    @media (max-width: 360px) { .presets { display: grid; grid-template-columns: repeat(4, 1fr); } .presets span { padding: 6px 0; } }
     .presets input:checked + span { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
     .presets input:focus-visible + span { outline: 2px solid var(--fg); outline-offset: -3px; }
-    .hentai { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .hentai { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
     .hentai select { font: inherit; padding: 6px 8px; max-width: 100%; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
     /* もとの漢字の、読みを添へた文 */
     #reading { margin-top: 16px; }
@@ -58,6 +59,7 @@
     fieldset { border: 0; margin: 8px 0 0; padding: 0; }
     legend { padding: 0; color: var(--muted); font-size: 13px; }
     fieldset label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+    fieldset label:has(input:disabled) { opacity: .5; cursor: default; }
     .eg { margin-left: auto; color: var(--muted); font-size: 14px; font-family: var(--text-font); white-space: nowrap; }
     .note { margin: 0 0 2px 24px; color: var(--muted); font-size: 13px; }
     input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
@@ -79,10 +81,11 @@
     <img src="icons/icon-96.png" alt="">
     <h1>正仮名くん <span class="ver" id="ver"></span></h1>
   </header>
-  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は旧字体に、片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします。漢字を今のままにする時は「仮名だけ」を選びます。</p>
+  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は旧字体に、片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします。漢字を今のままにする時は「仮名だけ」を、漢字だけを旧字体にする時は「漢字だけ」を選びます。</p>
 
   <div class="style">
     <div class="presets" role="radiogroup" aria-label="書き方" aria-describedby="presethint">
+      <label><input type="radio" name="preset" value="kanji"><span>漢字だけ</span></label>
       <label><input type="radio" name="preset" value="kana"><span>仮名だけ</span></label>
       <label><input type="radio" name="preset" value="standard"><span>標準</span></label>
       <label><input type="radio" name="preset" value="prewar"><span>戦前の本</span></label>
@@ -102,6 +105,8 @@
         </fieldset>
         <fieldset>
           <legend>書き方</legend>
+          <label><input type="checkbox" id="hira" checked><span class="name">平仮名を歴史的仮名遣ひにする</span><span class="eg">思ふ・さう</span></label>
+          <label><input type="checkbox" id="small"><span class="name">小さい仮名を残す</span><span class="eg">とほって・しゃうぢき</span></label>
           <label><input type="checkbox" id="kata" checked><span class="name">片仮名も変換する</span><span class="eg">ラヂオ・ニユース</span></label>
           <label><input type="checkbox" id="kyuji" checked><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
           <label><input type="checkbox" id="oldwords" checked><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>

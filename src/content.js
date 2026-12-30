@@ -49,8 +49,10 @@ function seikanaContent(framed, late) {
   let sense = true;  // 仮名で書いた語を見分ける(こうえん → こうゑん / かうえん)
   let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
   let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
+  let hira = true; // 平仮名を歴史的仮名遣ひにする(切れば、漢字と片仮名だけ)
+  let small = false; // 小さい仮名を残す(とほって・ニュース)
   // 保存の無い時の値。初めて入れた時は、background.js が「標準」を書く。ここを変へると、設定の画面を使つたことの無い人の頁が、更新しただけで変はる
-  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, offSites: [] };
+  const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, hira: true, small: false, offSites: [] };
   async function loadSettings() {
     let r = await browser.storage.local.get(DEFAULTS), site = location.hostname;
     if (framed && r.enabled && r.offSites.length) { site = await mainSite(); r = await browser.storage.local.get(DEFAULTS); }      // 尋ねる間に変わったかもしれないので、読み直す
@@ -65,6 +67,8 @@ function seikanaContent(framed, late) {
     sense = r.sense;
     common = r.common;
     names = r.names;
+    hira = r.hira;
+    small = r.small;
   }
 
   // 利用者の見ている頁の名前。同じサイトの枠では直に読め、よその枠では ancestorOrigins の最後にある。どちらでも分からない時だけ
@@ -521,7 +525,7 @@ function seikanaContent(framed, late) {
 
   // 答へを待つ間に、日本語のノードの一部だけが外れたか、よその塊へ移つたか(き|ょう → き)
   const torn = (r) => new Set(r.nodes.filter((nd, i) => JP_RE.test(r.strings[i])).map((nd) => nd.isConnected && nearestBlock(nd))).size > 1;
-  const settings = () => ({ odoriji, model, ligature, hentaigana, kyuji, kata, oldwords, sense, common, names });
+  const settings = () => ({ odoriji, model, ligature, hentaigana, kyuji, kata, oldwords, sense, common, names, hira, small });
 
   async function process(root) {
     if (!root) return;
@@ -734,6 +738,10 @@ function seikanaContent(framed, late) {
     // 外の頁に数える字が無い時(「日本語」とだけある英語の頁・「読み込み中です」)は、変換した跡とは見ない
     const all = count(/[っゃゅょつやゆよ]/g);
     if (font.has(s)) return true;                    // 変体仮名は、前の版の書いたもの
+    // 小さい仮名を残す設定と、平仮名を変へない設定では、変換した頁にも小さい仮名がある。見分けられないので、読み直すまで何もしない。
+    // mixed: その設定を最後に使つてゐた時(popup.js)。それより前に開いた頁も同じ
+    const { hira, small, mixed } = await browser.storage.local.get({ hira: true, small: false, mixed: 0 });
+    if (small || !hira || performance.timeOrigin < mixed) return /[ぁ-ゖ一-鿿]/.test(s);
     return /[ぁ-ゖ]/.test(s) && (framed || all > 0) && count(/[っゃゅょ]/g) * 10 <= all;
   }
 

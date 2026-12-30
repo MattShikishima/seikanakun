@@ -7,7 +7,7 @@ const args = process.argv.slice(2);
 const engine = args.includes("--engine") ? path.resolve(args[args.indexOf("--engine") + 1]) : path.join(__dirname, "src/engine");
 const show = args.includes("--show");
 globalThis.SK = {};
-for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "lone-table.js", "lone.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", ...(fs.existsSync(path.join(engine, "hentai.js")) ? ["hentai.js"] : []), "bert.js", "sense.js"]) require(path.join(engine, f));
+for (const f of ["kana.js", "lexicon.js", "dict.js", "convert.js", "context-model.js", "context.js", "kyuji-table.js", "kyuji-model.js", "kyuji.js", "ruby-table.js", "ruby.js", "common-table.js", "names-table.js", "names.js", "lone-table.js", "lone.js", "kata-table.js", "kata.js", "oldwords-table.js", "oldwords.js", ...["hentai.js", "stretch.js"].filter((x) => fs.existsSync(path.join(engine, x))), "bert.js", "sense.js"]) require(path.join(engine, f));
 SK.senseLoadFiles(path.join(engine, "sense-model"));
 
 // [入力, 期待値]。期待値を省くと「変わらないこと」(促音・拗音の大書き化だけは行われる)。
@@ -155,6 +155,11 @@ const ODORIJI = [
   ["いい人だ", "いゝ人だ"], ["なかなか良い", "なか〳〵良い"], ["いろいろな人人", "いろ〳〵な人々"], ["だんだん近づく", "だん〳〵近づく"],
   // 語の中(濁る繰り返し・ゞ・3 字の並びも)
   ["さまざまな花", "さま〴〵な花"], ["それぞれの道", "それ〴〵の道"], ["ところどころに", "ところ〴〵に"], ["ひょろひょろした木", "ひよろ〳〵した木"], ["ただの人", "たゞの人"], ["ご飯をいただく。", "ご飯をいたゞく。"], ["つづく", "つゞく"], ["ここにいる。", "こゝにゐる。"], ["たたかう人", "たゝかふ人"],
+  // つ の後の っ は つつ。つゝ立つ・つゝつく だけは ゝ
+  ["額から、つっと汗がつたう。", "額から、つつと汗がつたふ。"], ["廊下につっ立って", "廊下につゝ立つて"], ["廊下につったって", "廊下につつたつて"], ["手をつっこんで、下駄をつっかける。", "手をつつこんで、下駄をつつかける。"], ["棒でつっついた。", "棒でつゝついた。"], ["つっぱり", "つつぱり"], ["何つったって", "何つつたつて"], ["ぽつっと言う。", "ぽつつと言ふ。"], ["つっけんどんに", "つつけんどんに"], ["三つっと", "三つつと"],
+  // 合拗音の くわ の前の く は書き下す
+  ["きゃっかん", "きやくくわん"], ["じかく", "じかく"],
+  ["用事があるっつって先に帰った", "用事があるつつつて先に帰つた"], ["だめだっつったろ", "だめだつつつたろ"], ["雨だつったって", "雨だつつたつて"], ["影がうつっている。", "影がうつつてゐる。"], ["ひきつった顔", "ひきつつた顔"], ["しつっこい", "しつつこい"], ["魚をつってくる。", "魚をつつてくる。"], ["いつっていつ？", "いつつていつ？"], ["考えつつ、くっついて", "考へつゝ、くつついて"],
   // 語の境目は と・の・て だけ
   ["ことと思う。", "ことゝ思ふ。"], ["人のものの方が", "人のものゝ方が"], ["立てて使う。", "立てゝ使ふ。"], ["そののち", "そのゝち"], ["私ももちろん行く。", "私ももちろん行く。"], ["彼ははじめて泣いた。", "彼ははじめて泣いた。"], ["なかから出る。", "なかから出る。"], ["デザインのものもある。", "デザインのものもある。"], ["東京でできる。", "東京でできる。"], ["寒くなくなる。", "寒くなくなる。"],
   // 片仮名は声だけ。ママ・外来語には使わない
@@ -1420,8 +1425,8 @@ loadTokenizer(engine, async (err, tok) => {
   }
   // 、。 の無い長い文: 分けて解析しても字は変わらず、待たせない
   for (const s of ["日本語 " + "The quick brown fox says hello to you. ".repeat(500), "=".repeat(6000) + "言う", "学校へ行こうと思う".repeat(800)]) {
-    const t0 = Date.now(), got = SK.convert(s, tok, false, true, DEF); n++;
-    if (got.length !== s.length || !got.startsWith(s.slice(0, 2)) || Date.now() - t0 > 8000) fails.push(`[見直し: 長い文] ${s.slice(0, 12)}… ${got.length}/${s.length} 字 ${Date.now() - t0} ms`);
+    const t0 = process.cpuUsage(), ms = () => { const u = process.cpuUsage(t0); return Math.round((u.user + u.system) / 1000); }, got = SK.convert(s, tok, false, true, DEF); n++;
+    if (got.length !== s.length || !got.startsWith(s.slice(0, 2)) || ms() > 8000) fails.push(`[見直し: 長い文] ${s.slice(0, 12)}… ${got.length}/${s.length} 字 ${ms()} ms`);
   }
   run("語の見分け: 設定が無ければ使わない", [["こうえんを散歩し、えいがを見る。"]],
     (s) => SK.convert(s, tok, false, true, { model: true }));
@@ -1672,19 +1677,92 @@ loadTokenizer(engine, async (err, tok) => {
     n++; const s = "じしんがあった。", w = SK.SENSE_WAIT; SK.convert(s, tok, false, true, { model: true, sense: { big: M, bigMode: "scan" } }); const w1 = SK.SENSE_WAIT - w; SK.convert(s, tok, false, true, { model: true, sense: { big: M } }); SK.convert(s, tok, false, true, { model: true, sense: { big: M, bigMode: "scan" } });
     if (w1 < 1 || SK.SENSE_WAIT - w !== w1) fails.push(`[大きいモデル] 尋ねる所の数へ方 ${w1} ${SK.SENSE_WAIT - w}`);
   }
+  // 小さい仮名を残す(small)・平仮名を変えない(hira: false)。どちらも、規則の働き方は変えない: 大書きにすれば、ふつうの結果と同じ
+  {
+    const ALL = { model: true, sense: true, names: true, kata: true, kyuji: true, oldwords: true }, big = (s) => SK.fullSizeKatakana(SK.fullSizeKana(s));
+    const SMALL = [
+      ["とおって行った。", "とほって行った。"], ["ちょっと待ってね", "ちょっと待ってね"], ["しょうじきに言うと、ちょうど今日だった。", "しゃうぢきに言ふと、ちゃうど今日だった。"], ["しょうがつに、ちょうちょうが飛んだ。", "しゃうぐわつに、てふてふが飛んだ。"],
+      ["ねぇ、待ってぇぇ！ いいよっ！", "ねぇ、待ってぇぇ！ いいよっ！"], ["死んじゃった。じゅうぶんしゃべった。", "死んぢゃった。じふぶんしゃべった。"], ["ラジオのニュースとヴァイオリン", "ラヂオのニュースとヴァイオリン"], ["学校（がっこう）と京都（きょうと）", "學校（がくかう）と京都（きゃうと）"],
+      ["でしょう。きゅうりょうが出た。", "でせう。きふれうが出た。"], ["しゅうかくのしゅじゅつ", "しゅうかくのしゅじゅつ"], ["『戦争と平和』を読みしに、思はず泣きぬ。", "『戰爭と平和』を讀みしに、思はず泣きぬ。"]
+    ];
+    run("小さい仮名を残す", SMALL, (s) => SK.convert(s, tok, false, true, { ...ALL, small: true }));
+    run("小さい仮名を残す: 踊り字", [["ひょろひょろの、ちょうちょうが飛んだ", "ひょろ〳〵の、てふ〳〵が飛んだ"], ["ねぇぇ、あぁぁ、くっつく、つっ立つ、いい", "ねぇぇ、あぁぁ、くっつく、つっ立つ、いゝ"]], (s) => SK.convert(s, tok, true, true, { ...ALL, small: true }));
+    run("小さい仮名を残す: 変体仮名は、小書きに戻した字には使わない", [["しゃべった", "𛁈ゃべっ𛁠"]], (s) => SK.convert(s, tok, false, true, { ...ALL, small: true, hentaigana: "edo" }));
+    run("小さい仮名を残す: 辞書を読めない時", [["行った", "行った"]], (s) => SK.convert(s, null, false, true, { small: true }));
+    run("小さい仮名を残す: ルビ", [["学校《がっこう》", "がくかう"], ["京《きょう》", "きゃう"], ["一緒《いっしょ》", "いっしょ"], ["喋《しゃ》", "しゃ"]], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, { small: true }); });
+    const HIRA = [
+      ["今日はとおって行った京の道で、台風だと言っていた。", "今日はとおって行った京の道で、颱風だと言っていた。"], ["総合病院（そうごうびょういん）の弁護士を見回っていた。", "綜合病院（そうごうびょういん）の辯護士を見廻っていた。"], ["ラジオのニュース", "ラヂオのニユース"], ["待っていますっ！ いたゞく", "待っていますっ！ いたゞく"], ["改ざんした書類", "改竄した書類"]
+    ];
+    run("平仮名を変えない", HIRA, (s) => SK.convert(s, tok, false, true, { ...ALL, hira: false }));
+    run("平仮名を変えない: 旧字体だけ", [["改ざんした学校のラジオを思い出した", "改ざんした學校のラジオを思い出した"]], (s) => SK.convert(s, tok, false, true, { hira: false, kyuji: true }));
+    run("平仮名を変えない: 辞書を読めない時", [["行った", "行った"]], (s) => SK.convert(s, null, false, true, { hira: false }));
+    run("平仮名を変えない: ルビ", [["学校《がっこう》", "がっこう"], ["電波《ラジオ》", "ラヂオ"]], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, { hira: false, kata: true }); });
+    // ノードをまたぐ所と、変えた訳
+    for (const [input, o, want] of [[["しょ", "うが", "つに、と", "おっ", "て"], { small: true }, ["しゃ", "うぐわ", "つに、と", "ほっ", "て"]], [["き", "ょ", "うは学", "校"], { small: true }, ["け", "ふ", "は學", "校"]], [["き", "ょ", "うは学", "校"], { hira: false }, ["き", "ょ", "うは學", "校"]]]) {
+      const got = SK.convertRun(input, tok, false, true, { ...ALL, ...o }), x = SK.explainRun(input, tok, false, true, { ...ALL, ...o }); n++;
+      if (got.join("") !== want.join("") || JSON.stringify(x.out) !== JSON.stringify(got) || (o.hira === false && x.marks.some((m) => m.from !== "学校"))) fails.push(`[小さい仮名・平仮名: 割れたノード] ${input.join("|")} → ${got.join("|")} ${JSON.stringify(x.marks.map((m) => [m.from, m.to]))}   期待: ${want.join("|")}`);
+    }
+    // どの設定でも成り立つこと: 小さい仮名を残した結果を大書きにすれば、ふつうの結果。平仮名を変えない結果の漢字は、ふつうの結果と同じ
+    const han = (s) => s.replace(/[^一-鿿㐀-䶿豈-﫿々]/g, "");
+    for (const s of [...SMALL, ...HIRA].map((x) => x[0]).concat(Object.values(CASES).flat().map((c) => (Array.isArray(c) ? c[0] : c)).filter((c) => typeof c === "string"))) {
+      const full = SK.convert(s, tok, false, true, ALL), small = SK.convert(s, tok, false, true, { ...ALL, small: true }), off = SK.convert(s, tok, false, true, { ...ALL, hira: false }); n++;
+      if (big(small) !== big(full) || han(off) !== han(full)) fails.push(`[小さい仮名・平仮名: いつも成り立つこと] ${s} → ${full} / ${small} / ${off}`);
+    }
+  }
+  // 勢いで伸ばした語(stretch.js)
+  {
+    const S = { model: true, sense: true, names: true, kata: true }, conv = (o) => (s) => SK.convert(s, tok, false, true, { ...S, ...o });
+    run("伸ばした語: 名前", [
+      ["「とーおるっ！」", "「とーほるつ！」"], ["「とーおるっ、待って！」", "「とーほるつ、待つて！」"], ["とおーるー！", "とほーるー！"], ["「かーおーりー！」", "「かーをーりー！」"], ["とーおるくーん！", "とーほるくーん！"], ["しーずかちゃん、おはよう", "しーづかちやん、おはやう"], ["「とーる、そこにいるの？」", "「とーる、そこにゐるの？」"]
+    ], conv());
+    run("伸ばした語: 名前の設定が切でも、とー|おる を 居る と読まない", [["「とーおるっ！」", "「とーおるつ！」"]], conv({ names: false }));
+    run("伸ばした語", [
+      ["ちがーう！", "ちがーふ！"], ["「ちっがーう！」", "「ちつがーふ！」"], ["全然違ーう。", "全然違ーふ。"], ["ちがーうちがーう！", "ちがーふちがーふ！"], ["こわーい！", "こはーい！"], ["こわぁい", "こはあい"], ["かーわいい", "かーはいい"], ["かーえーれー！", "かーへーれー！"], ["おーねがーい！", "おーねがーひ！"], ["あおーい空", "あをーい空"], ["おっかしいなぁ", "をつかしいなあ"], ["ほんっとうに？", "ほんつたうに？"],
+      ["楽しみにしていまーす！", "楽しみにしてゐまーす！"], ["もう行っちゃいまーす。", "もう行つちやひまーす。"], ["まだ来ていなーいの？", "まだ来てゐなーいの？"], ["誰かいなーい？", "誰かゐなーい？"], ["お風呂はいりまーす。", "お風呂はいりまーす。"], ["いーじゃーん！", "いーぢやーん！"], ["はい、おーわり。", "はい、をーはり。"], ["おーわりっ！", "をーはりつ！"], ["今日はおーわりだよ", "今日はをーはりだよ"], ["これ、もーらいっ！", "これ、もーらひつ！"], ["とーおい空", "とーほい空"], ["おぐらさーん！", "をぐらさーん！"], ["じぃじぃが来た", "ぢいぢいが来た"], ["それでいいじゃーん。", "それでいいぢやーん。"], ["じゃー、どうする？", "ぢやー、どうする？"], ["じゃー、という水音", "じやー、といふ水音"], ["じゃーどうする？", "ぢやーどうする？"], ["それじゃーまた明日", "それぢやーまた明日"], ["じーさんとばーさん", "ぢーさんとばーさん"], ["おじーちゃん", "おぢーちやん"], ["おじーちゃぁん！", "おぢーちやあん！"], ["おじさぁん！", "をぢさあん！"], ["おばーさん"], ["ちがーうって、しょうがつだよ。", "ちがーふつて、しやうぐわつだよ。"]
+    ], conv());
+    run("伸ばした語: 小さい仮名を残す", [["「とーおるっ！」", "「とーほるっ！」"], ["こわぁい", "こはぁい"], ["おっかしいなぁ", "をっかしいなぁ"], ["じーちゃん", "ぢーちゃん"]], conv({ small: true }));
+    run("伸ばした語: 踊り字・変体仮名", [["いいじゃーん、いろいろ", "いゝぢやーん、いろ〳〵"], ["こわーいところ", "こはーいところ"]], (s) => SK.convert(s, tok, true, true, S));
+    // 母音の代わりの ー と、どちらとも読める物、伸ばす字を除くと別の語になる所は変えない
+    run("伸ばした語ではない", [
+      ["おはよーございまーす"], ["ありがとー"], ["おかーさん"], ["おーい、こっちだ", "おーい、こつちだ"], ["いーえ、そーゆーことです", "いーえ、そーゆーことです"], ["いーよ、もー"], ["おもーい荷物"], ["おっけー！", "おつけー！"], ["おばぁちゃんが来た", "おばあちやんが来た"], ["らじゃー！", "らじやー！"], ["ばんじゃーい", "ばんじやーい"], ["じゃーん！", "じやーん！"], ["セミがじーじー鳴いている", "セミがじーじー鳴いてゐる"], ["セミがじぃじぃ鳴く", "セミがじいじい鳴く"], ["でしたーじゃーん", "でしたーじやーん"], ["水がじゃーっと出た", "水がじやーつと出た"],
+      ["まぁわりと元気だ", "まあわりと元気だ"], ["まぁしょうがない", "まあしやうがない"], ["お〜もう十月か"], ["楽しかったしまぁいいか", "楽しかつたしまあいいか"], ["みすちーがいました", "みすちーがゐました"], ["わーっと広がる", "わーつと広がる"], ["うわーっ", "うわーつ"], ["うえーん"], ["このまずーっと続く", "このまずーつと続く"], ["すごーい草原だ"], ["もうしゃーない", "もうしやーない"], ["もうしー！", "まうしー！"], ["まいうー！"],
+      // 36 億字で見つかった、似た別の語(重い・まあ様・颯爽・王子・大谷・妹・葵・仰いだ)
+      ["おもーい荷物"], ["まぁようは気の持ちようだ", "まあえうは気の持ちやうだ"], ["さっそうと歩く", "さつさうと歩く"], ["おーじさん、こっち", "おーじさん、こつち"], ["おーたにさんが来た"], ["おーはらさん"], ["おーおじさん、元気？", "おーをぢさん、元気？"], ["おーおとうさん"], ["おーざきくん"], ["なーみおちゃん", "なーみおちやん"], ["いもーとちゃん", "いもーとちやん"], ["あっおい待て", "あつおい待て"], ["「あーおい！」"], ["「あ～お～い！」"], ["あーおいちゃん", "あーおいちやん"], ["とおーくん"], ["お～いお茶"], ["じぃじょに行った", "じいじよに行つた"], ["ドアがそう～っと開く", "ドアがそう～つと開く"], ["探そう～っと", "探さう～つと"], ["もーおられないよ", "もーをられないよ"], ["がんばいまーす"], ["ながーいお話"],
+      // 間投詞と次の語
+      ["あのさーわるいんだけど、金貸して。"], ["さぁわるいことは言わねえ", "さあわるいことは言はねえ"], ["あぁおいで。", "ああおいで。"], ["あーおいてかないでよ！"], ["あぁおくさま！", "ああおくさま！"], ["あーおいくつですか。"], ["おーわりぃ、どいてくれ。", "おーわりい、どいてくれ。"], ["おーわりーな。"], ["おーわりと元気だ"], ["いーなかまに恵まれた"], ["いーなかんじ"], ["まーよう知らんけど"], ["まぁようございますわ", "まあようございますわ"], ["金はねーがいい仕事ならある"], ["どーおりで変だと思った", "どーおりで変だと思つた"], ["もーらいねんかぁ", "もーらいねんかあ"], ["早くしないとーおいてくよー"], ["こーわかったら言って", "こーわかつたら言つて"],
+      ["おーおきなさい！"], ["おーどろぼうだ！"], ["まーずいぶん待った", "まーずいぶん待つた"], ["うちにはおねーがいる", "うちにはおねーがゐる"], ["おねーがいないの？", "おねーがゐないの？"], ["たのしーまいにちでした"], ["欲しーまいにちだ"], ["うちがーわるいの"], ["くちがーいたいよ"], ["ありがとーうれしいよ"], ["ほんとーうざい"], ["いまーせんたくちゅう", "いまーせんたくちゆう"], ["いまーすぐ行く"],
+      ["セミが、じーじ、じーじ、と鳴く"], ["じゃー、じゃー、と水の音", "じやー、じやー、と水の音"], ["水が、じゃー、どばー、と", "水が、じやー、どばー、と"],
+      // 前から正しい は・を・づ
+      ["これで終わーり！", "これで終はーり！"], ["変わーらないねぇ", "変はーらないねえ"], ["絶対に言わーない", "絶対に言はーない"], ["にわーとり", "にはーとり"], ["まーおるけどな", "まーをるけどな"], ["もーずさんなんだから", "もーづさんなんだから"], ["いたーい！"]
+    ], conv());
+    // 伸ばした語の所だけが変はり、文のほかの所は変はらない
+    run("伸ばした語: ほかの所", [["こわ〜いものがいるようです。", "こは〜いものがゐるやうです。"]], conv());
+    // 節点をまたぐ所と、変えた訳
+    for (const [input, want] of [[["「と", "ー", "おるっ！"], ["「と", "ー", "ほるつ！"]], [["待って", "いまー", "す"], ["待つて", "ゐまー", "す"]], [["ちが", "ーう", "。しょうがつ"], ["ちが", "ーふ", "。しやうぐわつ"]]]) {
+      const got = SK.convertRun(input, tok, false, true, S), x = SK.explainRun(input, tok, false, true, S); n++;
+      if (JSON.stringify(got) !== JSON.stringify(want) || JSON.stringify(x.out) !== JSON.stringify(got) || !x.marks.length || x.marks.some((m) => m.at + m.len > got[m.seg].length)) fails.push(`[伸ばした語: 割れたノード] ${input.join("|")} → ${got.join("|")} ${JSON.stringify(x.marks.map((m) => [m.from, m.to]))}   期待: ${want.join("|")}`);
+    }
+  }
+  // 0.16.0 の会話の試験で見つけた、前からの誤り
+  run("会話(0.16.0)", [
+    ["早くしないとおいてくよ。"], ["早く来ないとおいていくからね。"], ["遠いところ", "遠いところ"], ["とおい国", "とほい国"], ["まだ靴はいてねえ！", "まだ靴はいてねえ！"], ["ズボンはいてない！"], ["犬はいない", "犬はゐない"],
+    ["あいかわらず、元気だ。", "あひかはらず、元気だ。"], ["こちらはあいかわらずです。", "こちらはあひかはらずです。"], ["そう言うたっちゃ無理ばい。", "さう言うたつちや無理ばい。"], ["そう言うんだ。", "さう言ふんだ。"]
+  ], (s) => SK.convert(s, tok, false, true, { model: true, sense: true, names: true, kata: true }));
+  run("踊り字: 小さい仮名の所", [["しょうよう", "しようよう"], ["しゃしょうさん", "しやしやうさん"], ["ちょくちょく", "ちよく〳〵"], ["もっともっと", "もつと〳〵"]], (s) => SK.convert(s, tok, true, true, { model: true }));
+  run("踊り字: ルビ", [["客観《きゃっかん》", "きやくくわん"], ["失墜《しっつい》", "しつつい"], ["従容《しょうよう》", "しようよう"], ["色々《いろいろ》", "いろ〳〵"], ["心《こころ》", "こゝろ"], ["続《つづ》", "つゞ"]], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, true, true, {}); });
   // 設定画面の例文(presets.js): どの設定を変えても例文のどこかが変わるか
   {
-    const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, SAMPLE, presetOf })");
+    const P = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ PRESETS, SCOPE_KEYS, STYLE_KEYS, FREE_KEYS, SAMPLE, presetOf, hintOf, idle })");
     const conv = (o) => SK.convert(P.SAMPLE, tok, !!o.odoriji, true, o);
-    const std = { model: true, names: true, sense: true, kata: true, kyuji: true, oldwords: true };
-    for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS]) {
+    const std = { model: true, names: true, sense: true, kata: true, kyuji: true, oldwords: true, hira: true };
+    for (const k of [...P.SCOPE_KEYS, ...P.STYLE_KEYS, ...P.FREE_KEYS]) {
       n++;
       if (conv(std) === conv({ ...std, [k]: !std[k] })) fails.push(`[設定画面の例文] ${k} を変えても変わらない`);
     }
     // 変体仮名は、どの書き方とも組み合わせられる: どの書き方でも例文が変わり、設定の名前は engine/hentai.js の表と同じで、0.13.0 までの true は明治風
     const H = require("vm").runInNewContext(fs.readFileSync(path.join(__dirname, "src/presets.js"), "utf8") + ";({ HENTAI, hentaiOf })");
     for (const [p, { on }] of Object.entries(P.PRESETS)) {
-      const o = { model: true, names: true, ...Object.fromEntries(on.map((k) => [k, true])) }, names = Object.keys(H.HENTAI), outs = names.map((h) => conv({ ...o, hentaigana: h })); n++;
+      const o = { model: true, names: true, hira: false, ...Object.fromEntries(on.map((k) => [k, true])) }, names = Object.keys(H.HENTAI), outs = names.map((h) => conv({ ...o, hentaigana: h })); n++;
       const same = names.filter((h, i) => outs.indexOf(outs[i]) !== i);                              // どの二つも、例文で違って見える
       if (same.length) fails.push(`[設定画面の例文] ${p} の変体仮名「${same}」が、ほかと同じ`);
     }
@@ -1694,15 +1772,21 @@ loadTokenizer(engine, async (err, tok) => {
     for (const [f, js, extra] of [["src/popup.html", "src/popup.js", false], ["index.html", "web/app.js", true]]) { n++; const read = (x) => fs.readFileSync(path.join(__dirname, x), "utf8"); if (!read(f).includes('<select id="hentaigana"') || !/^fillHentai\(/m.test(read(js)) || read(js).includes("JIBO") !== extra) fails.push(`[変体仮名の選び方] ${f}`); }
     // 初めて入れた時に書く設定とウェブ版の初めの印は「標準」、保存の無い時の値は「仮名だけ」(background.js の FIRST に理由)
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8"), object = (f, name) => new Function("return " + new RegExp(`const ${name} = (\\{.*?\\});`).exec(read(f))[1])();
-    const first = object("src/background.js", "FIRST"), content = object("src/content.js", "DEFAULTS"), popup = object("src/popup.js", "DEFAULTS"), web = read("index.html"), KEYS = [...P.SCOPE_KEYS, ...P.STYLE_KEYS];
+    const first = object("src/background.js", "FIRST"), content = object("src/content.js", "DEFAULTS"), popup = object("src/popup.js", "DEFAULTS"), web = read("index.html"), KEYS = [...P.SCOPE_KEYS, ...P.STYLE_KEYS, ...P.FREE_KEYS];
     const ticked = (k) => new RegExp(`id="${k}" checked`).test(web);
     for (const [name, got, want] of [
       ["この試験の設定", P.presetOf((k) => !!std[k]), "standard"],
       ["初めて入れた時の設定(background.js の FIRST)", P.presetOf((k) => !!{ ...content, ...first }[k]), "standard"],
-      ["ウェブ版の初めの設定(index.html)", P.presetOf(ticked) + P.SCOPE_KEYS.filter((k) => ticked(k) !== content[k]), "standard"],
+      ["ウェブ版の初めの設定(index.html)", P.presetOf(ticked) + [...P.SCOPE_KEYS, ...P.FREE_KEYS].filter((k) => ticked(k) !== content[k]), "standard"],
       ["保存の無い時の設定(content.js の DEFAULTS)", P.presetOf((k) => content[k]), "kana"],
       ["popup.js の DEFAULTS", JSON.stringify(["enabled", ...KEYS].map((k) => popup[k])), JSON.stringify(["enabled", ...KEYS].map((k) => content[k]))]
     ]) { n++; if (got !== want) fails.push(`[設定画面] ${name} が「${want}」でなく「${got}」`); }
+    // どの設定の欄も、両方の画面にある。平仮名を変へない時に働かない欄と、書き方の説明
+    for (const f of ["src/popup.html", "index.html"]) for (const k of KEYS) { n++; if (!read(f).includes(`<input type="checkbox" id="${k}"`)) fails.push(`[設定画面] ${f} に ${k} の欄が無い`); }
+    for (const [on, want, hint] of [[["hira"], "", "平仮名だけ"], [[], "model names sense small", "何も"], [["kata"], "model names sense", "自分で"], [["kyuji", "oldwords"], "model names sense small", "漢字だけ"], [["hira", "kata"], "", "仮名だけ"]]) {
+      n++; const get = (k) => on.includes(k), got = P.idle(get).join(" ");
+      if (got !== want || !P.hintOf(get).startsWith(hint)) fails.push(`[設定画面] ${on} だけの時: ${got}・${P.hintOf(get)}`);
+    }
   }
   // 読み込むファイルの一覧は manifest(Firefox)・service-worker.js(Chrome)・web/worker.js(ウェブ版)に別々に書いてある。順番まで同じか確かめる
   {

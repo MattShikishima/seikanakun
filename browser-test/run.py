@@ -161,6 +161,18 @@ def basic(b, url, out, ext, old, old_ext):
     b.click(P, "siteoff"); out.ok("入れ直す", [until(CONV), text(b, A, "n")], [CONV, "残りは8個だつた。"])
     if not old_ext:
         pick("prewar"); out.ok("書き方: 戦前の本", [until(K), until("隨分ずゐぶん・泥鰌どぜう", "r")], [K, "隨分ずゐぶん・泥鰌どぜう"]); pick("standard"); out.ok("書き方: 標準", [until("隨分ずいぶん・泥鰌どぢやう", "r"), until(K)], ["隨分ずいぶん・泥鰌どぢやう", K])
+        # 漢字だけ・小さい仮名を残す。どの語まで直すかの欄は、平仮名を変へない時は働かない
+        KO, KM = ORIG.replace("気", "氣"), "ゐのうへさんは福島縣いはき市のをがは齒科へ行った。"; gray = lambda: b.ext(P, "[...document.querySelectorAll('input[type=checkbox]:disabled')].map((e) => e.id)")
+        pick("kanji"); out.ok("書き方: 漢字だけ", [until(KO), until("隨分ずいぶん・泥鰌どじょう", "r"), gray()], [KO, "隨分ずいぶん・泥鰌どじょう", ["model", "names", "sense", "small"]])
+        pick("standard"); b.click(P, "small"); out.ok("小さい仮名を残す", [until(KM, "m"), text(b, A), until("隨分ずいぶん・泥鰌どぢゃう", "r"), b.ext(P, chosen), gray()], [KM, KO, "隨分ずいぶん・泥鰌どぢゃう", "standard", []])
+        if b.name == "firefox":                                       # 小さい仮名の残る頁に入れ直しても、変換した字を元の字と思はない
+            G0 = b.page(A, "return document.body.textContent"); b.install(ext); time.sleep(5); out.ok("小さい仮名を残した頁に入れ直しても二重に変換しない", b.page(A, "return document.body.textContent"), G0)
+            b.nav(A, page); P = b.popup(); b.front(A); b.ext(P, "location.reload()"); time.sleep(1.2); out.ok("読み直せば、また変換する", until(KM, "m", 12), KM)
+            # 設定を別の頁で戻してから入れ直しても、前に変換した頁はそのまま(popup.js の mixed)
+            G1 = b.page(A, "return document.body.textContent"); B = b.open(page); b.front(B); b.click(P, "small"); wait(lambda: text(b, B) == K, 8); time.sleep(.5); out.ok("別の頁で設定を戻す", [text(b, B), text(b, A, "m")], [K, KM])
+            b.install(ext); time.sleep(5); out.ok("設定を戻した後に入れ直しても二重に変換しない", b.page(A, "return document.body.textContent"), G1)
+            b.nav(A, page); P = b.popup(); b.front(A); b.ext(P, "location.reload()"); time.sleep(1.2); out.ok("読み直せば、今の設定で変換する", until(K, t=12), K); b.click(P, "small"); until(KM, "m")
+        b.click(P, "small"); out.ok("小さい仮名を残すのをやめる", until(K), K)
         pick("kana"); out.ok("書き方: 仮名だけに戻す", until(CONV), CONV)
     b.click(P, "enabled"); out.ok("全体を切る", until(ORIG), ORIG); b.click(P, "enabled"); out.ok("全体を入れる", until(CONV), CONV)
     b.click(P, "explain"); size = lambda: b.page(A, "return CSS.highlights.has('seikana-kun') ? CSS.highlights.get('seikana-kun').size : 0"); out.ok("変換の訳の色", bool(wait(lambda: size() > 3, 5)), True)
@@ -460,6 +472,10 @@ def web(b, url, out):
     def conv(t, want): b.page(t, "button.click()"); wait(lambda: got(t) == want, 30); return got(t)
     T = opened(); out.ok("初めの設定は「標準」", state(T), ["standard", "", True, True]); put(T, "台風の話を、もう一度聞いた。"); out.ok("標準", conv(T, "颱風の話を、もう一度聞いた。"), "颱風の話を、もう一度聞いた。")
     put(T, W); pick(T, "hentaigana", "meiji"); wait(lambda: got(T) == V, 10); time.sleep(.8); out.ok("変体仮名", [got(T), seen(T)], [V, True]); pick(T, "hentaigana", ""); wait(lambda: got(T) == W, 10); out.ok("変体仮名をやめる", got(T), W)
+    # 漢字だけ・小さい仮名を残す
+    KO = "学校へとおって行った京の人は、ちょっと笑った。"; put(T, KO); pick(T, "preset", "kanji"); w1 = "學校へとおって行った京の人は、ちょっと笑った。"; wait(lambda: got(T) == w1, 10); out.ok("漢字だけ", [got(T), state(T)], [w1, ["kanji", "", True, True]])
+    pick(T, "preset", "standard"); b.page(T, "document.getElementById('small').click()"); w2 = w1.replace("とおって", "とほって"); wait(lambda: got(T) == w2, 10); out.ok("小さい仮名を残す", [got(T), state(T)], [w2, ["standard", "", True, True]])
+    b.page(T, "document.getElementById('small').click()"); w3 = w2.replace("っ", "つ").replace("ょ", "よ"); wait(lambda: got(T) == w3, 10); out.ok("小さい仮名を残すのをやめる", got(T), w3); put(T, W); conv(T, W)
     # もとの漢字。読み仮名を添へた文も出て、やめれば消える。変体仮名のフォントは使はない
     J = "雨加降礼波、私波家仁居太。\n\n以以天无幾。"; read = lambda t: b.page(t, "const q = (s) => document.querySelector(s); return [q('#reading').hidden, [...q('#ruby').children].map((d) => [...d.childNodes].map((n) => n.nodeType === 3 ? n.data : [...n.querySelectorAll('rt')].map((r) => r.previousSibling.data + r.textContent).join('')).join('|')).join('/')]")
     put(T, W + "\n\nいい天気。".replace("天気", "てんき")); b.page(T, "document.getElementById('odoriji').checked = true"); pick(T, "hentaigana", "jibo"); wait(lambda: got(T) == J, 10); out.ok("もとの漢字", [got(T), read(T)], [J, [False, "雨|加が|降|礼れ波ば|、私|波は|家|仁に|居|太た|。//以い以い天て无ん幾き|。"]])

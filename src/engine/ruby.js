@@ -188,11 +188,14 @@
   };
 
   // ルビの読み 1 つの変換。親文字で決まればそれを、決まらなければ読みだけを変換する(SK.convert)。
+  //   style.hira が false なら読みの平仮名は変えず、style.small なら小さい仮名を残す(convert.js と同じ)
   SK.convertRuby = function (base, reading, tokenizer, useOdoriji, useFallback, style) {
+    if (style && style.hira === false) return SK.convert(reading, tokenizer, useOdoriji, useFallback, style);
+    const small = (s) => (style && style.small ? SK.smallKana(reading, s) : s);
     const h = base ? SK.rubyHist(base, reading, style && style.common) : null;
-    if (h !== null) return useOdoriji ? SK.odoriji(h) : h;
+    if (h !== null) return useOdoriji ? SK.odoriji(small(h), SK.repeatMarks(reading, small(h)), null, null, useOdoriji === "short") : small(h);
     // 漢字 1 字に付いた 2 字までの読み(愕《おど》く・困《こう》じる)は語の断片なので、読みだけでは変えない(おど → をど の誤りが多い)
-    if (base && reading.length <= 2 && HIRA_ONLY.test(reading) && KANJI_ONLY.test(base) && Array.from(base).length === 1) return big(reading);
+    if (base && reading.length <= 2 && HIRA_ONLY.test(reading) && KANJI_ONLY.test(base) && Array.from(base).length === 1) return small(big(reading));
     return SK.convert(reading, tokenizer, useOdoriji, useFallback, style);
   };
 })();

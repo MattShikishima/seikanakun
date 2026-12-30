@@ -3,9 +3,9 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS];
+const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS, ...FREE_KEYS];
 // 保存の無い時の値。content.js の DEFAULTS と同じ(「標準」ではない。理由は background.js の FIRST)
-const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true };
+const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, hira: true, small: false };
 const radios = [...document.querySelectorAll("input[name=preset]")];
 fillHentai($("hentaigana"));
 const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }));      // 変体仮名のフォント(signfont.js)
@@ -28,6 +28,7 @@ async function show() {
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
   $("henhint").textContent = HENTAI[style()][1];
+  { const off = idle((k) => $(k).checked); for (const k of KEYS) $(k).disabled = off.includes(k); }
   document.body.classList.toggle("off", !$("enabled").checked);
   const msg = { type: "convert", runs: [[SAMPLE]], hentaigana: style() };
   for (const k of KEYS) msg[k] = $(k).checked;
@@ -42,6 +43,9 @@ async function save() {
   show();
   const v = { hentaigana: style() };
   for (const k of ["enabled", ...KEYS]) v[k] = $(k).checked;
+  // 小さい仮名を残した頁と、平仮名を変へない頁は、字からは変換したと分からない。設定を戻した時を覚えておく(content.js の reinjected)
+  const old = await browser.storage.local.get({ hira: true, small: false });
+  if (old.small || !old.hira) v.mixed = Date.now();
   await browser.storage.local.set(v);
   await toTab({ type: "apply" });
 }

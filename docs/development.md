@@ -18,7 +18,7 @@ python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
 echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --kyuji --oldwords --names --sense    # 既定の設定（書き方「標準」）で 1 文だけ試す
 ```
 
-`convert-file.cjs` には、ほかの設定に当たる `--common --odoriji --ligature --hentai=meiji` もある（`--kyuji --oldwords` を外すと、書き方「仮名だけ」）。`npm run accuracy -- --engine DIR` で、前の版の
+`convert-file.cjs` には、ほかの設定に当たる `--common --odoriji --ligature --small --hentai=meiji` もある（`--kyuji --oldwords` を外すと書き方「仮名だけ」、`--no-hira` を付けて `--kata` を外すと「漢字だけ」）。`npm run accuracy -- --engine DIR` で、前の版の
 `src/engine` の写しを同じように測れる（隣に `vendor/kuromoji.js` があれば、解析器もその版のものを使う）。`npm run test:browser -- --only cases` のように、ブラウザの試験の一部だけを走らせることもできる
 （使い方は `browser-test/run.py` の頭）。ページの字を書き換える `content.js` を直した時は、必ず走らせる。
 

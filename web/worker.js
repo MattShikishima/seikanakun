@@ -1,5 +1,5 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
-//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hentaigana("" か書き方の名前 "meiji"。"jibo" は もとの漢字) }
+//   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hira, small, hentaigana("" か書き方の名前 "meiji"。"jibo" は もとの漢字) }
 //   送信: { ready: true } / { ready: false, error } / { id, out, jibo(もとの漢字の時だけ。out と同じ長さ) } / { id, error }
 "use strict";
 const V = self.location.search;      // 版の番号(app.js から)。読み込むファイル全部に付ける
@@ -26,6 +26,7 @@ importScripts(...[
   "../src/engine/oldwords-table.js",
   "../src/engine/oldwords.js",
   "../src/engine/hentai.js",
+  "../src/engine/stretch.js",
   "../src/engine/bert.js",
   "../src/engine/sense.js"
 ].map((f) => f + V));
@@ -47,7 +48,7 @@ function convertLine(line, tokenizer, od, fb, style) {
   const outs = SK.convertRun(parts, tokenizer, od, fb, style);
   let out = outs[0];
   rubies.forEach((r, i) => {
-    out += (r.bar ? "｜" : "") + outs[2 * i + 1] + "《" + SK.convertRuby(r.base, r.rt, tokenizer, od, fb, { kyuji: style.kyuji, kata: style.kata, common: style.common }) + "》" + outs[2 * i + 2];
+    out += (r.bar ? "｜" : "") + outs[2 * i + 1] + "《" + SK.convertRuby(r.base, r.rt, tokenizer, od, fb, { kyuji: style.kyuji, kata: style.kata, common: style.common, hira: style.hira, small: style.small }) + "》" + outs[2 * i + 2];
   });
   return out;
 }
@@ -89,9 +90,9 @@ function loadSense() {
 
 onmessage = (e) => {
   const m = e.data;
-  ready.then(() => (m.sense ? loadSense() : null)).then(() => {
+  ready.then(() => (m.sense && m.hira !== false ? loadSense() : null)).then(() => {
     const toJibo = m.hentaigana === "jibo";            // 踊り字と合略仮名は仮名の字なので、使はない
-    const style = { ligature: !!m.ligature && !toJibo, hentaigana: SK.hentaiStyle(m.hentaigana), model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names };
+    const style = { ligature: !!m.ligature && !toJibo, hentaigana: SK.hentaiStyle(m.hentaigana), model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names, hira: m.hira !== false, small: !!m.small && !toJibo };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
       .map((line) => convertLine(line, tokenizer, !!m.odoriji && !toJibo, true, style))
