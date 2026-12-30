@@ -14,6 +14,8 @@
 //   どちらとも言えない所は、一覧に無い時と同じに変換する(名前が変わることはあっても、ふつうの語は必ず直る)。
 //   その名前を語としては使わないゲームなら、遊ぶ人が「いつも」を選べる(always)。その時は 3 を、しずかな・しずかに のような形だけにする。
 //   よう・さえ・なお のような、どの文にも出る語と同じ名前では選べない(common)。
+//
+//   勢いで伸ばした名前(とーおるっ・かおーりー・しずぅか)も見つける。伸ばす字を除いた文で、上と同じに見分ける(しーずかな夜 は語)
 "use strict";
 
 const NAME_ID = 1291, NAME_COST = 8000;        // IPADIC の 名詞,固有名詞,人名,名 の左右の番号と、仮名の名前のふつうの費用
@@ -42,6 +44,18 @@ const PIECES = {
   ゆう: [NONE, /^えんち/],
   きょう: [/とう$/, NONE]
 };
+// 名前の字の間に、伸ばす字の入った形。小さい母音も(かおぉり)。間の っ は数えない(妙子はやっと は はやと ではない)。片仮名の名前の ー は、名前の字
+const STRETCH = /[ー〜～ぁぃぅぇぉ]/, stretches = new Map();
+function stretched(name, flags = "", at = 0) {
+  if (!stretches.has(name + flags)) stretches.set(name + flags, name.length > 2 && !/[ァ-ヺー]/.test(name) ? new RegExp([...name].join("[ー〜～ぁぃぅぇぉ]*"), flags) : /(?!)/);
+  const re = stretches.get(name + flags);
+  re.lastIndex = at;
+  return re;
+}
+// 名前の後の、伸ばした敬称(かおりくーん・かおりちゃぁん)は、ふつうの形にして見分ける
+const HONOR = /^(?:く[ー〜～ぅ]+ん|(?:ちゃ|さ)[ー〜～ぁ]+ん|さ[ー〜～ぁ]+ま)/, plainHonor = (s) => s.replace(HONOR, (m) => m.replace(/[ー〜～ぁぅ]/g, ""));
+// 初めの字だけを伸ばした形は、間投詞と次の語かも知れない: あー|おばさん(あおば)・なー|おとこ(なおと)・さー|きょうも(さきょう)
+const CRY = /^[あいえおさなねはへほまもやよわ][ー〜～ぁぃぅぇぉ]+[^ー〜～ぁぃぅぇぉ]*$/;
 const hira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
 function openNames({ SK, tokenizer }) {
@@ -156,7 +170,7 @@ function openNames({ SK, tokenizer }) {
     const again = left.replace(new RegExp(`(?:(?:${name}|(?<![ぁ-ゖ])${name[0]})[っッー〜～]*[、…‥！!？? 　]+)+$`), ""), rest = right.replace(new RegExp(`^(?:[っッー〜～]*[、…‥！!？? 　]+${name})+`), "");
     if (!SHOUT.test(name) && /(?:^|[「『（(\n])(?:(?:おい|おーい|ねえ|ねぇ|なあ|なぁ|よう)[、…っ 　]*)?$/.test(again)
       && /^(?:っ|ッ|ー|〜|～|ぁ|ぃ|ぅ|ぇ|ぉ)*[…‥]*[！!][！!？?…‥]*(?:$|[」』）)\n 　])/.test(rest)) return true;
-    if (!SHOUT.test(name) && name.length > 2 && /(?:^|[「『（(\n])(?:(?:おい|おーい|ねえ|ねぇ|なあ|なぁ|よう)[、…っ 　]*)?$/.test(again) && /^(?:っ|ッ)+(?:[…‥、]|$|[」』])/.test(rest)) return true;      // 「しずかっ……」
+    if (!SHOUT.test(name) && name.length > 2 && /(?:^|[「『（(\n])(?:(?:おい|おーい|ねえ|ねぇ|なあ|なぁ|よう)[、…っ 　]*)?$/.test(again) && /^[っッー〜～ぁぃぅぇぉ]+(?:[…‥、。]|$|[」』])/.test(rest)) return true;      // 「しずかっ……」・「おーい、しずかー」
     if (!SHOUT.test(name) && name.length > 2 && !rivals(name).has("adj") && /[^はがもをにで]、$/.test(left) && /^(?:っ|ッ)+[！!]+(?:$|[」』])/.test(right)) return true;      // 「待ってくれ、しずかっ！」
     // 助詞を落として 居る が続く: ひよりいないの？・さくらいますか(日和・桜・灯り に 居る は続かない)
     if (name.length > 2 && !rivals(name).has("func") && !rivals(name).has("adv") && /(?:^|[^ぁ-ゖ]|[はがもにでとや]|もう|まだ|いま)$/.test(left)
@@ -198,24 +212,38 @@ function openNames({ SK, tokenizer }) {
     return text.split(name).slice(1).every((r) => [...kinds].every((k) => (NOT_WORD[k] || NONE).test(r || " ")));   // 同じ文のどの所も
   }
 
-  // names: [{ name, always }] → 名前と見た所 [{ at, name, cut }](前から順、重ならない)。
+  function cry(text, at, len) {
+    const m = CRY.exec(text.substr(at, len));
+    if (!m) return false;
+    const rest = m[0].replace(/^.[ー〜～ぁぃぅぇぉ]+/, ""), right = text.slice(at + len), t = tokenizer.tokenize(rest + right)[0];
+    return t.word_type === "KNOWN" && (t.surface_form.length > rest.length || (t.surface_form === rest && /^[ぁ-ゖ]/.test(right) && !HONORIFIC.test((/^(?:さん|ちゃん|くん|さま)/.exec(plainHonor(right)) || [""])[0])));
+  }
+
+  // names: [{ name, always }] → 名前と見た所 [{ at, name, len, cut }](前から順、重ならない)。len: 文の中での字数(伸ばした名前は name より長い)。
   // cut: 何もしなくても、解析器がちょうどそこを 1 つの語に切る
   function find(text, names, first = true) {
     readings();
     const start = Date.now();
     const check = (at, n) => {   // 名前の判定にしくじっても・手間取っても、文の変換は続ける
       if (Date.now() - start > 400) return false;
-      try { return isName(text, at, n, first, names); } catch { return false; }
+      try { return isName(text.slice(0, at + n.name.length) + plainHonor(text.slice(at + n.name.length)), at, n, first, names); } catch { return false; }
     };
-    const list = names.filter((n) => n.name && text.includes(n.name)).sort((a, b) => b.name.length - a.name.length), out = [];
+    const list = names.filter((n) => n.name && (text.includes(n.name) || stretched(n.name).test(text))).sort((a, b) => b.name.length - a.name.length), out = [];
     for (let i = 0; i < text.length && list.length; i++) {
-      const n = list.find((x) => text.startsWith(x.name, i) && check(i, x));
-      if (n) { out.push({ at: i, name: n.name, cut: false }); i += n.name.length - 1; }
+      let len = 0;
+      const n = list.find((x) => {
+        if (text.startsWith(x.name, i)) { len = x.name.length; return check(i, x); }
+        const m = STRETCH.test(text) && stretched(x.name, "y", i).exec(text);
+        if (!m || Date.now() - start > 400) return false;
+        len = m[0].length;
+        try { return !cry(text, i, len) && isName(text.slice(0, i) + x.name + plainHonor(text.slice(i + len)), i, x, first, names); } catch { return false; }
+      });
+      if (n) { out.push({ at: i, name: n.name, len, cut: false }); i += len - 1; }
     }
     if (out.length) {
       let pos = 0;
       for (const t of tokenizer.tokenize(text)) {
-        for (const f of out) if (f.at === pos && t.surface_form === f.name) f.cut = true;
+        for (const f of out) if (f.at === pos && t.surface_form.length === f.len) f.cut = true;
         pos += t.surface_form.length;
       }
     }

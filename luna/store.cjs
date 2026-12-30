@@ -1,7 +1,7 @@
 // store.cjs — サーバーの頁で決めたことを、リポジトリーの外に残す。
 //
 //   settings.json       頁で変えた設定
-//   games/<番号>.json   ゲームごとの設定と名前({ id, title, names: [{ name, always }], charset })
+//   games/<番号>.json   ゲームごとの設定と名前({ id, title, names: [{ name, always }], charset(頁で選んだ時だけ), found(フックから分かった字の種類) })。found だけの時は title と id を書かない
 //   wrong.jsonl         「違ふ」「変へ残し」で控えた文だけ(1 行に 1 つ)。ゲームの文なので、公開の場所には置かない
 //
 //   ゲームの文は、頁で控えた時のほかは書かない。フォルダーは自分だけが読めるようにする。
@@ -38,6 +38,7 @@ function openStore(dir) {
   const load = (id) => {
     const g = { title: "", ...(dir && id ? read(file(id), {}) : {}), id };
     g.names = (Array.isArray(g.names) ? g.names : []).filter((n) => n && typeof n.name === "string" && NAME.test(n.name)).map((n) => ({ name: n.name, always: !!n.always }));
+    for (const k of ["charset", "found"]) if (g[k] !== "sjis" && g[k] !== "unicode") delete g[k];
     return g;
   };
   return {
@@ -59,7 +60,8 @@ function openStore(dir) {
       const now = this.game(id), g = dir && id ? load(id) : { ...now, names: now.names.map((n) => ({ ...n })) };
       if (now.title) g.title = now.title;
       if (change(g) === false) return false;
-      if (dir && id) write(file(id), g);
+      const { title, id: _, ...bare } = g;
+      if (dir && id) write(file(id), g.names.length || g.charset ? g : bare);      // 字の種類(found)だけなら、ゲームの題は書かない
       memory.set(id, g);
       return true;
     },

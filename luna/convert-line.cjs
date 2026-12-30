@@ -3,7 +3,7 @@
 //   1. 文を、本文・制御記号・ルビ・改行・名札に分ける(parse)
 //   2. 制御記号と折り返しの改行を外してつなげ、SK.convertRun で変換して元の位置へ戻す
 //      (思\C[1]い出・思<b>い</b>出 のように、語の途中に記号があっても読める)
-//   3. Shift-JIS のゲームで表示できない字を新字体に戻す(charset: "sjis")
+//   3. Shift-JIS のゲームで表示できない字を新字体に戻す(charset が "unicode" でない時)
 //
 //   LunaTranslator は、元の文と結果とで [...] と {...} の中身が少しでも違うと、その文の埋め込みをやめる
 //   (texthook.py の __safechecktransresult)。だから {漢字/かんじ} のルビや [ruby text="かんじ"] の読みは変えられない。
@@ -161,7 +161,7 @@ function convertItems(items, engine, opts, why) {
       if (s.keep) { res.push(s); continue; }
       let p = start;
       for (const f of found) {
-        const a = Math.max(start, f.at), b = Math.min(end, f.at + f.name.length);
+        const a = Math.max(start, f.at), b = Math.min(end, f.at + f.len);
         if (a >= b) continue;
         if (a > p) res.push({ item: s.item, raw: s.raw.slice(p - start, a - start), plain: s.plain.slice(p - start, a - start), keep: false });
         // 記号で割れた名前(か\C[1]おり)は、初めの切れ端だけを人の名と読む
@@ -179,7 +179,7 @@ function convertItems(items, engine, opts, why) {
       const found = list ? nameFinder(engine).find(text, opts.nameList, !items.slice(0, group[0]).some((it) => plain(it).trim())) : [];
       let segs = null, all = null;
       // ひよりいないの？・ひよりは……いる: 居る か 要る かは、その語が人だと分からないと決まらないので、PERSON と読む
-      const living = (f) => /^(?:[はがも]?[…‥、 　]*)(?:い[なるたまねて]|お[らるっり])/.test(text.slice(f.at + f.name.length));
+      const living = (f) => /^(?:[はがも]?[…‥、 　]*)(?:い[なるたまねて]|お[らるっり])/.test(text.slice(f.at + f.len));
       if (found.length && found.every((f) => f.cut && !living(f))) {
         segs = cut(group, found, false); all = run(segs);
         if (segs.some((s, k) => s.keep && all.res[k] !== s.plain)) segs = null;
@@ -187,8 +187,8 @@ function convertItems(items, engine, opts, why) {
       if (!segs) {
         // PERSON と読むと、同じ文にあって名前とは決められなかった名前まで形が変わることがある(ゆうきがひまりに → ゆふきが)。
         // 一覧が無くても変わらない所なら、そのまま残す(小さい仮名は必ず変わる。訳には出ない)
-        const over = (a, n, f) => a < f.at + f.name.length && f.at < a + n, more = [];
-        for (const { name } of found.length ? opts.nameList : []) if (!/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/.test(name)) for (let a = text.indexOf(name); a >= 0; a = text.indexOf(name, a + 1)) if (![...found, ...more].some((f) => over(a, name.length, f))) more.push({ at: a, name, as: true });
+        const over = (a, n, f) => a < f.at + f.len && f.at < a + n, more = [];
+        for (const { name } of found.length ? opts.nameList : []) if (opts.small || !/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/.test(name)) for (let a = text.indexOf(name); a >= 0; a = text.indexOf(name, a + 1)) if (![...found, ...more].some((f) => over(a, name.length, f))) more.push({ at: a, name, len: name.length, as: true });
         if (more.length) {
           const { marks } = SK.explainRun([text], tokenizer, opts.odoriji, true, opts);
           found.push(...more.filter((f) => !marks.some((m) => over(m.start, m.from.length, f))));
@@ -228,13 +228,13 @@ function convertItems(items, engine, opts, why) {
     if (it.type === "text" || it.type === "context") group.push(i);
     else if (it.type === "reading") {
       if (opts.nameList && !/[ぁ-ゖ]$/.test(it.base) && opts.nameList.some((n) => n.name === it.raw)) return;   // 香織《かおり》。送り仮名のある 静か《しずか》 は名前ではない
-      out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common });
+      out[i] = SK.convertRuby(it.base, it.raw, tokenizer, opts.odoriji, true, { kyuji: opts.kyuji, kata: opts.kata, common: opts.common, hira: opts.hira, small: opts.small });
       if (why && out[i] !== it.raw) why.push({ item: i, at: 0, len: out[i].length, from: it.raw, to: out[i], rules: ["reading"], word: "r" + i });
     }
     else if (it.type === "label" || (it.type === "break" && !joins(items, i))) flush();
   });
   flush();
-  // もとの漢字(字母)。本文だけを変え、名札・制御記号・ルビの読みは仮名のまま。1 字は 1 字のままなので、訳の位置もずれない
+  // もとの漢字(字母)。本文だけを変え、名札・制御記号・ルビの読みは仮名のまま。残す名前も、綴りだけを残して漢字にする。1 字は 1 字のままなので、訳の位置もずれない
   if (opts.jibo) items.forEach((it, i) => { if (it.type === "text") out[i] = SK.jibo(out[i], opts.kyuji); });
   if (why) {
     const start = [];
@@ -266,6 +266,7 @@ function newForm(SK, c) {
     const { one, multi } = SK.KYUJI;
     for (let i = 0; i + 1 < one.length; i += 2) toNew.set(one[i + 1], one[i]);
     for (const n of Object.keys(multi || {})) for (const o of multi[n]) toNew.set(o, n);
+    toNew.set("辦", "弁");                             // 合辦・買辦(戦前の表記の語の表だけにある字)
   }
   return toNew.get(c);
 }
@@ -285,20 +286,28 @@ function fitSjis(SK, src, out) {
 
 // engine: engine.cjs の load() の結果 / opts: SK.convertRun の style と odoriji・charset("sjis" か "unicode")
 // why: 配列を渡すと、変えた所の訳を入れる(サーバーの頁で見せる)。at は結果の文の中の位置
+// 設定の組み合わせで、使えない物を外す。頁の名前の候補(server.cjs)も、同じ設定で調べる
+function fitOpts(opts) {
+  if (opts.jibo) opts = { ...opts, odoriji: false, small: false };      // 踊り字は仮名の字。小さい仮名も漢字になる
+  if (opts.charset !== "unicode" && opts.odoriji) opts = { ...opts, odoriji: "short" };      // くの字点 〳〵 は Shift-JIS に無いので書き下す。ゝ・ゞ・々・ヽ はある
+  return opts;
+}
+
 function convertLine(src, engine, opts, why) {
   if (!JP.test(src)) return src;
   const items = parse(src);
-  if (opts.jibo) opts = { ...opts, odoriji: false };      // 踊り字は仮名の字
+  opts = fitOpts(opts);
   const tries = [opts];
-  if (opts.charset !== "unicode") {   // 新字体に戻せない字が出たら、その設定を外してやり直す(くの字点 〳〵、せん馬 → 騸馬)
-    if (opts.odoriji) tries.push({ ...opts, odoriji: false });
-    if (opts.oldwords) tries.push({ ...opts, odoriji: false, oldwords: false });
-  }
+  if (opts.charset !== "unicode" && opts.oldwords) tries.push({ ...opts, oldwords: false });      // 新字体に戻せない字が出たら、その設定を外してやり直す(せん馬 → 騸馬)
   for (const o of tries) {
     if (why) why.length = 0;
     const all = convertItems(items, engine, o, why), out = opts.charset !== "unicode" ? fitSjis(engine.SK, src, all) : all;
     if (out === null) continue;
     if (why && out.length !== all.length) why.length = 0;   // 字の数が変わると位置が合わない(面の外の旧字体)
+    else if (why && out !== all) {                           // 新字体に戻した所は、変わっていない(晩)。to は、制御記号で割れた語では語の全体
+      const kept = why.map((m) => ({ ...m, to: fitSjis(engine.SK, src, m.to) || m.to })).filter((m) => m.to !== m.from);
+      why.length = 0; why.push(...kept);
+    }
     if (sameMarks(src, out)) return out;
     break;
   }
@@ -306,4 +315,4 @@ function convertLine(src, engine, opts, why) {
   return src;
 }
 
-module.exports = { convertLine, nameFinder, parse, sameMarks, sjisChars, LUNA_MARKS };
+module.exports = { convertLine, fitOpts, nameFinder, parse, sameMarks, sjisChars, LUNA_MARKS };

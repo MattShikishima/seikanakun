@@ -11,9 +11,16 @@ function hookKind(code, engine = "") {
   return { charset, dynamic: m[1].includes("D"), overwrite: m[1].includes("O") };
 }
 
+// ゲームの字の種類。組み込みの行がどれも Unicode なら "unicode"、一つでもそうでなければ "sjis"、行がまだ無ければ ""(分からない)。
+// 試した 7 本では、Unicode のゲーム 4 本で Shift-JIS に無い旧字体(試験の字の 丙)がみな出て、Shift-JIS のゲーム 3 本ではみな出なかった(README.md の表)
+function autoCharset(info) {
+  if (!info || !info.hooks.length) return "";
+  return info.hooks.every(([c]) => /^UTF/.test(hookKind(c, info.engine).charset)) ? "unicode" : "sjis";
+}
+
 // → [{ level: "bad" | "note", text, fix }]。読めなかった設定(undefined・null)については何も言わない
-function advice(info, opts) {
-  const out = [], say = (level, text, fix = "") => out.push({ level, text, fix });
+function advice(info, opts, forced = false) {      // forced: 字の種類を引数(--unicode)で決めてある。その時の「自動」は、引数のまま
+  const pick = forced ? "「使はない」" : "「自動」か「使はない」", out = [], say = (level, text, fix = "") => out.push({ level, text, fix });
   if (!info) return out;
   const s = info.settings, kinds = info.hooks.map(([c]) => hookKind(c, info.engine)), sjis = kinds.some((k) => k.charset === "Shift-JIS");
   if (!info.game) say("note", "ゲームがまだつながつてゐません。", "ゲームを起動し、LunaTranslator の「ゲームを選択」でつないでください。");
@@ -29,11 +36,10 @@ function advice(info, opts) {
   if (kinds.some((k) => k.overwrite)) say("note", "このゲームでは、変へた文の最後の字が消えることがあります。", "LunaTranslator の書き戻し方のためで、こちらでは直せません。元より長くなる文（かじ → くわじ）は、ゲームを壊さないやうに変へません。");
   // Softpal(Pal)と、D の付かない Shift-JIS のフックでは、表せない字は送られもしない
   const lost = sjis && (info.engine === "Pal" || kinds.some((k, i) => k.charset === "Shift-JIS" && !k.dynamic && !/^EX/.test(info.hooks[i][0]))), old = opts.kyuji || opts.oldwords || opts.odoriji;
-  if (opts.charset === "unicode" && old && lost) say("bad", "このゲームでは、Shift-JIS に無い旧字体は出せません。", "「Shift-JIS に無い旧字体も使ふ」をオフにしてください。");
-  else if (opts.charset === "unicode" && old && sjis && !s.font) say("bad", "Shift-JIS のゲームなので、表せない旧字体が化けます。", "「Shift-JIS に無い旧字体も使ふ」をオフにするか、組み込み翻訳の設定で「ゲームフォントを変更」をオンにしてください。");
-  if (opts.charset !== "unicode" && opts.kyuji && kinds.length && kinds.every((k) => /^UTF/.test(k.charset))) say("note", "このゲームは Unicode です。", "試験の字で 丙 の字が出れば、「Shift-JIS に無い旧字体も使ふ」をオンにできます。");
+  if (opts.charset === "unicode" && old && lost) say("bad", "このゲームでは、Shift-JIS に無い旧字体は出せません。", "設定の「Shift-JIS に無い旧字体」を" + pick + "にしてください。");
+  else if (opts.charset === "unicode" && old && sjis && !s.font) say("bad", "Shift-JIS のゲームなので、表せない旧字体が化けます。", "設定の「Shift-JIS に無い旧字体」を" + pick + "にするか、組み込み翻訳の設定で「ゲームフォントを変更」をオンにしてください。");
   if (s.online > 0) say("note", "ほかの翻訳もオンです。", "LunaTranslator の窓に出した文は、その翻訳のサイトへ送られます。要らなければオフにしてください。");
   return out;
 }
 
-module.exports = { advice, hookKind };
+module.exports = { advice, autoCharset, hookKind };

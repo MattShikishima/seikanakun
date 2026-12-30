@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // server.cjs — LunaTranslator の埋め込み翻訳から使う、変換だけの小さなサーバー(試験中)。使い方は luna/README.md。
 //
-//   node luna/server.cjs [--port N] [--unicode] [--kyuji --oldwords --common --odoriji --jibo] [--no-sense --no-names --no-kata --no-model] [--data DIR | --no-save] [--idle 分]
+//   node luna/server.cjs [--port N] [--unicode | --sjis] [--kyuji --oldwords --common --odoriji --small --jibo] [--no-hira --no-sense --no-names --no-kata --no-model] [--data DIR | --no-save] [--idle 分]
 //
 //   POST /convert  {"text": "…", "game"?, "plugin"?} → {"text": "…", "hello"?}   selfbuild.py から。hello: 設定を知らせてほしい
 //   POST /hello    LunaTranslator の設定とゲームの知らせ(selfbuild.py の report)
@@ -10,16 +10,16 @@
 //   GET  /state, POST /do   頁からだけ(合い言葉が要る)
 //
 //   127.0.0.1 だけで待ち受けるので、ほかの機器からは使えない。よそのサイトのページからの要求も断る(foreign)。
-//   文はどこにも送らない。最近の文はメモリーにだけ置き、書き残すのは「違ふ」「変へ残し」で控えた文と、頁で決めた設定・名前だけ(store.cjs)。
+//   文はどこにも送らない。最近の文はメモリーにだけ置き、書き残すのは「違ふ」「変へ残し」で控えた文と、頁で決めた設定・名前、ゲームの字の種類だけ(store.cjs)。
 "use strict";
 const crypto = require("crypto");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { load, ROOT } = require("./engine.cjs");
-const { convertLine, nameFinder, parse, LUNA_MARKS } = require("./convert-line.cjs");
+const { convertLine, fitOpts, nameFinder, parse, LUNA_MARKS } = require("./convert-line.cjs");
 const { openStore, defaultDir, NAME } = require("./store.cjs");
-const { advice, hookKind } = require("./advice.cjs");
+const { advice, autoCharset, hookKind } = require("./advice.cjs");
 
 const PORT = 17871;            // selfbuild.py の URL と合わせる
 const MAX_BODY = 64 * 1024;
@@ -36,10 +36,12 @@ const KANA_NAME = /^[ぁ-ゖァ-ヺー]{2,10}$/;
 // Shift-JIS のゲームでは旧字体 373 字のうち 62 字が出せず新字体と混ざり、ルビを漢字と組にして別に持つゲーム(BGI)では、旧字体にした字のルビが消えるため。
 // 変体仮名・合略仮名は用意しない。UTF-16 で 2 つに分かれる字で、Unicode のゲーム 4 本で試して、変体仮名も こと の合略仮名(𛄣)も出なかった(README.md「設定」)。
 // jibo(もとの漢字)は拡張機能には無い設定。どの字も Shift-JIS にあり、1 字は 1 字のまま。ゲーム 3 本(吉里吉里・SiglusEngine・Shift-JIS の CodeX)で出た。
-const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, jibo: false };
+const DEFAULTS = { odoriji: false, model: true, kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, hira: true, small: false, jibo: false };
 
-// 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体と、もとの漢字の珍しい字(无・祢)、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている
-const PROBE = "甲ゐゑヰヱヂヅ　乙學國澤无祢　丙步每歷　丁";
+// 試験の字: 甲 の後ろに歴史的仮名遣いの仮名、乙 に Shift-JIS にある旧字体と、もとの漢字の珍しい字(无・祢)、丙 に Shift-JIS に無い旧字体。丁 が見えれば終わりまで出ている。
+// 乙・丙 の字は、フォントを測って、足りないフォントで抜けやすい物にした(歸 = 第二水準の抜けたフォント、黑 = Shift-JIS の拡張の字の無いフォント、步・戾・倂 = 64 字の一部だけがあるフォント)。
+// 〳〵 は、旧字体のそろったフォントにも無いことがある
+const PROBE = "甲ゐゑヰヱヂヅ　乙學歸黑无祢　丙步戾倂〳〵　丁";
 // 試験の字にするのは、せりふか地の文と分かる長さの文だけ。出した文はゲームの側のフックがゲームを終えるまで覚えるので、
 // 何度も出て来る名前(ざくろ・クラスメイト（女）)や短い文(「え？」・セーブしますか？)まで替えると、試験を止めた後もそこに試験の字が出続ける。
 // 句読点のある文は 12 字から、無い文(選択肢や題かもしれない)は 30 字から。名前の付いた文では、名前を数えず、替えもしない
@@ -47,7 +49,7 @@ const SENTENCE = /[。、，．！？!?…‥―─—]|\.{3}/, SENTENCE_LEN = 1
 const SPOKEN = /^[^「『（(。、！？…\n]{1,16}(?:\r?\n|\\n)?(?=[「『（(])/;
 
 function parseArgs(args) {
-  const opts = { ...DEFAULTS, charset: "sjis" }, given = {};
+  const opts = { ...DEFAULTS, charset: "auto" }, given = {};      // auto: ゲームごとに、フックの文字コードから決める(charsetOf)
   let port = PORT, data = defaultDir(), idle = 0;
   for (let i = 0; i < args.length; i++) {
     const a = args[i], m = /^--(no-)?([a-z]+)$/.exec(a);
@@ -62,7 +64,7 @@ function parseArgs(args) {
       idle = Number(args[++i]);
       if (!(idle > 0)) throw new Error("--idle には分の数を付けてください");
     } else if (a === "--no-save") data = null;
-    else if (a === "--unicode") given.charset = "unicode";
+    else if (a === "--unicode" || a === "--sjis") given.charset = a.slice(2);
     else if (m && Object.hasOwn(DEFAULTS, m[2])) given[m[2]] = !m[1];
     else throw new Error(`知らない引数です: ${a}`);
   }
@@ -73,7 +75,7 @@ function parseArgs(args) {
 function known(saved) {
   const out = {};
   for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === "boolean") out[k] = saved[k];
-  if (saved.charset === "sjis" || saved.charset === "unicode") out.charset = saved.charset;
+  if (/^(?:auto|sjis|unicode)$/.test(saved.charset)) out.charset = saved.charset;
   return out;
 }
 
@@ -91,7 +93,14 @@ function createBridge(engine, opts, store = openStore(null)) {
     outputs: new Map()   // 自分の変換した文。ゲームが履歴などで送り返して来た時に、もう一度変換しない
   };
   const count = (id) => { if (!state.counts.has(id)) state.counts.set(id, { all: 0, changed: 0, same: 0, own: 0, failed: 0, slowest: 0 }); return state.counts.get(id); };
-  const optsFor = (id) => { const g = store.game(id); return { ...state.opts, ...(g.charset ? { charset: g.charset } : {}), nameList: g.names }; };
+  // 字の種類: 頁でそのゲームに選んだ物 → 引数 → フックの文字コード(auto)。サーバーを動かし直した後の初めの文は、フックの知らせより先に届くので、前に分かった物(found)を使う
+  const charsetOf = (id) => {
+    const g = store.game(id);
+    if (g.charset) return g.charset;
+    return state.opts.charset !== "auto" ? state.opts.charset : autoCharset(state.infos.get(id)) || g.found || "sjis";
+  };
+  const forced = (id) => !store.game(id).charset && state.opts.charset !== "auto";      // 引数(--unicode・--sjis)で決めてある
+  const optsFor = (id) => ({ ...state.opts, charset: charsetOf(id), nameList: store.game(id).names });
 
   // 履歴では、行ごとに送られたり、名札が付いたり、括弧・記号・折り返しが変わったりする。本文だけを、行と閉じ括弧で分けて覚える
   const bare = (s) => parse(s).map((it) => (it.type === "text" ? it.raw : it.type === "context" ? it.base : "")).join("").replace(/[\s　「」『』（）]/g, "");
@@ -137,8 +146,26 @@ function createBridge(engine, opts, store = openStore(null)) {
   }
   function candidates(id) {
     const have = new Set(store.game(id).names.map((n) => n.name)), info = state.infos.get(id), seen = state.labels.get(id) || new Map();
-    const fromLuna = (info ? info.names : []).flatMap((n) => n.split(/[ 　・＝]/));
-    return [...new Set([...[...seen].sort((a, b) => b[1] - a[1]).map(([n]) => n), ...fromLuna])].filter((n) => KANA_NAME.test(n) && !have.has(n)).slice(0, 40);
+    const fromLuna = (info ? info.names : []).flatMap((n) => n.split(/[ 　・＝]/)), all = [...new Set([...[...seen].sort((a, b) => b[1] - a[1]).map(([n]) => n), ...fromLuna])].filter((n) => KANA_NAME.test(n) && !have.has(n));
+    // 今の設定で変わる名前だけ。綴りの変わる名前(かおり)を先に、小さい仮名が大きくなるだけの名前(フィーナ)を後に
+    const o = optsFor(id), how = all.map((n) => effect(n, o));
+    return [...all.filter((_, i) => how[i] === "kana"), ...all.filter((_, i) => how[i] === "size")].slice(0, 40);
+  }
+  // その名前は、今の設定で変わるか: "kana" 綴りが変わる・"size" 小さい仮名が大きくなるだけ・"" 変わらない。まだ調べていなければ null。
+  // 1 つに 5 ミリ秒ほどかかるので、頁への 1 度の返事で調べるのは VIEW_MS まで(残りは次の返事で)。ゲームの文を待たせない
+  const effects = new Map();
+  let effectKey = "", effectUntil = 0;
+  function effect(name, { nameList, ...all }) {
+    const o = fitOpts(all);
+    const key = JSON.stringify(o);
+    if (key !== effectKey) { effects.clear(); effectKey = key; }
+    if (!effects.has(name)) {
+      if (Date.now() > effectUntil) return null;
+      const { SK, tokenizer } = engine, now = [["", "。"], ["", "は笑った。"], ["「", "！」"], ["", "さんが来た。"], ["隣に", "がいる。"]].map(([a, b]) => SK.convertRun([a, name, b], tokenizer, o.odoriji, true, o)[1]);
+      const big = (s) => SK.fullSizeKatakana(SK.fullSizeKana(s));
+      effects.set(name, now.some((s) => big(s) !== big(name)) ? "kana" : now.some((s) => s !== name) ? "size" : "");
+    }
+    return effects.get(name);
   }
 
   // 元の文の上に書くフックでは、バイト数が増えるとゲームのほかの所を壊す(かじ → くわじ)
@@ -210,15 +237,18 @@ function createBridge(engine, opts, store = openStore(null)) {
     state.infos.set(clean.game, clean);
     if (clean.game) state.current = clean.game;
     if (clean.title) store.game(clean.game).title = clean.title;
+    const found = autoCharset(clean);
+    if (clean.game && found && store.game(clean.game).found !== found) try { store.changeGame(clean.game, (g) => { g.found = found; }); } catch (e) { console.error("[正仮名くん] ゲームの字の種類を残せませんでした:", e.message); }
   }
 
   function view(since) {
     const id = state.current, info = state.infos.get(id) || null, g = store.game(id), lines = [], t0 = Date.now(), fresh = state.lines.slice(-SHOW_LINES).filter((l) => l.id > since);
+    effectUntil = t0 + VIEW_MS;
     while (lines.length < fresh.length && lines.length < PER_VIEW && (!lines.length || Date.now() - t0 < VIEW_MS)) { const { opts: _, ...l } = explained(fresh[lines.length]); lines.push(l); }
     return {
-      settings: optsFor(id), probe: state.probe, last: state.last, old: state.old, saves: !!store.dir,
+      settings: optsFor(id), charset: g.charset || "auto", forced: forced(id), probe: state.probe, last: state.last, old: state.old, saves: !!store.dir,
       game: { id, title: g.title, names: g.names.map((n) => ({ ...n, words: finder().words(n.name), common: finder().common(n.name) })), candidates: candidates(id) }, info,
-      advice: advice(info, optsFor(id)), hooks: info ? info.hooks.map(([code, role]) => ({ code, role, ...hookKind(code, info.engine) })) : [],
+      advice: advice(info, optsFor(id), forced(id)), hooks: info ? info.hooks.map(([code, role]) => ({ code, role, ...hookKind(code, info.engine) })) : [],
       counts: count(id), lines, more: lines.length < fresh.length
     };
   }
@@ -241,9 +271,9 @@ function createBridge(engine, opts, store = openStore(null)) {
       });
     },
     set({ key, value, game }) {
-      if (key === "charset" && (value === "sjis" || value === "unicode")) {   // 字の種類はゲームで決まる
+      if (key === "charset" && (value === "auto" || value === "sjis" || value === "unicode")) {   // 字の種類はゲームで決まる
         const id = shown(game);
-        return !!id && store.changeGame(id, (g) => { g.charset = value; });
+        return !!id && store.changeGame(id, (g) => { if (value === "auto") delete g.charset; else g.charset = value; });
       } else if (Object.hasOwn(DEFAULTS, key) && typeof value === "boolean") {
         store.saveSettings({ ...known(store.settings()), [key]: value });
         state.opts[key] = value;
@@ -360,7 +390,7 @@ async function main() {
   }
   server.listen(port, "127.0.0.1", () => {
     const on = Object.keys(DEFAULTS).filter((k) => opts[k]).join("・");
-    console.log(`正仮名くん ${engine.version} http://127.0.0.1:${server.address().port}/  設定: ${on} / 文字: ${opts.charset}` + (process.env.SEIKANAKUN_START ? "" : "  (終わる時は Ctrl+C)"));
+    console.log(`正仮名くん ${engine.version} http://127.0.0.1:${server.address().port}/  設定: ${on} / 文字: ${{ auto: "自動", sjis: "Shift-JIS", unicode: "Unicode" }[opts.charset]}` + (process.env.SEIKANAKUN_START ? "" : "  (終わる時は Ctrl+C)"));
     console.log("ブラウザで上の番地を開くと、つながり具合・設定・最近の文が見られます。");
   });
 }

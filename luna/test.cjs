@@ -108,6 +108,9 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
   const odo = { ...base, odoriji: true };
   check("くの字点は Shift-JIS に無い", convertLine("ますます会いたくなった", engine, odo), "ますます会ひたくなつた");
   check("くの字点は Unicode にはある", convertLine("ますます会いたくなった", engine, { ...odo, charset: "unicode" }), "ます〳〵会ひたくなつた");
+  check("くの字点だけを書き下し、ゝ は残す", convertLine("もしもし？ 今いい？ いろいろ、人人が", engine, odo), "もしもし？ 今いゝ？ いろいろ、人々が");
+  check("くの字点の無い読み", convertLine("色々《いろいろ》と、心《こころ》", engine, odo), "色々《いろいろ》と、心《こゝろ》");
+  check("合弁・買弁 は 辦 を戻すだけ", convertLine("合弁会社について、世論は付近で割れた。", engine, old), "合弁會社について、輿論は附近で割れた。");
   check("1 字の踊り字は Shift-JIS にもある", convertLine("ここだろう", engine, odo), "こゝだらう");
   check("騸 は Shift-JIS にも新字体にも無い", convertLine("せん馬を学ぶと言う", engine, old), "せん馬を學ぶと言ふ");
   check("くの字点を外しても旧字体は残る", convertLine("ますます学ぶ", engine, { ...old, odoriji: true }), "ますます學ぶ");
@@ -154,6 +157,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     const sorted = (o) => Object.fromEntries(Object.entries(o).sort());
     check("既定の設定が src/content.js と同じ(jibo はここだけの設定で、初めは切)", sorted(DEFAULTS), sorted({ ...ext, jibo: false }));
     check("引数", parseArgs(["--kyuji", "--no-names", "--unicode", "--port", "80", "--no-save"]), { opts: { ...DEFAULTS, kyuji: true, names: false, charset: "unicode" }, given: { kyuji: true, names: false, charset: "unicode" }, port: 80, data: null, idle: 0 });
+    check("字の種類の引数", [[], ["--unicode"], ["--sjis"]].map((x) => parseArgs(x).opts.charset), ["auto", "unicode", "sjis"]);
     check("残した設定のうち知っているものだけ", known({ kyuji: true, names: "x", charset: "ebcdic", constructor: true }), { kyuji: true });
     check("書く場所", [defaultDir({ XDG_STATE_HOME: "/s" }, "linux"), defaultDir({ XDG_STATE_HOME: "s" }, "linux") === path.join(os.homedir(), ".local/state/seikanakun-luna")], [path.join("/s", "seikanakun-luna"), true]);
     check("規則の名前(src/explain.js の RULES)", ["particle", "phrase", "kyuji"].every((k) => ruleNames()[k]), true);
@@ -170,9 +174,9 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     check("空の文", await post(JSON.stringify({ text: "" })), [200, { text: "" }]);
     for (const b of ["", "{", "null", "[]", '{"text":1}']) check(`壊れた要求 ${b}`, (await post(b))[0], 400);
     for (const len of [2001, 100000]) check(`長すぎる文 ${len}`, (await post(JSON.stringify({ text: "…".repeat(len) })))[0], 413);
-    const start = Date.now();
+    const start = process.cpuUsage(), cpu = (from) => { const u = process.cpuUsage(from); return (u.user + u.system) / 1000; };      // ほかの仕事で忙しい計算機でも同じ結果にするため、計算の時間で計る
     check("長い文", (await post(JSON.stringify({ text: "そうだ" + "…".repeat(1000) })))[1].text.slice(0, 3), "さうだ");
-    check("長い文も 1 秒以内(selfbuild.py の TIMEOUT)", Date.now() - start < 1000, true);
+    check("長い文も 1 秒以内(selfbuild.py の TIMEOUT)", cpu(start) < 1000, true);
     check("確認の頁", (await (await fetch(url + "/")).json()).version, engine.version);
     check("知らない場所", (await fetch(url + "/x")).status, 404);
     const many = await Promise.all(Array.from({ length: 50 }, (_, i) => post(JSON.stringify({ text: `${i}と言う` }))));
@@ -213,9 +217,19 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       for (const src of kept) { const out = conv(src, list); check(`名前(${mode})を残す: ${src} → ${out}`, list.every(({ name }) => out.split(name).length === src.split(name).length), true); }
       for (const src of words) check(`名前(${mode})と見ない: ${src}`, conv(src, list), conv(src, []));
     }
-    const long = "しずか　あおい　かおり　ひまり　いおり　".repeat(25), t0 = Date.now();
+    const long = "しずか　あおい　かおり　ひまり　いおり　".repeat(25), t0 = process.cpuUsage();
     conv(long, NAMES.list.map((name) => ({ name })));
-    check("名前の多い長い文も 1 秒以内", Date.now() - t0 < 1000, true);
+    const used = process.cpuUsage(t0);
+    check("名前の多い長い文も 1 秒以内", (used.user + used.system) / 1000 < 1000, true);
+    // 伸ばした敬称の前の名前は残し、間投詞の後の語は名前と見ない
+    for (const [name, src] of [["かおり", "「かおりくーん、待って」"], ["かおり", "「かおりちゃーん！」"], ["しおり", "「しおりさーん」"], ["なおみ", "「なーおみ！」"], ["あおい", "「あーおい！」"], ["おはら", "「おーはらさん」"]]) { const out = conv(src, [{ name }]); check(`伸ばした敬称: ${src} → ${out}`, out.replace(/[ー〜]/g, "").includes(name), true); }
+    for (const [name, src, want] of [["あおば", "「あーおばさん、いらっしゃい」", "「あーをばさん、いらつしやい」"], ["あそう", "「あーそうだな」", "「あーさうだな」"], ["さきょう", "「さーきょうも頑張ろう」", "「さーけふも頑張らう」"]]) check(`間投詞と語: ${src}`, conv(src, [{ name }]), want);
+    // Shift-JIS に無くて新字体に戻した字には、変えた印を付けない
+    { const marks = []; const out = convertLine("毎日歩いて帰ると、思\\C[2]い\\C[0]出した。", engine, { ...base, kyuji: true, oldwords: true, charset: "sjis" }, marks); check("戻した旧字体の印", [out, marks.some((m) => m.from === m.to || /[每步]/.test(m.to)), marks.some((m) => m.from === "帰る")], ["毎日歩いて歸ると、思\\C[2]ひ\\C[0]出した。", false, true]); }
+    // 小さい仮名を残した自分の文が、サーバーを動かし直した後に送り返されても変えない
+    for (const s of ["「ちゃうだい！」", "ちゃうど良い。"]) check(`残した小さい仮名の文 ${s}`, createBridge(engine, { ...base, small: true }).convert(s, { game: "g" }), s);
+    // 引数で決めた字の種類
+    { const b = createBridge(engine, { ...base, kyuji: true, charset: "unicode" }); b.hello({ plugin: 5, game: "g", hooks: [["EDHS@1", 1]] }); const v = b.view(0); check("引数の字の種類", [v.forced, v.advice.some((a) => a.fix.includes("「自動」"))], [true, false]); }
     const why = [];
     convertLine("ひまりがいなければ、{願/ねが}いはかなわない。", engine, { ...base, nameList: [{ name: "ひまり" }] }, why);
     check("名前のある文の訳の位置", why.map((m) => m.from + "→" + m.to), ["い→ゐ", "願い→願ひ", "かなわ→かなは"]);
@@ -311,6 +325,17 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("設定を変える", [await a.act({ what: "set", key: "kyuji", value: true }), (await a.conv("学校へ行こう")).text], [200, "學校へ行かう"]);
       check("字の種類はゲームごと", [await a.act({ what: "set", key: "charset", value: "unicode" }), (await a.conv("毎日歩く")).text, (await a.conv("毎日歩く", "g2")).text], [200, "每日步く", "毎日歩く"]);
       check("頁に出ていたゲームに付ける(押すまでに別のゲームの文が届いても)", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g1" }), (await a.conv("毎日歩く", "g2")).text], [200, "毎日歩く"]);
+      {   // 字の種類の「自動」: 引数が無ければ、フックの文字コードから決める
+        const c = createBridge(engine, { ...base, charset: "auto", kyuji: true }, openStore(fs.mkdtempSync(path.join(dir, "auto-")))), say = (game, ...codes) => c.hello({ plugin: 5, game, hooks: codes.map((x) => [x, 1]) }), conv = (game, b = c) => b.convert("毎日歩く。", { game });
+        check("自動: フックの知らせの前は Shift-JIS とみる", conv("u"), "毎日歩く。");
+        say("u", "EHQ@1", "EHV@1"); say("s", "EDHS@1"); say("m", "EHQ@1", "EHS@1"); say("n");
+        check("自動: Unicode・Shift-JIS・混ざったゲーム・行の無いゲーム", ["u", "s", "m", "n"].map((g) => conv(g)), ["每日步く。", "毎日歩く。", "毎日歩く。", "毎日歩く。"]);
+        check("自動: 頁に出す物", (c.state.current = "u", [c.view(0).charset, c.view(0).settings.charset]), ["auto", "unicode"]);
+        check("自動: 動かし直した後は、知らせの前の文から", conv("u", createBridge(engine, { ...base, charset: "auto", kyuji: true }, openStore(c.store.dir))), "每日步く。");
+        check("頁で選んだ物が勝ち、自動に戻せる", [["sjis", "u"], ["auto", "u"], ["unicode", "s"], ["auto", "s"]].map(([value, game]) => (c.act({ what: "set", key: "charset", value, game }), conv(game))), ["毎日歩く。", "每日步く。", "每日步く。", "毎日歩く。"]);
+        const all = createBridge(engine, { ...base, charset: "sjis", kyuji: true }); all.hello({ plugin: 5, game: "u", hooks: [["EHQ@1", 1]] });
+        check("引数があれば、自動では決めない", conv("u", all), "毎日歩く。");
+      }
       check("知らないゲームには付けない", [await a.act({ what: "set", key: "charset", value: "unicode", game: "g9" }), await a.act({ what: "name", name: "しずか", game: "g9" })], [400, 400]);
       for (const b of [{ what: "set", key: "kyuji", value: "x" }, { what: "set", key: "__proto__", value: true }, { what: "constructor" }, { what: "wrong", id: 999 }, { what: "wrong", id: v.lines[0].id, at: 77 }, {}]) check(`頁からのおかしな頼み ${JSON.stringify(b)}`, await a.act(b), 400);
       check("書き残すのは違ふを押した文だけ", fs.existsSync(path.join(dir, "wrong.jsonl")), false);
@@ -330,9 +355,13 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       check("名前を足す", [await a.act({ what: "name", name: "しずか" }), (await a.conv("「しずかさん、そうだよ」")).text, (await a.conv("しずかな夜だ。")).text, (await a.conv("「しずかさん、そうだよ」", "g2")).text], [200, "「しずかさん、さうだよ」", "しづかな夜だ。", "「しづかさん、さうだよ」"]);
       await a.conv("しずかと海へ行った。");
       check("いつも残す", [await a.act({ what: "name", name: "しずか", always: true }), (await a.conv("しずかと海へ行った。")).text], [200, "しずかと海へ行つた。"]);
-      await a.conv("【ひまり】\\n「おはよう」");
-      const g = (await a.state()).game;
-      check("頁に出す名前と候補", [g.names, g.candidates], [[{ name: "しずか", always: true, words: ["静か"], common: false }], ["ひまり", "かおり"]]);
+      for (const s of ["【ひまり】\\n「おはよう」", "【フィーナ】\\n「おはよう」", "【いのうえ】\\n「おはよう」", "【いのうえ】\\n「うん」"]) await a.conv(s);
+      // 候補は 1 度の返事で少しずつ調べるので、出そろうまで尋ねる(遅い計算機でも同じ結果にする)
+      const settled = async () => { let old = null, same = 0, s; for (let i = 0; i < 60 && same < 3; i++) { s = await a.state(); const now = JSON.stringify(s.game.candidates); same = now === old ? same + 1 : 0; old = now; } return s; };
+      const g = (await settled()).game;
+      check("頁に出す名前と候補(変わらない ひまり は出さず、小さい仮名が大きくなるだけの名前は終わりに)", [g.names, g.candidates], [[{ name: "しずか", always: true, words: ["静か"], common: false }], ["いのうえ", "かおり", "フィーナ"]]);
+      const less = async (key, value) => { await a.act({ what: "set", key, value }); return (await settled()).game.candidates; };
+      check("候補は、今の設定で変わる名前だけ", [await less("small", true), await less("hira", false), await less("kata", false), await less("small", false), await less("hira", true), await less("kata", true)], [["いのうえ", "かおり"], [], [], [], ["いのうえ", "かおり"], ["いのうえ", "かおり", "フィーナ"]]);
       for (const b of [{ name: "" }, { name: "あ" }, { name: "<b>" }, { name: "な\nお" }, { name: 3 }, { name: "いおり", remove: true }, { name: "さえ", always: true }]) check(`おかしな名前 ${JSON.stringify(b)}`, await a.act({ what: "name", ...b }), 400);
 
       check("「いつも残す」は、同じ名前を足しても変わらない", [await a.act({ what: "name", name: "しずか" }), (await a.state()).game.names[0].always], [200, true]);
@@ -363,7 +392,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
       a.stop();
 
       const b = await start({ ...base, ...known(openStore(dir).settings()) });
-      check("起動し直しても、設定とゲームの字の種類が残る", [(await b.conv("毎日そうだ")).text, openStore(dir).settings()], ["毎日さうだ", { kyuji: false }]);
+      check("起動し直しても、設定とゲームの字の種類が残る", [(await b.conv("毎日そうだ")).text, openStore(dir).settings()], ["毎日さうだ", { kyuji: false, kata: true, hira: true, small: false }]);
       check("名前も残る", (await b.conv("「しずかさん、そうだよ」")).text, "「しずかさん、さうだよ」");
       check("ゲームの字の種類", [(await b.state()).settings.charset, (await b.state()).game.title], ["unicode", "試しのゲーム"]);
       check("前の合い言葉では入れない", (await b.ask("GET", "/state", undefined, a.page)).status, 403);

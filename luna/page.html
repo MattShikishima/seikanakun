@@ -22,7 +22,9 @@
   button, select, input[type=text], textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; }
   button { border-color: var(--accent); color: var(--accent); cursor: pointer; } button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); } button:disabled { opacity: .6; cursor: default; }
   select { background: var(--bg); } input { accent-color: var(--accent); } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cols label:has(:disabled) { opacity: .5; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; } .cols label { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+  #namebox { margin: 12px 0 0; } #namebox summary { cursor: pointer; } #namecount { margin-left: 10px; } #candidates button { padding: 0 8px; font-size: 13px; }
   #names { list-style: none; margin: 0; padding: 0; } #names li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 4px 0; } #names b { font: 18px/1.6 var(--text-font); min-width: 5em; }
   #lines { list-style: none; margin: 0; padding: 0; }
   #lines li { padding: 8px 0; border-bottom: 1px solid var(--line); } #lines .out { font: 18px/1.8 var(--text-font); white-space: pre-wrap; overflow-wrap: anywhere; } #lines .src { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -42,7 +44,7 @@
   <section id="gamebox" hidden>
     <h2>ゲーム</h2>
     <p id="game"></p>
-    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">もう一度押すまで、ゲームの文が「<span id="probeline"></span>」になります（名前と、短い文や選択肢はそのままです）。出ない字や化ける字が一目で分かります。</span></div>
+    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">もう一度押すまで、ゲームの文が「<span id="probeline"></span>」になります（名前と、短い文や選択肢はそのままです）。出ない字や化ける字が一目で分かります。步 か 戾 が出なければ、下の「Shift-JIS に無い旧字体」を「使はない」に、〳〵 が出なければ「踊り字を使ふ」をオフに、歸 か 黑 が出なければ「漢字を旧字体にする」をオフにしてください（LunaTranslator の「ゲームフォントを変更」で、字の多いフォントを選んでも直ります）。</span></div>
     <p class="muted" id="probenote" hidden>試験の後は、もう一度押して止め、ゲームを起動し直してください（試験の間に出た文は、それまで試験の字のままです）。</p>
     <details><summary>動く・動かないの表に足す行を作る</summary>
       <div class="cols" id="checks"></div>
@@ -51,20 +53,20 @@
     </details>
   </section>
 
-  <section id="namebox" hidden>
-    <h2>このゲームの名前</h2>
-    <p class="muted">ここに入れた名前は、ゲームの書いたとほりに残します。入れない名前は、ほかの語と同じに変換します。</p>
-    <ul id="names"></ul>
-    <form class="row" id="addname"><input type="text" id="newname" maxlength="20" placeholder="かおり" aria-label="足す名前"><button>足す</button><span class="muted" id="nameerror" role="status"></span></form>
-    <div class="row" id="candidates" hidden><span class="muted">候補（名札と LunaTranslator の人物表から）</span></div>
-  </section>
-
   <section>
     <h2>設定</h2>
     <div class="cols" id="settings"></div>
     <p class="muted" id="seterror" role="status" hidden>残せませんでした。サーバーの出した知らせを見てください。</p>
     <p class="muted">次に出る文から変はります。ゲームがもう出した文は、ゲームを起動し直すまで前のままです。</p>
   </section>
+
+  <details id="namebox" hidden>
+    <summary>このゲームの名前を残す<span class="muted" id="namecount"></span></summary>
+    <p class="muted">ここに入れた名前は、伸ばした形（かーおりっ）も含めて、ゲームの書いたとほりに残します。入れない名前は、ほかの語と同じに変換します。</p>
+    <ul id="names"></ul>
+    <form class="row" id="addname"><input type="text" id="newname" maxlength="20" placeholder="かおり" aria-label="足す名前"><button>足す</button><span class="muted" id="nameerror" role="status"></span></form>
+    <div class="row" id="candidates" hidden><span class="muted">今の設定で変はる名前（名札と LunaTranslator の人物表から）</span></div>
+  </details>
 
   <section>
     <h2>最近の文</h2>
@@ -79,9 +81,9 @@
 const FACTS = {{facts}};
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const LABELS = { kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など）も使ふ（このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ",
+const LABELS = { hira: "平仮名を歴史的仮名遣ひにする", small: "小さい仮名を残す（とほって・ちゃうど）", kata: "片仮名も変換する", kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など。このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ",
   jibo: "平仮名を、もとの漢字（字母）で書く（和太之波。読み仮名は付きません）",
-  names: "名前も変換する", kata: "片仮名も変換する", sense: "仮名で書いた語を見分ける", model: "前後の文から推定する" };
+  names: "名前も変換する", sense: "仮名で書いた語を見分ける", model: "前後の文から推定する" };
 let seen = 0, view = null, lines = [], open = null, dead = false;
 
 async function call(path, body) {
@@ -128,6 +130,8 @@ function showGame() {
 let order = [];   // 候補のボタンの並び。遊んでゐる間に回数で並べ替へると、押す所がずれる
 function showNames() {
   $("namebox").hidden = !view.game.id;
+  const count = [view.game.names.length && "残す名前 " + view.game.names.length, view.game.candidates.length && "変はる名前 " + view.game.candidates.length].filter(Boolean).join("・");
+  if ($("namecount").textContent !== count) $("namecount").textContent = count;
   showCandidates();
   const key = JSON.stringify(view.game.names);
   if ($("names").dataset.key === key) return;
@@ -177,11 +181,24 @@ $("copy").addEventListener("click", async () => {
 $("probe").addEventListener("click", () => change("probe", { value: !view.probe }));
 
 for (const [k, label] of Object.entries(LABELS)) {
+  if (k === "charset") {   // 自動: ゲームのフックが Unicode なら使ふ
+    const pick = el("select", { id: "s-charset", title: "試験の字の 步 か 戾 が出ないゲームでは「使はない」にしてください" }, el("option", { value: "auto" }), el("option", { value: "unicode", textContent: "使ふ" }), el("option", { value: "sjis", textContent: "使はない" }));
+    pick.addEventListener("change", () => { charsetShown = ""; change("set", { key: k, value: pick.value, game: view.game.id }); });
+    $("settings").append(el("label", {}, pick, label)); continue;
+  }
   const box = el("input", { type: "checkbox", id: "s-" + k });
-  box.addEventListener("change", () => change("set", { key: k, value: k === "charset" ? (box.checked ? "unicode" : "sjis") : box.checked, game: k === "charset" ? view.game.id : undefined }));
+  box.addEventListener("change", () => change("set", { key: k, value: box.checked }));
   $("settings").append(el("label", {}, box, label));
 }
-function showSettings() { $("s-charset").disabled = !view.game.id; for (const k of Object.keys(LABELS)) { const b = $("s-" + k); if (document.activeElement !== b || !b.matches(":active")) b.checked = k === "charset" ? view.settings.charset === "unicode" : view.settings[k]; } }
+let charsetShown = "";   // 選ぶ欄に今出してゐる、ゲームと値。開いて選んでゐる間は書き換へず、ゲームが替はるか、値が変はつたか、残せなかつた時だけ直す
+function showSettings() {
+  const s = view.settings, off = { charset: !view.game.id, small: (!s.hira && !s.kata) || s.jibo, odoriji: s.jibo, names: !s.hira, sense: !s.hira, model: !s.hira }, auto = (view.forced ? "引数のまま" : "自動") + (view.game.id && view.charset === "auto" ? (s.charset === "unicode" ? "（使ふ）" : "（使はない）") : "");
+  for (const k of Object.keys(LABELS)) {
+    const b = $("s-" + k); b.disabled = !!off[k];
+    if (k === "charset") { if (b.options[0].textContent !== auto) b.options[0].textContent = auto; const now = view.game.id + "\n" + view.charset; if (document.activeElement !== b || charsetShown !== now) b.value = view.charset; charsetShown = now; }
+    else if (document.activeElement !== b || !b.matches(":active")) b.checked = s[k];
+  }
+}
 
 const reason = (m) => m.rules.map((r) => (r === "verb" || r === "adj" ? (r === "verb" ? "動詞" : "形容詞") + "「" + m.base + "」の規則" : r === "sense" ? "同じ読みの語の見分け" + (m.p ? "（確信 " + Math.floor(m.p * 100) + "%）" : "") : FACTS.rules[r] || r)).join("・") || "語の表";
 function whyBox(l, m) {
