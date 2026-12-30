@@ -188,6 +188,16 @@ def basic(b, url, out, ext, old, old_ext):
     finally: b2.close()
 
 
+def undo(b, url, out):
+    """変へた字を元に戻し続ける頁(ほかの拡張機能)。ちらつき続けず、戻されなくなつてから変換するか"""
+    state = lambda t: b.page(t, "return state()"); O = b.open(url + "undo.html?once"); converted(b, O)
+    wait(lambda: not state(O)["left"], 5); b.page(O, "await redo()"); wait(lambda: not state(O)["left"], 1.5); out.ok("一覧を一度だけ作り直す頁は、待たせない", [state(O)["left"], state(O)["rows"]], [0, 40])
+    N = b.open(url + "undo.html?now"); W = b.open(url + "undo.html?watch")      # W を最後に(前に)開く。後ろのタブでは、Firefox が頁の時計を一秒に一度まで遅らせる
+    done = lambda: (lambda s: s["rows"] == 12 and not s["left"] and s["quiet"] > 5000)(state(W)); wait(done, 25, .5); s = state(W)
+    out.ok("見回つて戻す頁: 終はりには変換した字で落ち着く", [s["rows"], s["left"], s["quiet"] > 5000], [12, 0, True]); out.ok("見回つて戻す頁: 戻された回数", s["most"] if s["most"] > 20 else "20 回まで", "20 回まで")
+    s = state(N); out.ok("すぐに戻す頁: 戻された回数", s["most"] if not 1 <= s["most"] <= 20 else "20 回まで", "20 回まで")
+
+
 def since14(xpi):
     """初めて入れた時に「標準」を保存する版(0.14.0 から)か"""
     with zipfile.ZipFile(xpi) as z: return [int(x) for x in json.loads(z.read("manifest.json"))["version"].split(".")[:2]] >= [0, 14]
@@ -547,6 +557,7 @@ def main():
         if o.only in (None, "frames") and not o.names: without = without_top(tmp, folder)
         for c in use:
             if o.only in (None, "basic") and not o.names: jobs.append((c, "basic", lambda b, out: basic(b, url, out, xpi, o.old, bool(o.ext))))
+            if o.only in (None, "basic") and not o.names: jobs.append((c, "basic 字を戻す頁", lambda b, out: undo(b, url, out)))
             if o.old and c is Firefox and o.only in (None, "basic") and not o.names: jobs += [(c, f"更新 {w}", lambda b, out, w=w, x=x: update(b, url, out, xpi, w, x), (o.old, None)) for w, x in (UPDATES14 if since14(o.old) else UPDATES).items()]
             if o.only in (None, "frames") and not o.names: jobs += [(c, "frames", lambda b, out: frames(b, url, out, xpi)), (c, "frames ゲーム", lambda b, out: novel(b, url, out)), (c, "frames top.js の無い頁", lambda b, out: mute(b, url, out), without)]
             if o.only in (None, "langs") and not o.names: jobs.append((c, "langs", lambda b, out: langs(b, url, out)))

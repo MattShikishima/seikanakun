@@ -176,7 +176,12 @@ function seikanaContent(framed, late) {
   }
   // 二つとも捨てる。WRITTEN だけ残ると、頁が 再生 → 停止 → 再生 と書いた時に、停止 を 再生 の元の字と思つてしまふ
   function forget(node) { ORIGINAL.delete(node); WRITTEN.delete(node); }
-  function write(node, s) { WRITTEN.set(node, s); if (node.nodeValue !== s) node.nodeValue = s; }
+  function write(node, s) {
+    WRITTEN.set(node, s);
+    if (node.nodeValue === s) return;
+    node.nodeValue = s;
+    const f = REST.get(node); if (f) f.wrote = performance.now();      // 休ませた後で書いた時(undone)
+  }
   function texts(nodes) {
     return Array.from(nodes).flatMap((n) => {
       if (n.nodeType === Node.TEXT_NODE) return [n];
@@ -397,6 +402,64 @@ function seikanaContent(framed, late) {
   }
   // 変体仮名だけの字で、控へにも無ければ、頁が自分で書いた字なので、変へない
   function foreign(r) { const s = shown(r.nodes); return font.has(s) && !/[ぁ-ゖァ-ヺ一-鿿㐀-䶿]/.test(s) && !COPIES.get(s) && !known(r); }
+  // 変へた字を、頁かほかの拡張機能が、すぐに元へ戻し続けることがある(YouTube No Translation は、題が元の字と違ふと、機械翻訳と見て戻す)。
+  // その度に変換し直すと、一秒に何度も字がちらついて、記憶も使ひ続ける。それで、続けて戻された所(塊)は休ませて、頁のどこでも字が戻されなくなつてから、まとめて変換する。
+  // 塊ごとに待つと、一つを戻した時の見回りで別の塊が戻され、互ひにいつまでも続く。書いた途端にまた戻された塊は、休みを倍にする(docs/extension.md「変えた字を戻し続けるページ」)
+  const TIMES = new WeakMap();    // textNode → [続けて戻された回数, 前の時刻]。ノードを入れ替へて戻す頁では、新しいノードに引き継ぐ
+  const FIGHTS = new WeakMap();   // 塊 → { wait: 休む長さ, wrote: 休んだ後で書いた時刻, rest: 休んでゐるか, texts: 休ませてゐる字 }
+  const REST = new WeakMap();     // textNode → その塊の FIGHTS
+  const tired = new Map();        // 休んでゐる塊 → FIGHTS
+  let stir = 0, nap = 0, fought = false;      // 最後に戻された時刻 / 時計 / この頁で休ませたことがあるか
+  const resting = (nd) => { const f = REST.get(nd); return !!f && f.rest; };
+  function undone(el, nodes) {
+    const now = performance.now();
+    let f = FIGHTS.get(el), most = 0;
+    for (const nd of nodes) {
+      const [n, last] = TIMES.get(nd) || [0, 0], times = n && now - last < 700 ? n + 1 : 1;
+      TIMES.set(nd, [times, now]); most = Math.max(most, times);
+    }
+    if (!f) {
+      if (most < (fought ? 2 : 5)) return;
+      FIGHTS.set(el, f = { wait: 3000, wrote: 0, rest: false, texts: new Set() }); fought = true;
+    } else if (!f.rest) f.wait = now - f.wrote < 500 ? Math.min(f.wait * 2, 1e9) : 3000;
+    f.rest = true; tired.set(el, f); stir = now;
+    for (const nd of nodes) { REST.set(nd, f); f.texts.add(nd.nodeValue); }
+    sleep();
+  }
+  function sleep() {
+    clearTimeout(nap);
+    if (tired.size) nap = setTimeout(wake, stir + Math.min(...Array.from(tired.values(), (f) => f.wait)) - performance.now());
+  }
+  function wake() {
+    const now = performance.now(), up = Array.from(tired).filter(([el, f]) => !el.isConnected || now - stir > f.wait - 5);
+    for (const [el, f] of up) { tired.delete(el); f.rest = false; f.texts.clear(); }
+    if (enabled) for (const [el] of up) if (el.isConnected) process(el);
+    sleep();
+  }
+  // 元の字に戻つた所(塊 → テキストノード)。ノードを入れ替へて戻す頁では、外れたノードの元の字と比べる。休ませてゐる所では、同じ字を書き直しただけでも、休みを延ばす
+  function restored(muts) {
+    const back = new Map(), gone = new Map(), put = (el, nd) => { if (!back.has(el)) back.set(el, new Set()); back.get(el).add(nd); };
+    const block = (el) => inline(el) ? nearestBlock(el) : el, rests = (el, s) => { const f = FIGHTS.get(el); return !!f && f.rest && f.texts.has(s); };
+    const ours = (nd) => ORIGINAL.has(nd) && WRITTEN.has(nd) && WRITTEN.get(nd) !== ORIGINAL.get(nd);
+    for (const m of muts) {
+      if (m.type === "characterData") {
+        const nd = m.target, s = nd.nodeValue;
+        if (s && nd.isConnected && ((ours(nd) && s === ORIGINAL.get(nd)) || rests(nearestBlock(nd), s))) put(nearestBlock(nd), nd);
+      } else for (const nd of texts(m.removedNodes || [])) if (ours(nd)) {
+        if (!gone.has(m.target)) gone.set(m.target, new Map());
+        const was = gone.get(m.target), s = ORIGINAL.get(nd), times = TIMES.get(nd) || [0, 0];
+        if (!was.has(s) || was.get(s)[0] < times[0]) was.set(s, times);
+      }
+    }
+    for (const m of muts) if (m.type === "childList" && m.addedNodes.length && m.target.isConnected) {
+      const el = block(m.target), was = gone.get(m.target);
+      if (was || FIGHTS.has(el)) for (const nd of texts(m.addedNodes)) {
+        const s = nd.nodeValue, times = was && was.get(s);
+        if (nd.isConnected && (times || rests(el, s))) { if (times) TIMES.set(nd, times); put(el, nd); }
+      }
+    }
+    for (const [el, nodes] of back) undone(el, nodes);
+  }
   // ルビの読み(rt の中のテキストノード)の親文字。読みの歴史的仮名は親文字で決まる(学校《がっこう》→ がくかう)。
   //   <ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>          → 東京
   //   <ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>                      → 東 / 京(直前の rt より後ろ)
@@ -466,7 +529,8 @@ function seikanaContent(framed, late) {
     // 元テキストを記録(初回のみ)
     borrow(runs.filter((r) => !known(r)).map((r) => shown(r.nodes)));
     for (const r of runs) restore(r);
-    runs = runs.filter((r) => !foreign(r));
+    runs = runs.filter((r) => !foreign(r) && !r.nodes.some(resting));
+    rtNodes = rtNodes.filter((nd) => !resting(nd));
     if (!runs.length && !rtNodes.length) { font.strip(root); if (page.gone) page.gone(); return; }       // 日本語が消えた所の色と札(explain.js)
     if (weigh(runs, root)) { held = false; if (root !== document.body) return process(document.body); }
 
@@ -506,7 +570,7 @@ function seikanaContent(framed, late) {
     const done = [], wrote = [], cut = new Set();
     if (res.runs) {
       runs.forEach((r, ri) => {
-        if (!r.nodes.every((nd, i) => same(nd, r.strings[i])) || r.nodes.some(editing)) return;
+        if (!r.nodes.every((nd, i) => same(nd, r.strings[i])) || r.nodes.some(editing) || r.nodes.some(resting)) return;
         // 書いておいて、残りだけでもう一度変換する(書かずに待つと、外し続ける頁がいつまでも変はらない)。もう頼み直してあれば、しない
         if (torn(r)) for (const nd of r.nodes) if (nd.isConnected && ASKED.get(nd) === id) cut.add(nearestBlock(nd));
         const outs = res.runs[ri] || [];
@@ -518,7 +582,7 @@ function seikanaContent(framed, late) {
     }
     if (res.rt) {
       rtNodes.forEach((nd, i) => {
-        if (!same(nd, rts[i]) || res.rt[i] === undefined || editing(nd)) return;
+        if (!same(nd, rts[i]) || res.rt[i] === undefined || editing(nd) || resting(nd)) return;
         write(nd, res.rt[i]);
         done.push([key(i, res.rt[i]), key(i, rts[i]), [[res.rt[i], rts[i]]]]);
       });
@@ -613,6 +677,7 @@ function seikanaContent(framed, late) {
     observer = new MutationObserver((muts) => {
       const roots = new Set(), size = new Map(), cut = new Map();
       const brief = (el) => { if (!size.has(el)) size.set(el, short(el)); return size.get(el); };
+      restored(muts);                                // 控へ(ORIGINAL・WRITTEN)を直す前に見る
       for (const m of muts) {
         if (m.type === "attributes") {                 // 編集欄になったか、編集欄でなくなった
           if (editor()) return;

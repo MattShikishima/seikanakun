@@ -1,0 +1,21 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>undo</title><body>
+<p id="a">今日は良い天気だったので、友達と川へ行った。</p><div id="list"></div>
+<script>
+// 変へた字を元に戻す頁。undo.html?watch = YouTube No Translation と同じ見回り(変はつた 0.1 秒後と 2.1 秒後に、題が元の字かを見て、違へば入れ替へる) /
+// now = 変はつた途端に戻す / once = 一覧を一度だけ、一行づつ作り直す(戻し続けるのではないので、待たずに変換する)
+const way = location.search.slice(1), WANT = new Map(), list = document.getElementById("list"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.undone = new Map(); window.last = 0;
+function add(s) { const h = document.createElement("h3"), a = document.createElement("a"), t = document.createElement("span"); t.textContent = s; a.append(t); h.append(a); list.append(h); WANT.set(t, s); }
+function look() { for (const [t, s] of WANT) if (t.textContent !== s) { t.textContent = s; undone.set(t, (undone.get(t) || 0) + 1); last = performance.now(); } }
+window.state = () => ({ rows: list.children.length, left: [...list.children].filter((h) => h.textContent.includes("言った")).length, most: Math.max(0, ...undone.values()), quiet: performance.now() - last });
+if (way === "watch") {
+  let timer = 0;
+  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => { look(); setTimeout(look, 2000); }, 100); }).observe(list, { childList: true, subtree: true });
+  // 2 秒ずらして二組。塊ごとに別々に休ませると、片方を戻した 2.1 秒後の見回りでもう片方が戻され、互ひにいつまでも続く
+  (async () => { for (let i = 0; i < 12; i++) { add(`今日は会おうと言った。${i}`); if (i === 5) await sleep(2000); } })();
+} else if (way === "now") {
+  new MutationObserver(look).observe(list, { childList: true, subtree: true, characterData: true });
+  for (let i = 0; i < 5; i++) add(`今日は会おうと言った。${i}`);
+} else for (let i = 0; i < 40; i++) add(i % 2 ? "そう言った。" : `今日は会おうと言った。${i}`);
+window.redo = async () => { for (const h of [...list.children]) { const x = h.cloneNode(true); x.querySelector("span").textContent = [...WANT.values()][[...list.children].indexOf(h)]; h.replaceWith(x); await sleep(5); } };
+</script></body></html>
