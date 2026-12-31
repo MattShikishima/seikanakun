@@ -29,11 +29,11 @@ const OPTIONS = {
   odoriji: ["繰り返しを踊り字で書く", "いろいろ→いろ〳〵", ""],
   ligature: ["「より」「こと」を一字で書く", "今より→今ゟ", "合略仮名といふ字です。「こと」の字は、まだほとんどのフォントにありません"]
 };
-// 欄(<label><input type="checkbox" id="名前"></label>)に、名前・例・説明を入れる。欄そのものは画面の HTML に置く(「戻る」の時に、ブラウザが印を戻せるやうに)。
+// 欄(<label><input type="checkbox" id="名前"></label>)に、名前・例・説明(options。ウェブ版は、歴史的 → 現代 の時の欄も)を入れる。欄そのものは画面の HTML に置く(「戻る」の時に、ブラウザが印を戻せるやうに)。
 // 例と説明は samp に入れる: ウェブ版の頁を、入れてある拡張機能が変換しないやうに(content.js の SKIP_TAGS)。変換すると 国会→國會 が 國會→國會 になる
-function fillOptions() {
+function fillOptions(options = OPTIONS) {
   const el = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent });
-  for (const [k, [name, eg, desc]] of Object.entries(OPTIONS)) {
+  for (const [k, [name, eg, desc]] of Object.entries(options)) {
     const box = document.getElementById(k), label = box.parentElement;
     label.append(el("span", "name", name), el("samp", "eg", eg));
     if (!desc) continue;

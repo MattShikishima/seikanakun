@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>正仮名くん — 歴史的仮名遣ひ変換</title>
-  <meta name="description" content="現代仮名遣いの文を歴史的仮名遣いに変換します。漢字は旧字体にも、今のままにもできます。">
+  <meta name="description" content="現代仮名遣いの文を歴史的仮名遣いに、歴史的仮名遣いの文を現代仮名遣いに変換します。漢字は旧字体にも、今のままにもできます。">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
   <link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96.png">
   <style>
@@ -25,7 +25,11 @@
     header img { width: 40px; height: 40px; }
     .ver { color: var(--muted); font-size: 14px; font-weight: normal; }
     h1 { font-size: 22px; margin: 0; }
-    .lead { color: var(--muted); margin: 0 0 18px; }
+    .lead { color: var(--muted); margin: 8px 0 18px; }
+    .style[hidden] { display: none; }
+    .way { margin-top: 10px; }
+    .presets.way { grid-template-columns: repeat(2, minmax(0, 9em)); }
+    #tomodern fieldset { max-width: 480px; margin: 0; }
     .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     @media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
     .pane label { display: block; font-weight: 600; margin-bottom: 6px; }
@@ -84,9 +88,18 @@
     <img src="icons/icon-96.png" alt="">
     <h1>正仮名くん <span class="ver" id="ver"></span></h1>
   </header>
-  <p class="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は旧字体に、片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします。漢字を今のままにする時は「仮名だけ」を、漢字だけを旧字体にする時は「漢字だけ」を選びます。</p>
+  <div class="presets way" role="radiogroup" aria-label="変換の向き" aria-describedby="lead">
+    <label><input type="radio" name="way" value="hist" checked><span>現代 → 歴史的</span></label>
+    <label><input type="radio" name="way" value="modern"><span>歴史的 → 現代</span></label>
+  </div>
+  <p class="lead" id="lead">現代仮名遣いの文を歴史的仮名遣ひに変換します。漢字は旧字体に、片仮名の語も戦前の書き方（インターネツト・ラヂオ）にします。漢字を今のままにする時は「仮名だけ」を、漢字だけを旧字体にする時は「漢字だけ」を選びます。</p>
 
-  <div class="style">
+  <div class="style" id="tomodern" hidden>
+    <fieldset>
+      <label><input type="checkbox" id="newkanji" checked></label>
+    </fieldset>
+  </div>
+  <div class="style" id="tohist">
     <div class="presets" role="radiogroup" aria-label="書き方" aria-describedby="presethint">
       <label><input type="radio" name="preset" value="kanji"><span>漢字だけ</span></label>
       <label><input type="radio" name="preset" value="kana"><span>仮名だけ</span></label>
@@ -127,11 +140,11 @@
 
   <div class="panes">
     <div class="pane">
-      <label for="input">現代仮名遣い</label>
+      <label for="input" id="inputlabel">現代仮名遣い</label>
       <textarea id="input" spellcheck="false">今日は良い天気だったので、友達と一緒に近くの川へ遊びに行った。</textarea>
     </div>
     <div class="pane">
-      <label for="output">歴史的仮名遣ひ</label>
+      <label for="output" id="outputlabel">歴史的仮名遣ひ</label>
       <textarea id="output" readonly spellcheck="false"></textarea>
     </div>
   </div>

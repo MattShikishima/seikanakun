@@ -165,7 +165,7 @@ const ODORIJI = [
   // 片仮名は声だけ。ママ・外来語には使わない
   ["ハハハと笑う。", "ハヽヽと笑ふ。"], ["アア、寒い。", "アヽ、寒い。"], ["ママとパパとバナナ", "ママとパパとバナナ"], ["ステンレススチール", "ステンレススチール"], ["ワンワンと鳴く。", "ワン〳〵と鳴く。"],
   // 漢字は語の頭からの重ねだけ
-  ["民主主義の国", "民主主義の国"], ["会社社長", "会社社長"], ["二〇二二年の夏", "二〇二二年の夏"], ["昨日日本へ", "昨日日本へ"], ["一一説明する。", "一々説明する。"], ["ひとびとの声", "ひとびとの声"], ["まったく使って", "まつたく使つて"], ["おもちゃじゃないと言う。", "おもちやぢやないと言ふ。"], ["三三九度の杯", "三々九度の杯"], ["長長と話す。", "長々と話す。"]];
+  ["民主主義の国", "民主主義の国"], ["会社社長", "会社社長"], ["二〇二二年の夏", "二〇二二年の夏"], ["昨日日本へ", "昨日日本へ"], ["一一説明する。", "一々説明する。"], ["一一人に言う。", "一々人に言ふ。"], ["一一時過ぎの昭和一一年", "一一時過ぎの昭和一一年"], ["第一一回大会", "第一一回大会"], ["午後一一時", "午後一一時"], ["一一月三日に一一人", "一一月三日に一一人"], ["ひとびとの声", "ひとびとの声"], ["まったく使って", "まつたく使つて"], ["おもちゃじゃないと言う。", "おもちやぢやないと言ふ。"], ["三三九度の杯", "三々九度の杯"], ["長長と話す。", "長々と話す。"]];
 const FALLBACK = [
   ["帝国ホテルのまえに", "帝国ホテルのまへに"], ["軽くせきばらいして", "軽くせきばらひして"], ["苦情ずくめ", "苦情づくめ"],
   ["おかまいなしに", "おかまひなしに"], ["あわれな話", "あはれな話"],
@@ -1602,6 +1602,8 @@ loadTokenizer(engine, async (err, tok) => {
     // 変わらない読み・決められない読み
     ["時間《じかん》", "じかん"], ["生活《せいかつ》", "せいくわつ"], ["愕《おど》", "おど"], ["買《か》", "か"], ["斯《こ》", "こ"]
   ], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, {}); });
+  run("ルビ: もう歴史的仮名の読み", [["國會《こくくわい》"], ["會《くわい》"], ["關係《くわんけい》"], ["以上《いじやう》"], ["病院《びやうゐん》"], ["女房《にようばう》"], ["慈姑《くわゐ》"], ["学校《がっこう》", "がくかう"], ["会《かい》", "くわい"], ["火山《かざん》", "くわざん"]].map(([a, b]) => [a, b || /《(.+)》/.exec(a)[1]]),
+    (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, {}); });
   run("ルビ: 親文字が無ければ読みだけで変換", [["おもい"], ["がっこう", "がくかう"]], (s) => SK.convertRuby("", s, tok, false, true, {}));
   // ラン変換: ルビで割れた語を連結して解析し、ノード境界へ配り直す
   const runCases = [
@@ -1807,15 +1809,31 @@ loadTokenizer(engine, async (err, tok) => {
       if (got !== want || !P.hintOf(get).startsWith(hint)) fails.push(`[設定画面] ${on} だけの時: ${got}・${P.hintOf(get)}`);
     }
   }
+  // 歴史的 → 現代(reverse.js。ウェブ版と convert-file.cjs --modern)
+  if (fs.existsSync(path.join(engine, "reverse.js"))) {
+    require(path.join(engine, "reverse.js"));
+    const L = fs.readFileSync(path.join(__dirname, "data/test-modern.tsv"), "utf8").split("\n").filter((l) => l && l[0] !== "#").map((l) => l.split("\t"));
+    for (const k of new Set(L.map((l) => l[0]))) run("歴史的 → 現代: " + k, L.filter((l) => l[0] === k).map(([, o, m]) => [o, m === "=" ? o : m]), (s) => SK.modern(s, tok, { kanji: k === "漢字" || k === "新聞" }));
+    run("歴史的 → 現代: ルビの読み", [["學校《がくかう》", "がっこう"], ["紅葉《かうえふ》", "こうよう"], ["今日《けふ》", "きょう"], ["銀杏《いてふ》", "いちょう"], ["泥鰌《どぜう》", "どじょう"], ["水《すゐ》", "すい"], ["天皇《てんわう》", "てんのう"], ["観音《くわんおん》", "かんのん"], ["蹄《ひづめ》", "ひづめ"], ["凝然《ぢつ》", "じっ"], ["買《かう》", "かう"], ["思《おも》", "おも"], ["午後《ごゝ》", "ごご"], ["騒々《さう〴〵》", "そうぞう"]],
+      (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.modernRuby(m[1], m[2], tok); });
+    run("歴史的 → 現代: 辞書を読めない時", [["ゐる國會", "いる国会"]], (s) => SK.modern(s, null, { kanji: true }));
+    // h をつなぐと元の文になる。断片に分けて渡しても、つなげて渡した時と同じ
+    for (const s of ["", "\u0000けふ", "\ud83dけふ", "代る〴〵、いろ〳〵な𛀚゙學校《がくかう》へ行つた。", "神ゟヿ", "ヱンヂンの音がするセウガツコウヲデタ", ...L.slice(0, 80).map((l) => l[1])]) {
+      n++; const h = SK.modernPieces(s, tok).map((q) => q.h).join(""); if (h !== s) fails.push(`[歴史的 → 現代: 元の字] ${s} → ${h}`);
+      n++; if (!s.includes("《") && SK.modernRun([s.slice(0, 2), s.slice(2, 3), "", s.slice(3)], tok).join("") !== SK.modern(s, tok)) fails.push(`[歴史的 → 現代: 断片] ${s}`);
+    }
+  }
   // 読み込むファイルの一覧は manifest(Firefox)・service-worker.js(Chrome)・web/worker.js(ウェブ版)に別々に書いてある。順番まで同じか確かめる
   {
     const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");
     const imports = (f) => [...read(f).match(/importScripts\(([^)]*)\)/)[1].matchAll(/"([^"]+)"/g)].map((m) => path.posix.join(path.posix.dirname(f), m[1]));
     const want = JSON.parse(read("manifest.json")).background.scripts;
-    for (const [f, exp] of [["src/service-worker.js", want], ["web/worker.js", want.filter((x) => x !== "src/background.js" && x !== "src/modelstore.js")]]) {
+    for (const [f, exp] of [["src/service-worker.js", want], ["web/worker.js", want.filter((x) => x !== "src/background.js" && x !== "src/modelstore.js").concat("src/engine/reverse.js")]]) {
       n++;
       if (JSON.stringify(imports(f)) !== JSON.stringify(exp)) fails.push(`[ファイルの一覧] ${f} が manifest.json の background.scripts と違う`);
     }
+    // 歴史的 → 現代 はウェブ版だけ。拡張機能が使わない間は、配布物に入れない
+    { n++; if (want.includes("src/engine/reverse.js") === /"src\/engine\/reverse\.js"/.test(read("web-ext-config.mjs"))) fails.push("[ファイルの一覧] reverse.js を配布物に入れるかが、web-ext-config.mjs と manifest.json で違う"); }
   }
   // ウェブ版のスクリプトの番地に付けた版の番号(index.html)は、CHANGELOG の一番上の版と同じか
   {

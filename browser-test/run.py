@@ -485,6 +485,12 @@ def web(b, url, out):
     out.ok("戻つた時", state(T), ["prewar", "meiji", True, True]); put(T, W); out.ok("戻つた後の変換", [conv(T, V), wait(lambda: seen(T), 5) and True], [V, True]); b.close_tab(T)
     # 初めの変換が済む前に設定を変へる
     T = opened(); put(T, "今日は良い天気だった。"); b.page(T, "button.click(); document.querySelector('input[name=preset][value=kana]').click(); " + picked("meiji")); wait(lambda: "\U0001B09E" in got(T), 20); time.sleep(.5); out.ok("変換を待つ間に変へた設定", got(T), "今日\U0001B09E良い天気だつた。"); b.close_tab(T)
+    # 歴史的 → 現代: 例文は書き替へてゐない時だけ向きに合はせて替はり、書いた文は残る。戻れば前の設定のまま
+    T = opened(); way = lambda v: pick(T, "way", v); shown = lambda: b.page(T, "return [document.getElementById('tohist').hidden, document.getElementById('tomodern').hidden, inputlabel.textContent, outputlabel.textContent, input.value.startsWith('けふは'), input.value === input.defaultValue]")
+    way("modern"); out.ok("歴史的 → 現代 の画面", shown(), [True, False, "歴史的仮名遣ひ", "現代仮名遣い", True, False]); way("hist"); out.ok("現代 → 歴史的 に戻した画面", shown(), [False, True, "現代仮名遣い", "歴史的仮名遣ひ", False, True])
+    H = "けふは學校《がくかう》で、いろ〳〵考へてゐた。\n\nニユースを聞く。"; way("modern"); put(T, H); M = "きょうは学校《がっこう》で、いろいろ考えていた。\n\nニュースを聞く。"; out.ok("歴史的 → 現代", conv(T, M), M)
+    b.page(T, "newkanji.click()"); M = M.replace("学校", "學校"); wait(lambda: got(T) == M, 10); out.ok("漢字は元のまま", got(T), M); put(T, W); way("hist"); wait(lambda: got(T) == W, 10); out.ok("書いた文は向きを変へても残る", [b.page(T, "return input.value"), got(T), state(T)], [W, W, ["standard", "", True, True]]); b.close_tab(T)
+    T = b.open(url + "root/index.html#modern"); ready(T); out.ok("#modern で開く", shown()[:5], [True, False, "歴史的仮名遣ひ", "現代仮名遣い", True]); way("hist"); b.page(T, "location.reload()"); time.sleep(2); ready(T); out.ok("向きを選び直して読み直した時", [b.page(T, "return location.hash"), shown()[0]], ["", False]); b.page(T, "location.hash = 'modern'"); wait(lambda: shown()[0], 5); out.ok("開いてある頁に #modern を付ける", shown()[:4], [True, False, "歴史的仮名遣ひ", "現代仮名遣い"]); b.nav(T, url + "blank.html"); time.sleep(1); b.back(T); time.sleep(1.5); ready(T); out.ok("戻つた時の向き", shown()[:5], [True, False, "歴史的仮名遣ひ", "現代仮名遣い", True]); b.close_tab(T)
     # この頁でも拡張機能が働く時。設定の画面で変へても、出力欄の目印を取らない
     P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: [] }).then(() => 1)"); T = opened(); time.sleep(1.5); put(T, W); pick(T, "hentaigana", "meiji"); conv(T, V); time.sleep(1); b.close_tab(P); P = b.popup(); b.front(T); time.sleep(.5)
     for v in ("meiji", ""): b.ext(P, picked(v)); time.sleep(1.5); out.ok(f"設定の画面で「{v or '使はない'}」にした後の出力欄", [got(T), seen(T)], [V, True])

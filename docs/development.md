@@ -8,6 +8,7 @@
 npm install                  # 初回のみ(web-ext。テストと採点は、無くても同梱の kuromoji と辞書で動く)
 npm test                     # 回帰テスト(node test-engine.cjs と node luna/test.cjs)と、文書のリンク(node check-docs.cjs)
 npm run accuracy             # 精度の数字をまとめて測る(node measure.cjs、8 スレッドで 50 秒ほど)。規則や表を変える前と後に走らせて比べる
+node eval-reverse.cjs        # 歴史的 → 現代 の精度(40 秒ほど。--show 40 で誤りも出す)。reverse.js か、逆に引いている表を変えたら走らせる
 node luna/scenes.cjs --show  # ノベルゲーム風の場面 600 行を採点し、違う所を出す(数秒)
 node luna/shake.cjs          # せりふを少し揺らして(っ！・……・助詞抜き)、変換の崩れる所を探す(1 分ほど)
 npm run test:browser         # 本物の Firefox と Chrome で確かめる(python3 browser-test/run.py、8 スレッドで 7 分、4 スレッドで 17 分ほど)
@@ -16,6 +17,7 @@ npm run build                # → web-ext-artifacts/seikanakun-<版>.xpi(未署
 npm run build:chrome         # → web-ext-artifacts/seikanakun-<版>-chrome.zip と、それを開いた web-ext-artifacts/chrome/
 python3 -m http.server       # ウェブ版を http://localhost:8000/ で開く
 echo '今日はラジオを聞いている。' | node convert-file.cjs --model --kata --kyuji --oldwords --names --sense    # 既定の設定（書き方「標準」）で 1 文だけ試す
+echo 'けふは學校へ行つた。' | node convert-file.cjs --modern     # 歴史的 → 現代。--keep-kanji で漢字は元のまま
 ```
 
 `convert-file.cjs` には、ほかの設定に当たる `--common --odoriji --ligature --small --hentai=meiji` もある（`--kyuji --oldwords` を外すと書き方「仮名だけ」、`--no-hira` を付けて `--kata` を外すと「漢字だけ」）。`npm run accuracy -- --engine DIR` で、前の版の

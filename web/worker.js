@@ -1,5 +1,6 @@
 // worker.js — ウェブ版の変換ワーカー。拡張機能と同じエンジン・辞書を読み込む。
 //   受信: { id, text, odoriji, model, sense, kata, names, kyuji, oldwords, common, ligature, hira, small, hentaigana("" か書き方の名前 "meiji"。"jibo" は もとの漢字) }
+//         歴史的 → 現代 の時は { id, text, modern: true, kanji(漢字も今の字にするか) }
 //   送信: { ready: true } / { ready: false, error } / { id, out, jibo(もとの漢字の時だけ。out と同じ長さ) } / { id, error }
 "use strict";
 const V = self.location.search;      // 版の番号(app.js から)。読み込むファイル全部に付ける
@@ -28,7 +29,8 @@ importScripts(...[
   "../src/engine/hentai.js",
   "../src/engine/stretch.js",
   "../src/engine/bert.js",
-  "../src/engine/sense.js"
+  "../src/engine/sense.js",
+  "../src/engine/reverse.js"
 ].map((f) => f + V));
 
 // 青空文庫の書き方のルビ(漢字《かんじ》・｜親文字《おやもじ》)は、読みを親文字と突き合わせて変換する(ruby.js)。
@@ -95,7 +97,7 @@ onmessage = (e) => {
     const style = { ligature: !!m.ligature && !toJibo, hentaigana: SK.hentaiStyle(m.hentaigana), model: !!m.model, kyuji: !!m.kyuji, kata: !!m.kata, oldwords: !!m.oldwords, sense: !!m.sense, common: !!m.common, names: !!m.names, hira: m.hira !== false, small: !!m.small && !toJibo };
     // convert-file.cjs と同じく行単位で変換する(改行・空行はそのまま)
     const out = m.text.split("\n")
-      .map((line) => convertLine(line, tokenizer, !!m.odoriji && !toJibo, true, style))
+      .map((line) => m.modern ? SK.modern(line, tokenizer, { kanji: !!m.kanji }) : convertLine(line, tokenizer, !!m.odoriji && !toJibo, true, style))
       .join("\n");
     postMessage(toJibo ? { id: m.id, out, jibo: jibo(out, style.kyuji) } : { id: m.id, out });
   }).catch((err) => postMessage({ id: m.id, error: String(err && err.message || err) }));

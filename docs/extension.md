@@ -237,10 +237,12 @@ src/
     oldwords.js          戦後に書き換えた語を元に戻す
     oldwords-table.js  ★ その語の表(train/oldwords.py, 約 360 語)
     hentai.js            変体仮名を使う所を選ぶ
+    reverse.js           歴史的 → 現代(ウェブ版と convert-file.cjs だけ。拡張機能の配布物には入れない)
     stretch.js           勢いで伸ばした語(ちがーう・とーおるっ)を、伸ばす字を除いて読む
 data/wikt.json           dict.js の材料(tools_extract2.py の出力, 約3MB)
 data/words-fix.tsv       語の表(train/lexicon.py の出力)に重ねる直し 2,397 件
 data/kana-words.jsonl.gz 調整用の作品の漢字の語を仮名書きにした 3 万行と答え(train/eval-kana.cjs の試験)
+data/test-modern.tsv     歴史的 → 現代 の回帰テストの文
 data/test-words.json     回帰テストの語の一覧。data/test-model.* は大きいモデルの計算の試験用の小さいモデル
 docs/                    詳しい説明: engine.md(変換)・models.md(モデル)・extension.md(この文書)・evaluation.md(評価)・development.md(開発)
 aozora/                  評価用の並行コーパス(fetch-aozora-pairs.py で取得)
@@ -250,6 +252,8 @@ tools_extract2.py        Wiktextract の JSONL → data/wikt.json
 test-engine.cjs          回帰テスト(期待値つき)
 check-docs.cjs           文書どうしのリンクと、コードの注釈が指す節が、本当にあるかを確かめる(npm test)
 eval-aozora.cjs          並行コーパスで誤変換・変換漏れを数える
+eval-reverse.cjs         歴史的 → 現代 の誤りと漏れを数える
+align.cjs                新仮名版と旧仮名版を字ごとに整列する(上の二つが使う)
 measure.cjs              精度の数字をまとめて測る(npm run accuracy)
 browser-test/            本物の Firefox と Chrome で確かめる(npm run test:browser)。run.py が本体、browsers.py が操作、www/ が試験のページ
 convert-file.cjs         プレーンテキストの一括変換

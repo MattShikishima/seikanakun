@@ -15,16 +15,18 @@ const OPTS = [...SCOPE_KEYS, ...STYLE_KEYS, ...FREE_KEYS]; // 設定の名前と
 const worker = new Worker("web/worker.js" + VER);
 // 版数は拡張機能と同じ manifest.json から取る
 fetch("manifest.json").then((r) => r.json()).then((m) => { $("ver").textContent = "v" + m.version; }).catch(() => {});
-let seq = 0, note = ""; // note: 辞書が読めなかった時の注意書き(変換後も出しておく)
+let seq = 0, failed = false;
+// 辞書が読めなかった時の注意書き(変換後も出しておく)
+const note = () => !failed ? "" : "辞書を読み込めませんでした。" + (way() === "modern" ? "ゐ・ゑと旧字体だけを直します。" : "簡易変換（辞書の最長一致のみ）で動きます。");
 
 worker.onmessage = (e) => {
   const m = e.data;
   if ("ready" in m) { // 辞書の読み込みが済んだ(失敗時は簡易変換で動く)
     if (!m.ready) {
-      note = "辞書を読み込めませんでした。簡易変換（辞書の最長一致のみ）で動きます。";
+      failed = true;
       console.error("[正仮名くん]", m.error);
     }
-    status.textContent = note;
+    status.textContent = note();
     button.disabled = false;
     return;
   }
@@ -38,7 +40,7 @@ worker.onmessage = (e) => {
   font.one(output, m.out);                            // 字の出るフォントが無くても、写せるやうに字はそのまま出す
   output.value = m.jibo || m.out;
   read(m.out, m.jibo);
-  status.textContent = note;
+  status.textContent = note();
   button.disabled = false;
 };
 worker.onerror = (e) => {
@@ -65,9 +67,17 @@ function read(kana, kanji) {
   $("ruby").replaceChildren(...lines);
 }
 
+// 変換の向き。歴史的 → 現代 の時は、書き方の設定を隠し、漢字の欄だけを出す
+const WAYS = {
+  hist: { labels: ["現代仮名遣い", "歴史的仮名遣ひ"], lead: $("lead").textContent, sample: input.defaultValue },
+  modern: { labels: ["歴史的仮名遣ひ", "現代仮名遣い"], lead: "歴史的仮名遣ひの文を、今の仮名遣ひに直します。踊り字（こゝろ）と変体仮名も、普通の仮名にします。言葉と文法は変へません。", sample: "けふは良い天氣だつたので、友達と一緒に近くの川へ遊びに行つた。" }
+};
+const ways = [...document.querySelectorAll("input[name=way]")];
+const way = () => ways.find((w) => w.checked).value;
+
 function convert() {
-  const msg = { id: ++seq, text: input.value, hentaigana: style() };
-  for (const k of OPTS) msg[k] = $(k).checked;
+  const msg = way() === "modern" ? { id: ++seq, text: input.value, modern: true, kanji: $("newkanji").checked } : { id: ++seq, text: input.value, hentaigana: style() };
+  if (!msg.modern) for (const k of OPTS) msg[k] = $(k).checked;
   button.disabled = true;
   status.textContent = "変換中…";
   worker.postMessage(msg);
@@ -78,8 +88,14 @@ button.addEventListener("click", convert);
 const radios = [...document.querySelectorAll("input[name=preset]")];
 fillHentai($("hentaigana"), { jibo: JIBO });
 fillOptions();
+fillOptions({ newkanji: ["漢字も今の字にする", "國會→国会", "戦後に書き換へた語も、今の形にします（颱風→台風・聯合→連合）"] });
 const style = () => $("hentaigana").value;      // 変体仮名の書き方
 function show() {
+  const to = WAYS[way()];
+  $("tohist").hidden = way() === "modern"; $("tomodern").hidden = !$("tohist").hidden;
+  $("lead").textContent = to.lead;
+  ["inputlabel", "outputlabel"].forEach((x, i) => { $(x).textContent = to.labels[i]; });
+  if (Object.values(WAYS).some((w) => w !== to && w.sample === input.value)) input.value = to.sample;      // 例文のままなら、その向きの例文に(書いた文には触らない)
   const p = presetOf((k) => $(k).checked);
   for (const r of radios) r.checked = r.value === p;
   $("presethint").textContent = hintOf((k) => $(k).checked);
@@ -89,10 +105,14 @@ function show() {
 }
 // 設定を変えたら、変換済みか変換中の時だけ出力を作り直す
 function changed() { show(); if (seq || output.value) convert(); }
-for (const x of [...OPTS, "hentaigana"].map($)) x.addEventListener("change", changed);
+for (const x of [...OPTS, "hentaigana", "newkanji"].map($).concat(ways)) x.addEventListener("change", changed);
 for (const r of radios) r.addEventListener("change", () => {
   for (const k of STYLE_KEYS) $(k).checked = PRESETS[r.value].on.includes(k);
   changed();
 });
+if (location.hash === "#modern") ways[1].checked = true;      // README などから、向きを決めて開く
+// 向きを変えたら # も合わせる(読み直した時に、選んだ向きのまま開く)。開いてある頁の # を変えた時も、向きを変える
+for (const w of ways) w.addEventListener("change", () => history.replaceState(null, "", way() === "modern" ? "#modern" : location.pathname + location.search));
+addEventListener("hashchange", () => { if (location.hash === "#modern" && way() !== "modern") ways[1].click(); });
 show();
 window.addEventListener("pageshow", show);            // Chrome は、捨てたタブや「戻る」で、この後に欄の印を戻す
