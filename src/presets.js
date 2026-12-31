@@ -63,7 +63,7 @@ function fillHentai(select, extra = {}) {
 const hentaiOf = (v) => (v === true ? "meiji" : Object.hasOwn(HENTAI, v) ? v : "");      // true: 0.13 までの「助詞を変体仮名で書く」
 const CUSTOM_HINT = "自分で選んだ設定です";
 const PLAIN_HINT = "平仮名だけを直します（漢字と片仮名は今のまま）"; // hira だけが入つてゐる時。0.13 までの「仮名だけ」
-const NOTHING_HINT = "何も変へません";
+const NOTHING_HINT = "仮名遣ひも漢字も変へません";
 // 設定の効き目を見せる例文。どの設定を変へてもどこかが変はる(npm test が確かめる)
 const SAMPLE = "台風の夜、こうえんの木が倒れたことをラジオで聞き、いのうえさんはおもわず帰国し、いろいろ、ずいぶんしゃべった。";
 

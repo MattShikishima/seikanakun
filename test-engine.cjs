@@ -1692,7 +1692,7 @@ loadTokenizer(engine, async (err, tok) => {
     run("小さい仮名を使ふ: 合拗音", [["かいしゃへ行く。", "くゎいしゃへ行く。"], ["きゃっかん", "きゃくくゎん"], ["けんかはやめて", "けんくゎはやめて"], ["にっこう", "にっくゎう"], ["がんじつ", "ぐゎんじつ"], ["くわえる", "くはへる"], ["くわしい話", "くはしい話"], ["じゅうがつになった。", "じふぐゎつになった。"], ["きょうかいへ行く。", "けうくゎいへ行く。"], ["教会（きょうかい）で", "教會（けうくゎい）で"], ["よくわかる。", "よくわかる。"], ["早くわすれて、多くわるい。", "早くわすれて、多くわるい。"]], (s) => SK.convert(s, tok, false, true, { ...ALL, small: true }));
     run("小さい仮名を使ふ: 合拗音のルビ", [["会社《かいしゃ》", "くゎいしゃ"], ["観光《かんこう》", "くゎんくゎう"], ["国王《こくおう》", "こくわう"], ["正月《しょうがつ》", "しゃうぐゎつ"], ["皇后《こうごう》", "くゎうごう"], ["桑《くわ》", "くは"]], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, { small: true }); });
     run("小さい仮名を使ふ: 送り返された文", [["くゎいしゃへ行かう。", "くゎいしゃへ行かう。"], ["しゃうぐゎつのくゎいしゃ", "しゃうぐゎつのくゎいしゃ"], ["ぐゎんと当て、そう言った。", "ぐゎんと當て、さう言った。"], ["ぐゎらりと倒れたように思う。", "ぐゎらりと倒れたやうに思ふ。"], ["ぐゎしゃんと鳴ったように思う。", "ぐゎしゃんと鳴ったやうに思ふ。"], ["ぐゎつんと当たったようだ。", "ぐゎつんと當たったやうだ。"]], (s) => SK.convert(s, tok, false, true, { ...ALL, small: true }));
-    run("小さい仮名を使ふ: 踊り字", [["ひょろひょろの、ちょうちょうが飛んだ", "ひょろ〳〵の、てふ〳〵が飛んだ"], ["ねぇぇ、あぁぁ、くっつく、つっ立つ、いい", "ねぇぇ、あぁぁ、くっつく、つっ立つ、いゝ"]], (s) => SK.convert(s, tok, true, true, { ...ALL, small: true }));
+    run("小さい仮名を使ふ: 踊り字", [["ひょろひょろの、ちょうちょうが飛んだ", "ひょろ〳〵の、てふ〳〵が飛んだ"], ["ねぇぇ、あぁぁ、くっつく、つっ立つ、いい", "ねぇぇ、あぁぁ、くっつく、つっ立つ、いゝ"], ["「きゃははは！」", "「きゃはゝゝ！」"], ["「ぎゃはははは」と言う", "「ぎゃはゝゝゝ」と言ふ"], ["「きゃああああい」", "「きゃあゝゝゝい」"], ["「うおおおおおぉぉっ！」", "「うおゝゝゝゝぉぉっ！」"]], (s) => SK.convert(s, tok, true, true, { ...ALL, small: true }));
     run("小さい仮名を使ふ: 変体仮名は、小書きに戻した字には使わない", [["しゃべった", "𛁈ゃべっ𛁠"]], (s) => SK.convert(s, tok, false, true, { ...ALL, small: true, hentaigana: "edo" }));
     run("小さい仮名を使ふ: 辞書を読めない時", [["行った", "行った"]], (s) => SK.convert(s, null, false, true, { small: true }));
     run("小さい仮名を使ふ: ルビ", [["学校《がっこう》", "がくかう"], ["京《きょう》", "きゃう"], ["一緒《いっしょ》", "いっしょ"], ["喋《しゃ》", "しゃ"]], (s) => { const m = /^(.+)《(.+)》$/.exec(s); return SK.convertRuby(m[1], m[2], tok, false, true, { small: true }); });
@@ -1804,7 +1804,7 @@ loadTokenizer(engine, async (err, tok) => {
     ]) { n++; if (got !== want) fails.push(`[設定画面] ${name} が「${want}」でなく「${got}」`); }
     // どの設定の欄も、両方の画面にある。平仮名を変へない時に働かない欄と、書き方の説明
     for (const f of ["src/popup.html", "index.html"]) for (const k of KEYS) { n++; if (!read(f).includes(`<input type="checkbox" id="${k}"`)) fails.push(`[設定画面] ${f} に ${k} の欄が無い`); }
-    for (const [on, want, hint] of [[["hira"], "", "平仮名だけ"], [[], "model names sense small", "何も"], [["kata"], "model names sense", "自分で"], [["kyuji", "oldwords"], "model names sense small", "漢字だけ"], [["hira", "kata"], "", "仮名だけ"]]) {
+    for (const [on, want, hint] of [[["hira"], "", "平仮名だけ"], [[], "model names sense small", "仮名遣ひも漢字も"], [["kata"], "model names sense", "自分で"], [["kyuji", "oldwords"], "model names sense small", "漢字だけ"], [["hira", "kata"], "", "仮名だけ"]]) {
       n++; const get = (k) => on.includes(k), got = P.idle(get).join(" ");
       if (got !== want || !P.hintOf(get).startsWith(hint)) fails.push(`[設定画面] ${on} だけの時: ${got}・${P.hintOf(get)}`);
     }

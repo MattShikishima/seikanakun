@@ -100,10 +100,11 @@ globalThis.SK = globalThis.SK || {};
   //   ・い は 良い や語尾が続く所(いい|いい・広い|いい)が多いので、ひいいい のような時だけ。は は 母は・歯 と紛れるので、笑い声だけ
   //   ・も は すもももももも のように続く。つ は大書きにした っ(うわああっっ！)と見分けられない。んゝ と書いた本は見当たらない
   //   small(i): その字が小書き(あぁぁぁ)だったか。返り値: 字ごとの印(1 = 踊り字にする、2 = しない、0 = 語の切れ目に従う)
-  const NOT_JP = "(?![ぁ-ゖァ-ヺー一-鿿㐀-䶿])", LAUGH_HEAD = /(?:^|[^ぁ-ゖァ-ヺー一-鿿㐀-䶿])(?:[あいうえおわがきぎぐくげでどにぬむふ]|[きぎにひう]や|うひ|ふは)$/;
+  const NOT_JP = "(?![ぁ-ゖァ-ヺー一-鿿㐀-䶿])", LAUGH_HEAD = /(?:^|[^ぁ-ゖァ-ヺー一-鿿㐀-䶿])(?:[あいうえおわがきぎぐくげでどにぬむふ]|[きぎにひう][やゃ]|うひ|ふは)$/;
   const VOICE_END = new RegExp("^[っつんー]*" + NOT_JP), LAST_ONE = new RegExp("^[ぁ-ゖ][っつんー]*" + NOT_JP), OI = new RegExp("^い[っつー]*" + NOT_JP);
   const QUOTED = /^[っつ]?と(?:(?![ぁ-ゖ])|わら|さけ|つぶ|い[うふっつ])/, CALLED = /^[っつ]て(?![ぁ-ゖ])/;   // ままま|まって があるので、って は笑い声だけ
-  const VOWEL_ROW = { "あ": /[あかがさざただなはばぱまやらわ]/, "う": /[うくぐすずつづぬふぶぷむゆる]/, "え": /[えけげせぜてでねへべぺめれゑ]/, "お": /[おこごそぞとどのほぼぽもよろを]/ };
+  const VOWEL_ROW = { "あ": /[あぁかがさざただなはばぱまやゃらわ]/, "う": /[うぅくぐすずつづぬふぶぷむゆゅる]/, "え": /[えぇけげせぜてでねへべぺめれゑ]/, "お": /[おぉこごそぞとどのほぼぽもよょろを]/ };
+  const VOWEL_END = new RegExp("^[ぁぅぇぉ]+[っつんー]*" + NOT_JP);      // 小さい仮名を使う時の うおおおぉぉっ。使わない時は、ここまでに大きくなっている
   //   before・after: 同じ文の、隣のノードの字(彼|ははは の は は助詞)
   function voices(s, start, small, before, after) {
     const n = s.length, mark = new Uint8Array(n);
@@ -130,7 +131,7 @@ globalThis.SK = globalThis.SK || {};
       if (c === "は") continue;
       if (VOWEL_ROW[c]) {
         if (alone && len === 4 && (end || (kanji && c === "あ")) && !/^[っつー〜～！!]/.test(rest) && !small(i + 1)) { put(i + 1, j); mark[i + 2] = 2; }
-        else if ((end && len >= 3) || (quoted && len >= 4)) put(i + 1, j);
+        else if (((end || VOWEL_END.test(rest)) && len >= 3) || (quoted && len >= 4)) put(i + 1, j);
         else if (len >= 3 && VOWEL_ROW[c].test(prev) && LAST_ONE.test(rest)) put(i + 1, j);
         else if (c === "お" && alone && len >= 4 && OI.test(rest)) put(i + 1, j);
         else if (alone && kanji && len >= 3) { put(i + 1, j); if (c === "お") mark[j - 1] = 2; }
