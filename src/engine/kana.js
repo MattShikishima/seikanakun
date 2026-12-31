@@ -89,6 +89,7 @@ globalThis.SK = globalThis.SK || {};
   const isKata = (c) => c >= "ァ" && c <= "ヶ";
   const isKanjiCh = (c) => /[一-鿿㐀-䶿]/.test(c);
   const NUM = /[〇一二三四五六七八九十百千万0-9０-９]/;
+  const ELEVEN = /^(?:[年月日時歳才回番号個枚章条條頁巻冊円圓階組件位]|世紀|丁目|ページ|[ヶカか]月|分(?![けか])|人(?![にのを]))/;      // 一一(いちいち)ではなく、数の 11 と分かる後の字: 一一時・一一人
   // 同じ仮名の続く声。解析器は ふふふふ を ふ|ふふふ のようにでたらめに切るので、ここに並べた形だけは切れ目を見ない。
   // 古い本でも、笑い声は はゝゝゝゝ と続けて書く。ほかの形は、これまでどおり語の切れ目に従う。
   //     笑い声   句の頭から: ふゝ・はゝゝゝ・あはゝゝ・きやはゝゝ・ふゝゝと笑ふ。彼は|ははは の初めの は は助詞なので、その後から
@@ -199,7 +200,7 @@ globalThis.SK = globalThis.SK || {};
         // 語の頭から始まる二つ重ね(人人・軽軽しい・奇奇怪怪)か、1 字の語が 2 つ並ぶ所(一|一)
         const e = i + 1, whole = start(i - 1) || (c[i - 2] === "々" && free(i - 2, i)), one = start(i) && start(e);
         if (!whole || (start(i) && !one) || (!start(e) && !isHira(s[e]) && s[e] !== s[e + 1])) continue;
-        if (NUM.test(b) && !(b === "一" && !NUM.test(s[i - 2] || "") && !NUM.test(s[e] || "")) && !/^三三(九度|五五)/.test(s.slice(i - 1)) && !/三三五五$/.test(s.slice(0, e))) continue;
+        if (NUM.test(b) && !(b === "一" && !NUM.test(s[i - 2] || "") && !NUM.test(s[e] || "") && !ELEVEN.test(s.slice(e, e + 3)) && !/(?:第|昭和|大正|明治|平成|令和|午[前後]|約)$/.test(s.slice(0, i - 1))) && !/^三三(九度|五五)/.test(s.slice(i - 1)) && !/三三五五$/.test(s.slice(0, e))) continue;
         c[i] = "々";
       }
     }

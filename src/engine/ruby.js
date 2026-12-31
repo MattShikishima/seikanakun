@@ -187,12 +187,33 @@
     return h;
   };
 
+  // もう歴史的仮名の読みか(關係《くわんけい》・以上《いじやう》・病院《びやうゐん》): 親文字の歴史的な読みの一つと、字ごとに合う。旧仮名の本のルビを、もう一度変えないため
+  let done = null;
+  function already(base, reading) {
+    if (!T && !init()) return false;
+    if (!KANJI_ONLY.test(base) || !HIRA_ONLY.test(reading) || big(reading) !== reading) return false;
+    if (!done) {
+      done = { words: new Set(), shin: new Map() };
+      for (const [k, h] of T.words) done.words.add(k.slice(0, k.indexOf("\t") + 1) + h);
+      const one = Array.from((SK.KYUJI || {}).one || "");                          // 旧字体と今の字の組
+      for (let i = 0; i + 1 < one.length; i += 2) done.shin.set(one[i + 1], one[i]);
+    }
+    const cs = Array.from(base, (c) => done.shin.get(c) || c), w = cs.join("");
+    if (done.words.has(w + "\t" + reading)) return true;
+    const go = (k, at) => k === cs.length ? at === reading.length : (T.on.get(cs[k] === "々" && k ? cs[k - 1] : cs[k]) || []).some((r) => variants(r, k === 0, k === cs.length - 1).some(([form, v, soku]) => {
+      const c = cs[k] === "々" && k ? cs[k - 1] : cs[k], bh = T.jion.get(c + "\t" + r) || (fixed(r) ? big(r) : null);
+      return [T.jion.get(c + "\t" + form), bh && derive(bh, v, soku)].some((x) => x && reading.startsWith(x, at) && go(k + 1, at + x.length));
+    }));
+    return cs.length <= 6 && go(0, 0);
+  }
+
   // ルビの読み 1 つの変換。親文字で決まればそれを、決まらなければ読みだけを変換する(SK.convert)。
   //   style.hira が false なら読みの平仮名は変えず、style.small なら小さい仮名を使ふ(convert.js と同じ)
   SK.convertRuby = function (base, reading, tokenizer, useOdoriji, useFallback, style) {
     if (style && style.hira === false) return SK.convert(reading, tokenizer, useOdoriji, useFallback, style);
     const small = (s) => (style && style.small ? SK.smallKana(reading, s) : s);
-    const h = base ? SK.rubyHist(base, reading, style && style.common) : null;
+    const old = style && style.common; let h = base ? SK.rubyHist(base, reading, old, true) : null;
+    if (h === null && base) h = already(base, reading) ? reading : SK.rubyHist(base, reading, old);      // 會《くわい》 は、慈姑《くわい》 の綴り くわゐ にしない
     if (h !== null) return useOdoriji ? SK.odoriji(small(h), SK.repeatMarks(reading, small(h)), null, null, useOdoriji === "short") : small(h);
     // 漢字 1 字に付いた 2 字までの読み(愕《おど》く・困《こう》じる)は語の断片なので、読みだけでは変えない(おど → をど の誤りが多い)
     if (base && reading.length <= 2 && HIRA_ONLY.test(reading) && KANJI_ONLY.test(base) && Array.from(base).length === 1) return small(big(reading));
