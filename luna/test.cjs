@@ -222,7 +222,8 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     const used = process.cpuUsage(t0);
     check("名前の多い長い文も 1 秒以内", (used.user + used.system) / 1000 < 1000, true);
     // 伸ばした敬称の前の名前は残し、間投詞の後の語は名前と見ない
-    for (const [name, src] of [["かおり", "「かおりくーん、待って」"], ["かおり", "「かおりちゃーん！」"], ["しおり", "「しおりさーん」"], ["なおみ", "「なーおみ！」"], ["あおい", "「あーおい！」"], ["おはら", "「おーはらさん」"]]) { const out = conv(src, [{ name }]); check(`伸ばした敬称: ${src} → ${out}`, out.replace(/[ー〜]/g, "").includes(name), true); }
+    for (const [name, src] of [["かおり", "「かおりくーん、待って」"], ["かおり", "「かおりちゃーん！」"], ["しおり", "「しおりさーん」"], ["なおみ", "「なーおみ！」"], ["あおい", "「あーおい！」"], ["おはら", "「おーはらさん」"],
+      ["かおり", "「かーおーりーちゃーん！」"], ["かおり", "「かおりーちゃん、待って」"], ["かおり", "「かおりぃさん」"], ["しずか", "「しーずーかーさん！」"], ["とおる", "「とーおーるーくーん！」"], ["かおり", "「かーおーりーさまー！」"]]) { const out = conv(src, [{ name }]); check(`伸ばした敬称: ${src} → ${out}`, out.replace(/[ー〜]/g, "").includes(name), true); }
     for (const [name, src, want] of [["あおば", "「あーおばさん、いらっしゃい」", "「あーをばさん、いらつしやい」"], ["あそう", "「あーそうだな」", "「あーさうだな」"], ["さきょう", "「さーきょうも頑張ろう」", "「さーけふも頑張らう」"]]) check(`間投詞と語: ${src}`, conv(src, [{ name }]), want);
     // Shift-JIS に無くて新字体に戻した字には、変えた印を付けない
     { const marks = []; const out = convertLine("毎日歩いて帰ると、思\\C[2]い\\C[0]出した。", engine, { ...base, kyuji: true, oldwords: true, charset: "sjis" }, marks); check("戻した旧字体の印", [out, marks.some((m) => m.from === m.to || /[每步]/.test(m.to)), marks.some((m) => m.from === "帰る")], ["毎日歩いて歸ると、思\\C[2]ひ\\C[0]出した。", false, true]); }
