@@ -215,13 +215,14 @@ def since14(xpi):
     with zipfile.ZipFile(xpi) as z: return [int(x) for x in json.loads(z.read("manifest.json"))["version"].split(".")[:2]] >= [0, 14]
 
 
-# ---- 前の版の設定のままで更新した時(--old に、署名済みの 0.13.0 か 0.14.0)。前の書き方 → 更新の後の書き方・変体仮名・頁の字。0.14.0 からは、何も変はらない
+# ---- 前の版の設定のままで更新した時(--old に、署名済みの 0.13.0 から後の版)。前の書き方 → 更新の後の書き方・変体仮名・頁の字。0.14.0 からは、何も変はらない
 UPDATES14 = {"kana": ("kana", "", "今日は良い天気だつたので、友達と川へ行つた。"), "standard": ("standard", "", "今日は良い天氣だつたので、友達と川へ行つた。"), "prewar": ("prewar", "", "今日は良い天氣だつたので、友達と川へ行つた。"),
              "meiji": ("standard", "meiji", "今日\U0001B09E良い天氣だつたので、友達と川へ行つた。")}
 UPDATES = {"kana": ("", "", "今日は良い天気だつたので、友達と川へ行つた。"), "standard": ("kana", "", "今日は良い天気だつたので、友達と川へ行つた。"), "prewar": ("prewar", "", "今日は良い天氣だつたので、友達と川へ行つた。"),
            "meiji": ("prewar", "meiji", "今日\U0001B09E良い天氣だつたので、友達と川へ行つた。"), "hentaigana": ("kana", "meiji", "今日\U0001B09E良い天気だつたので、友達と川へ行つた。")}
 def update(b, url, out, ext, way, want):
-    P = b.popup(); b.ext(P, "document.getElementById('hentaigana').click()" if way == "hentaigana" else f"document.querySelector('input[value={way}]').click()"); time.sleep(.6); was = b.ext(P, "browser.storage.local.get(null)"); b.close_tab(P)
+    P = b.popup(); b.ext(P, "document.getElementById('hentaigana').click()" if way == "hentaigana" else f"(() => {{ const i = document.querySelector('input[value={way}]'), s = document.getElementById('hentaigana'); if (i) return i.click(); s.value = '{way}'; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()"); time.sleep(.6);      # 0.15.0 からは、変体仮名は選ぶ欄(select)
+    was = b.ext(P, "browser.storage.local.get(null)"); b.close_tab(P)
     b.install(ext); time.sleep(2); T = b.open(url + "page.html"); wait(lambda: text(b, T) == want[2], 10); P = b.popup(); v = lambda n: b.ext(P, f"(document.querySelector('select#{n}, input[name={n}]:checked') || {{}}).value || ''")
     out.ok(f"{way} からの更新", [v("preset"), v("hentaigana"), text(b, T)], list(want)); out.ok("  保存してある設定", b.ext(P, "browser.storage.local.get(null)"), was)
 
