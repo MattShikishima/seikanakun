@@ -1079,7 +1079,8 @@ globalThis.SK = globalThis.SK || {};
   // 旧仮名の引用・古文は kuromoji の解析が乱れ、変換すると崩れる。現代文にはまず現れない
   // 綴りを含む文(句点・改行で区切った単位)は、そのまま通す。
   // かう は、かうして・かういふ のような続きの時だけ目印にする(からかうしかない・からかういい機会 は今の文)。
-  const HIST_MARK = /ゐ[るたてまなられりつ]|ちゃうだい(?![たぶ])|(?<![ぁ-ゖ])ちゃうど|てんじゃう|(?:[ぁ-ゖ一-鿿](?!ゑ(?:びす|み)))ゑ|でせう|ませう|だらう(?!ま|れ|な|ご|だら|ち[にのはでがも]|がい[しをや薬]|る[させ]|しろ|け[たてるよ]|か[っんぶ]|とう)|[はがもで]あらう|たらう(?=[。、ねよ」]|と(?!う)|が(?!い)|か(?!が|れ|っ|ん|ぶ|り)|$)|やう(?:に|な(?![ぎじずづ]|され|り[声ごを]))|さう[しで]|(?<![一-鿿むたかつ])かう(?:し(?:[てた]|よう|ちや|ま[しすせ]|な[けさ])|い(?:ふ|ひ|は[れん]|つ[たてちと]))|[言云思]ふ|といふ|[言云思]ひ[まて]|(?<![一-鿿])[言云思]は[なれずぬ]|なほ(?:、|さら|さう)|まづ[、は第]|候ふ|(?<![補支供需配時日週月年有昇減俸恩女自発受初任薪])給[ふひ]|わづか/;
+  // くゎ・ぐゎ は、会社・正月・元日 などの続きの時だけ(ぐゎんと・ぐゎしゃん・ぐゎらり は今の文の音)。
+  const HIST_MARK = /ゐ[るたてまなられりつ]|ちゃうだい(?![たぶ])|くゎ(?:[いうじ]|ちゃう|つ(?!ん)|し(?!ゃ)|く(?![ゎっん])|ん(?![とっー、。！？!?…]|くゎん))|ぐゎ(?:う|[いつ](?!ん)|ん[じねぼ])|(?<![ぁ-ゖ])ちゃうど|てんじゃう|(?:[ぁ-ゖ一-鿿](?!ゑ(?:びす|み)))ゑ|でせう|ませう|だらう(?!ま|れ|な|ご|だら|ち[にのはでがも]|がい[しをや薬]|る[させ]|しろ|け[たてるよ]|か[っんぶ]|とう)|[はがもで]あらう|たらう(?=[。、ねよ」]|と(?!う)|が(?!い)|か(?!が|れ|っ|ん|ぶ|り)|$)|やう(?:に|な(?![ぎじずづ]|され|り[声ごを]))|さう[しで]|(?<![一-鿿むたかつ])かう(?:し(?:[てた]|よう|ちや|ま[しすせ]|な[けさ])|い(?:ふ|ひ|は[れん]|つ[たてちと]))|[言云思]ふ|といふ|[言云思]ひ[まて]|(?<![一-鿿])[言云思]は[なれずぬ]|なほ(?:、|さら|さう)|まづ[、は第]|候ふ|(?<![補支供需配時日週月年有昇減俸恩女自発受初任薪])給[ふひ]|わづか/;
   function historicalSpans(text) {
     if (!HIST_MARK.test(text)) return null;
     const spans = [];
@@ -1518,7 +1519,7 @@ globalThis.SK = globalThis.SK || {};
 
   // ---- 表記の好み(任意): 合略仮名 -----------------------------------------------------
   //   style = { ligature, hentaigana, model, sense, common, names, kyuji, kata, oldwords, hira, small }(model・sense・common・names はSK.analyze に渡すだけ。kyuji は旧字体への変換で kyuji.js が、kata は片仮名の変換で kata.js が、oldwords は戦前の表記の語で oldwords.js が、hentaigana は変体仮名で hentai.js が行う。
-  //   hira: false = 平仮名を変えない(SK.analyze の asIs。無ければ変える)、small: true = 小さい仮名を残す(smallBack))。語の特定に kuromoji の品詞を使い、迷ったら変えない。
+  //   hira: false = 平仮名を変えない(SK.analyze の asIs。無ければ変える)、small: true = 小さい仮名を使ふ(smallBack))。語の特定に kuromoji の品詞を使い、迷ったら変えない。
   //   既に歴史的仮名遣いの文(keep)には触らない(旧仮名の 言は|ば 等を助詞 は と誤解析するため)。
   //   合略仮名: 助詞 より → ゟ / 名詞 こと → 𛄣(U+1B123 HIRAGANA DIGRAPH KOTO, Unicode 18)
   const LIG_YORI = "ゟ", LIG_KOTO = "\u{1B123}";
@@ -1599,17 +1600,18 @@ globalThis.SK = globalThis.SK || {};
     return true;
   };
 
-  // 小さい仮名を残す(設定)。語ごとに、元の字と見くらべて小書きに戻す(kana.js の smallKana)。spanReplace でまとめて置き換へた語は、一つにして見る。
+  // 小さい仮名を使ふ(設定)。語ごとに、元の字と見くらべて小書きに戻す(kana.js の smallKana)。spanReplace でまとめて置き換へた語は、一つにして見る。
   // 規則も変体仮名の印も大書きの字を見るので、その後で呼ぶ。小書きに戻した字には、変体仮名を使はない
   function smallBack(text, pieces) {
-    if (!SK.SMALL_KANA.test(text)) return;
     const cont = (p) => !!p && p.span && !p.head && p.conv.length === (p.tail || 0);
     for (let i = 0, j; i < pieces.length; i = j + 1) {
       j = i;
       if (pieces[i].span) while (cont(pieces[j + 1]) && (j === i || !pieces[j].conv)) j++;
-      const src = text.slice(pieces[i].start, pieces[j].start + pieces[j].L);
-      if (!SK.SMALL_KANA.test(src)) continue;
-      const out = pieces.slice(i, j + 1).map((p) => p.conv).join(""), now = SK.smallKana(src, out);
+      // 合拗音の く と わ が、別の語に分かれてゐることがある(じゅう|がつ → じふぐ|わつ)
+      while (pieces[j + 1] && /[くぐ]$/.test(pieces[j].conv) && /^わ/.test(pieces[j + 1].conv)) { j++; if (pieces[j].span) while (cont(pieces[j + 1]) && !pieces[j].conv) j++; }
+      const src = text.slice(pieces[i].start, pieces[j].start + pieces[j].L), out = j === i ? pieces[i].conv : pieces.slice(i, j + 1).map((p) => p.conv).join("");
+      if (!SK.hasSmall(src, out)) continue;
+      const now = SK.smallKana(src, out);
       if (now === out) continue;
       let at = 0;
       for (const p of pieces.slice(i, j + 1)) {

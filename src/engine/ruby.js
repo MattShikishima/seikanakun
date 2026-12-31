@@ -55,7 +55,7 @@
     return h;
   }
 
-  // 設定「昔の本に多い綴りを優先する」(common-table.js): 随分 ずゐぶん・泥鰌 どぜう・途中 とちう。既定の綴りは今の国語辞典の歴史的仮名遣い
+  // 設定「辞書より昔の本に合はせる」(common-table.js): 随分 ずゐぶん・泥鰌 どぜう・途中 とちう。既定の綴りは今の国語辞典の歴史的仮名遣い
   let C = null;
   function common() {
     const src = SK.COMMON;
@@ -170,7 +170,7 @@
     return out;
   }
 
-  // 親文字 base・読み reading(平仮名)の歴史的仮名。決められなければ null。old: 昔の本に多い綴りを優先する(設定)
+  // 親文字 base・読み reading(平仮名)の歴史的仮名。決められなければ null。old: 辞書より昔の本に合はせる(設定)
   SK.rubyHist = function (base, reading, old, strict) {
     if (!T && !init()) return null;
     if (!base || !HIRA_ONLY.test(reading)) return null;
@@ -188,7 +188,7 @@
   };
 
   // ルビの読み 1 つの変換。親文字で決まればそれを、決まらなければ読みだけを変換する(SK.convert)。
-  //   style.hira が false なら読みの平仮名は変えず、style.small なら小さい仮名を残す(convert.js と同じ)
+  //   style.hira が false なら読みの平仮名は変えず、style.small なら小さい仮名を使ふ(convert.js と同じ)
   SK.convertRuby = function (base, reading, tokenizer, useOdoriji, useFallback, style) {
     if (style && style.hira === false) return SK.convert(reading, tokenizer, useOdoriji, useFallback, style);
     const small = (s) => (style && style.small ? SK.smallKana(reading, s) : s);

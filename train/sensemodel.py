@@ -136,7 +136,7 @@ def name_guard(V, words, ip):
     前者は敬称の前・姓の後ろで手を出さず(sense.js の nameish)、後者は使はない綴り(-)にする。
       words: {"語\\t読み": 綴り}(語の表) / ip: train/names.cjs --ipadic の出力
     名前にしか無い綴り = その綴りになる語が固有名詞だけのもの、IPADIC の人の名で同じ読みのふつうの語が無いもの、GIVEN の読み。
-    返り値: (読みの一覧, {(読み, 綴り)}, 固有名詞にしか無い読み = 「名前も変換する」を切つてあれば変へない)"""
+    返り値: (読みの一覧, {(読み, 綴り)}, 固有名詞にしか無い読み = 「仮名で書いた名前も直す」を切つてあれば変へない)"""
     W = collections.defaultdict(set); common = set(ip["common"])
     for k, h in words.items(): w, r = k.split("\t"); W[r, h].add(w)
     for r, ws in V["words"].items():
@@ -462,14 +462,14 @@ def export(args):
             blob += raw; blob += b"\0" * (-len(blob) % 4)
             del obj[k]
         obj["arrays"] = arrays
-        obj["note"] = "自動生成(train/sensemodel.py export)。仮名で書いた語を見分けるモデルの表と、重み(同じ名前の .bin)の目録。出典は NOTICE 参照"
+        obj["note"] = "自動生成(train/sensemodel.py export)。同じ読みの語を見分けるモデルの表と、重み(同じ名前の .bin)の目録。出典は NOTICE 参照"
         json.dump(obj, open(args[1] + ".json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
         open(args[1] + ".bin", "wb").write(bytes(blob))
         print(args[1] + ".json", os.path.getsize(args[1] + ".json"), "バイト ", args[1] + ".bin", len(blob), "バイト  読み", obj["readings"].count("\n") + 1)
         return
     with open(args[1], "w", encoding="utf-8") as f:
         f.write("// ★自動生成★ train/sensemodel.py export が作る。手で編集しない。\n")
-        f.write("// 仮名で書いた語を見分けるモデルの重み(sense.js が使う)。学習: 青空文庫の本文とウィキペディア日本語版の本文(NOTICE 参照)\n")
+        f.write("// 同じ読みの語を見分けるモデルの重み(sense.js が使う)。学習: 青空文庫の本文とウィキペディア日本語版の本文(NOTICE 参照)\n")
         f.write('"use strict";\n(globalThis.SK = globalThis.SK || {}).SENSE_MODEL = ' + json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(args[1], os.path.getsize(args[1]), "バイト  読み", obj["readings"].count("\n") + 1)
 

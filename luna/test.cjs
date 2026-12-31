@@ -227,7 +227,7 @@ const lostText = (src, out) => count(out, JP) < count(src, JP) - count(src, /デ
     // Shift-JIS に無くて新字体に戻した字には、変えた印を付けない
     { const marks = []; const out = convertLine("毎日歩いて帰ると、思\\C[2]い\\C[0]出した。", engine, { ...base, kyuji: true, oldwords: true, charset: "sjis" }, marks); check("戻した旧字体の印", [out, marks.some((m) => m.from === m.to || /[每步]/.test(m.to)), marks.some((m) => m.from === "帰る")], ["毎日歩いて歸ると、思\\C[2]ひ\\C[0]出した。", false, true]); }
     // 小さい仮名を残した自分の文が、サーバーを動かし直した後に送り返されても変えない
-    for (const s of ["「ちゃうだい！」", "ちゃうど良い。"]) check(`残した小さい仮名の文 ${s}`, createBridge(engine, { ...base, small: true }).convert(s, { game: "g" }), s);
+    for (const s of ["「ちゃうだい！」", "ちゃうど良い。", "くゎいしゃへ行かう。"]) check(`残した小さい仮名の文 ${s}`, createBridge(engine, { ...base, small: true }).convert(s, { game: "g" }), s);
     // 引数で決めた字の種類
     { const b = createBridge(engine, { ...base, kyuji: true, charset: "unicode" }); b.hello({ plugin: 5, game: "g", hooks: [["EDHS@1", 1]] }); const v = b.view(0); check("引数の字の種類", [v.forced, v.advice.some((a) => a.fix.includes("「自動」"))], [true, false]); }
     const why = [];

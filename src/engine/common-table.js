@@ -1,5 +1,5 @@
 // ★自動生成★ train/common.py が作る。手で編集しない。
-// 設定「昔の本に多い綴りを優先する」の表(ruby.js が使う)。青空文庫の旧仮名の作品のルビで多い綴り。語の一覧は ruby-table.js と同じ出典(CC BY-SA 4.0。NOTICE 参照)
+// 設定「辞書より昔の本に合はせる」の表(ruby.js が使う)。青空文庫の旧仮名の作品のルビで多い綴り。語の一覧は ruby-table.js と同じ出典(CC BY-SA 4.0。NOTICE 参照)
 "use strict";
 (globalThis.SK = globalThis.SK || {}).COMMON = {
   jion: "中\tちゅう\tちう\n中\tじゅう\tぢう\n仲\tちゅう\tちう\n忠\tちゅう\tちう\n注\tちゅう\tちう\n註\tちゅう\tちう\n虫\tちゅう\tちう\n衷\tちゅう\tちう\n重\tじゅう\tぢう\n充\tじゅう\tじう\n従\tじゅう\tじう\n銃\tじゅう\tじう\n窮\tきゅう\tきう\n宮\tきゅう\tきう\n竜\tりゅう\tりう\n乳\tにゅう\tにう\n衆\tしゅう\tしう\n水\tすい\tすゐ\n水\tずい\tずゐ\n推\tすい\tすゐ\n睡\tすい\tすゐ\n酔\tすい\tすゐ\n衰\tすい\tすゐ\n翠\tすい\tすゐ\n炊\tすい\tすゐ\n粋\tすい\tすゐ\n随\tずい\tずゐ\n髄\tずい\tずゐ\n追\tつい\tつゐ\n類\tるい\tるゐ\n累\tるい\tるゐ\n涙\tるい\tるゐ\n唯\tゆい\tゆゐ\n遺\tゆい\tゆゐ\n帽\tぼう\tばう\n暴\tぼう\tばう\n冒\tぼう\tばう\n乏\tぼう\tばふ\n宝\tほう\tはう\n報\tほう\tはう\n報\tぽう\tぱう\n褒\tほう\tはう\n毛\tもう\tまう\n耄\tもう\tまう\n捷\tしょう\tせふ\n踏\tとう\tたう",

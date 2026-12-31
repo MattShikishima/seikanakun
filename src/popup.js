@@ -8,6 +8,7 @@ const KEYS = [...SCOPE_KEYS, ...STYLE_KEYS, ...FREE_KEYS];
 const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, hira: true, small: false };
 const radios = [...document.querySelectorAll("input[name=preset]")];
 fillHentai($("hentaigana"));
+fillOptions();
 const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }));      // 変体仮名のフォント(signfont.js)
 const style = () => $("hentaigana").value;      // 変体仮名の書き方
 

@@ -85,6 +85,11 @@ function ruleNames() {
   return m ? new Function("return " + m[1])() : {};
 }
 
+// 設定の名前と説明は、拡張機能の画面と同じ一覧(src/presets.js)を使う
+function optionTexts() {
+  return new Function(fs.readFileSync(path.join(ROOT, "src/presets.js"), "utf8") + "\nreturn OPTIONS;")();
+}
+
 // ---- 変換と、その記録 --------------------------------------------------------------------
 function createBridge(engine, opts, store = openStore(null)) {
   const state = {
@@ -302,7 +307,7 @@ function createServer(engine, opts, { store } = {}) {
   const bridge = createBridge(engine, opts, store), token = crypto.randomBytes(18).toString("base64url");
   const pluginVersion = Number((/^VERSION = (\d+)$/m.exec(fs.readFileSync(path.join(__dirname, "selfbuild.py"), "utf8")) || [])[1]);
   const page = fs.readFileSync(path.join(__dirname, "page.html"), "utf8");
-  const facts = { version: engine.version, probe: PROBE, plugin: pluginVersion, rules: ruleNames(), token, data: bridge.store.dir };
+  const facts = { version: engine.version, probe: PROBE, plugin: pluginVersion, rules: ruleNames(), options: optionTexts(), token, data: bridge.store.dir };
 
   // maxHeaderSize: /xunity は文を番地に入れて送る(仮名 1 字が 9 バイト)
   const server = http.createServer({ maxHeaderSize: MAX_BODY }, (req, res) => {

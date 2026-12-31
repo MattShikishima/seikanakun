@@ -9,7 +9,7 @@ globalThis.SK = globalThis.SK || {};
   // --- 促音の大書き化 --------------------------------------------------------
   // 歴史的仮名遣い(伝統的正書法)では促音を大書きの「つ」で書く。
   // 例: 勝って → 勝つて  /  言って → 言つて
-  // 平仮名の「っ」だけを対象にする。片仮名は kata.js(設定「片仮名も変換する」)が扱う。
+  // 平仮名の「っ」だけを対象にする。片仮名は kata.js(設定「片仮名を戦前の書き方にする」)が扱う。
   //
   // 注意: 拗音(小書きの ゃゅょ)の展開は語源に依存する
   //   きょう → きやう / けふ / きよう …
@@ -30,28 +30,33 @@ globalThis.SK = globalThis.SK || {};
     return s.replace(/[ぁぃぅぇぉゃゅょゎっゕゖ]/g, (c) => SMALL_TO_FULL[c]);
   };
 
-  // --- 小さい仮名を残す(設定「小さい仮名を残す」) --------------------------------
+  // --- 小さい仮名を使ふ(設定「小さい仮名を使ふ」) --------------------------------
   // 変換はどの手順も大書きで進め、出来上がった字のうち、元の字の小書きにあたる所だけを小書きに戻す: とおって → とほつて → とほって・きょう(京) → きやう → きゃう・
-  // しょうがつ → しやうぐわつ → しゃうぐわつ・ニュース → ニユース → ニュース。綴りごと変はつて無くなつた小書き(きょう → けふ・がっこう → がくかう)は戻らない。
+  // しょうがつ → しやうぐわつ → しゃうぐゎつ・ニュース → ニユース → ニュース。綴りごと変はつて無くなつた小書き(きょう → けふ・がっこう → がくかう)は戻らない。
   //   src = 元の字、out = 変へた後の字(長さは違つてよい)。返り値は out と同じ長さ
   const BIG = new Map([...Object.entries(SMALL_TO_FULL), ..."ァアィイゥウェエォオッツャヤュユョヨヮワ".match(/../g).map((x) => [x[0], x[1]])]);
   const YAYUYO = new Map([..."やゃゆゅよょヤャユュヨョ".match(/../g).map((x) => [x[0], x[1]])]);      // 京 きょう → きやう のやうに、段が替はることがある
   SK.SMALL_KANA = /[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮ]/;
   const yayuyo = (a, b) => (/[ゃゅょ]/.test(a) && /[やゆよ]/.test(b)) || (/[ャュョ]/.test(a) && /[ヤユヨ]/.test(b));
   const back = (a, b) => (BIG.get(a) === b ? a : yayuyo(a, b) ? YAYUYO.get(b) : b);
+  // 合拗音(かいしゃ → くわいしや → くゎいしゃ・にっこう → につくわう → にっくゎう)は、元の文に小さい ゎ が無くても小さくする。読みやすくするための設定なので、しゃ・っ とそろへる
+  const KWA = /[くぐ]わ/;
+  SK.hasSmall = (src, out) => SK.SMALL_KANA.test(src) || (KWA.test(out) && /[かがこご]/.test(src));
   SK.smallKana = function (src, out) {
     const n = src.length, m = out.length;
-    if (!SK.SMALL_KANA.test(src) || src === out) return out;
+    if (src === out || !SK.hasSmall(src, out)) return out;
     if (n === m && [...src].every((c, i) => c === out[i] || BIG.get(c) === out[i])) return src.replace(/[^]/g, (c, i) => back(c, out[i]));
     if (n * m > 1e6) return out;
-    // 二つの字の並びを、一番安く合はせる(同じ字・大書きにしただけの字 0、ょ → や 0.5、違ふ字・足りない字・余る字 1)
+    // 二つの字の並びを、一番安く合はせる(同じ字・大書きにしただけの字 0、ょ → や と か → くわ 0.5、違ふ字・足りない字・余る字 1)
+    const kwa = (i, j) => j > 1 && out[j - 1] === "わ" && (out[j - 2] === "く" ? /[かこ]/ : out[j - 2] === "ぐ" ? /[がご]/ : /$^/).test(src[i - 1]);
     const w = m + 1, cost = new Float32Array((n + 1) * w), sub = (a, b) => (a === b || BIG.get(a) === b ? 0 : yayuyo(a, b) ? 0.5 : 1);
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++)
-      cost[i * w + j] = !i ? j : !j ? i : Math.min(cost[(i - 1) * w + j - 1] + sub(src[i - 1], out[j - 1]), cost[(i - 1) * w + j] + 1, cost[i * w + j - 1] + 1);
+      cost[i * w + j] = !i ? j : !j ? i : Math.min(cost[(i - 1) * w + j - 1] + sub(src[i - 1], out[j - 1]), cost[(i - 1) * w + j] + 1, cost[i * w + j - 1] + 1, kwa(i, j) ? cost[(i - 1) * w + j - 2] + 0.5 : Infinity);
     const c = out.split("");
     for (let i = n, j = m; i > 0 && j > 0;) {
       const now = cost[i * w + j];
-      if (now === cost[(i - 1) * w + j - 1] + sub(src[i - 1], out[j - 1])) { c[j - 1] = back(src[i - 1], out[j - 1]); i--; j--; }
+      if (kwa(i, j) && now === cost[(i - 1) * w + j - 2] + 0.5) { c[j - 1] = "ゎ"; i--; j -= 2; }
+      else if (now === cost[(i - 1) * w + j - 1] + sub(src[i - 1], out[j - 1])) { c[j - 1] = back(src[i - 1], out[j - 1]); i--; j--; }
       else if (now === cost[(i - 1) * w + j] + 1) i--; else j--;
     }
     return c.join("");
@@ -151,7 +156,7 @@ globalThis.SK = globalThis.SK || {};
       if (/[ぁぃぅぇぉ]/.test(src[i])) m[i] += 4;
       if (/[っゃゅょ]/.test(src[i])) m[i] += src[i] === "ょ" && /[やゃ]/.test(out[i]) ? 24 : 8;
     }
-    if (!src.includes("くわ")) for (const x of out.matchAll(/く(?=[くぐ]わ)/g)) m[x.index + 1] = 3;     // 合拗音の前(客観 きやくくわん): 本の読み仮名では くくわ 83・くゝわ 10
+    if (!src.includes("くわ")) for (const x of out.matchAll(/く(?=[くぐ][わゎ])/g)) m[x.index + 1] = 3;     // 合拗音の前(客観 きやくくわん): 本の読み仮名では くくわ 83・くゝわ 10
     return m;
   };
   SK.odoriji = function (s, cuts, map, around, short) {
@@ -182,7 +187,7 @@ globalThis.SK = globalThis.SK || {};
       const a = s[i - 1], b = s[i], k = cut(i);
       if (c[i] !== b || c[i - 1] === "〵" || c[i - 1] === "") continue;
       if (isHira(b)) {
-        if (/[ぁぃぅぇぉっゃゅょゎ]/.test(b)) continue;                                                // 小さい仮名を残す時の ねぇぇ・あぁぁ
+        if (/[ぁぃぅぇぉっゃゅょゎ]/.test(b)) continue;                                                // 小さい仮名を使ふ時の ねぇぇ・あぁぁ
         if (k === 3 || voice[i] === 2 || (k === 1 && !voice[i])) continue;
         if (a === b) c[i] = [...VOICE.values()].includes(b) ? "ゞ" : "ゝ";
         else if (k === 0 && VOICE.get(a) === b) c[i] = "ゞ";

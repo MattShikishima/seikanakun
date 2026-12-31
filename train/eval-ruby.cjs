@@ -18,7 +18,7 @@ loadTokenizer(engine, (err, tokenizer) => {
   if (err) throw err;
   const big = (s) => SK.fullSizeKana(s);
   const rows = fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => l.split("\t"));
-  // 設定「昔の本に多い綴りを優先する」
+  // 設定「辞書より昔の本に合はせる」
   const old = SK.COMMON ? { "親文字つき・昔の本に多い綴り": (b, r) => SK.convertRuby(b, r, tokenizer, false, true, { common: true }) } : {};
   const modes = { "読みだけ": (b, r) => SK.convert(r, tokenizer, false, true, {}), "親文字つき": (b, r) => SK.convertRuby ? SK.convertRuby(b, r, tokenizer, false, true, {}) : r, ...old };
   if (process.env.RUBY_TABLE_ONLY) modes["表だけ(決まらなければ変えない)"] = (b, r) => { const h = SK.rubyHist(b, r); return h === null ? r : h; };

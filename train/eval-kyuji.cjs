@@ -17,7 +17,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--top") opt.top = +args[++i];
   else if (a === "--kanji") opt.kanji = args[++i];
   else if (a === "--no-model") opt.noModel = true;
-  else if (a === "--era") opt.era = true;              // 昔の本に多い字体(設定「昔の本に多い綴りを優先する」)で測る
+  else if (a === "--era") opt.era = true;              // 昔の本に多い字体(設定「辞書より昔の本に合はせる」)で測る
   else if (a === "--table") opt.table = true;          // 表の字の食い違いも一覧に出す
   else opt.files.push(a);
 }

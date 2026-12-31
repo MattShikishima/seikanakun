@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""oldwords.py — 戦前の表記の語の表(src/engine/oldwords-table.js)を作る。設定「戦前の表記の語に戻す」が使う。
+"""oldwords.py — 戦前の表記の語の表(src/engine/oldwords-table.js)を作る。設定「戦後に書き換へた語を元に戻す」が使う。
 
   python3 train/oldwords.py ruby KAIKKI_JA.jsonl.gz RUBY_WORDS.json
       Wiktionary(kaikki.org の日本語の抽出)から、漢字だけの語(2〜4 字)の 1 字ずつの読みを取り出す。

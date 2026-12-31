@@ -44,13 +44,13 @@ function seikanaContent(framed, late) {
   let ligature = false; // 合略仮名(ゟ・𛄣 等)
   let hentaigana = ""; // 変体仮名の書き方("meiji"。"" は使はない。0.13 までの true は明治風)
   let kyuji = false; // 旧字体(國・學・辯)
-  let kata = true; // 片仮名も変換する(インターネツト・ラヂオ)
-  let oldwords = false; // 戦前の表記の語に戻す(颱風・綜合・改竄)
-  let sense = true;  // 仮名で書いた語を見分ける(こうえん → こうゑん / かうえん)
+  let kata = true; // 片仮名を戦前の書き方にする(インターネツト・ラヂオ)
+  let oldwords = false; // 戦後に書き換へた語を元に戻す(颱風・綜合・改竄)
+  let sense = true;  // 同じ読みの語を見分ける(こうえん → こうゑん / かうえん)
   let names = true; // 仮名で書いた名前も変える(ゐのうへ・かをり)
-  let common = false; // 昔の本に多い綴りを優先する(ずゐぶん・どぜう)
+  let common = false; // 辞書より昔の本に合はせる(ずゐぶん・どぜう)
   let hira = true; // 平仮名を歴史的仮名遣ひにする(切れば、漢字と片仮名だけ)
-  let small = false; // 小さい仮名を残す(とほって・ニュース)
+  let small = false; // 小さい仮名を使ふ(とほって・ニュース)
   // 保存の無い時の値。初めて入れた時は、background.js が「標準」を書く。ここを変へると、設定の画面を使つたことの無い人の頁が、更新しただけで変はる
   const DEFAULTS = { enabled: true, odoriji: false, model: true, ligature: false, hentaigana: "", kyuji: false, kata: true, oldwords: false, sense: true, common: false, names: true, hira: true, small: false, offSites: [] };
   async function loadSettings() {
@@ -738,7 +738,7 @@ function seikanaContent(framed, late) {
     // 外の頁に数える字が無い時(「日本語」とだけある英語の頁・「読み込み中です」)は、変換した跡とは見ない
     const all = count(/[っゃゅょつやゆよ]/g);
     if (font.has(s)) return true;                    // 変体仮名は、前の版の書いたもの
-    // 小さい仮名を残す設定と、平仮名を変へない設定では、変換した頁にも小さい仮名がある。見分けられないので、読み直すまで何もしない。
+    // 小さい仮名を使ふ設定と、平仮名を変へない設定では、変換した頁にも小さい仮名がある。見分けられないので、読み直すまで何もしない。
     // mixed: その設定を最後に使つてゐた時(popup.js)。それより前に開いた頁も同じ
     const { hira, small, mixed } = await browser.storage.local.get({ hira: true, small: false, mixed: 0 });
     if (small || !hira || performance.timeOrigin < mixed) return /[ぁ-ゖ一-鿿]/.test(s);

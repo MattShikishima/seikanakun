@@ -36,7 +36,7 @@
     if (!src) return null;
     const one = new Map();
     for (let i = 0; i + 1 < src.one.length; i += 2) one.set(src.one[i], src.one[i + 1]);
-    // 昔の本に多い字体(闘 → 鬪、並 はそのまま)。設定「昔の本に多い綴りを優先する」の時に one より先に見る
+    // 昔の本に多い字体(闘 → 鬪、並 はそのまま)。設定「辞書より昔の本に合はせる」の時に one より先に見る
     const era = new Map();
     for (let i = 0; i + 1 < (src.era || "").length; i += 2) era.set(src.era[i], src.era[i + 1]);
     // keep・fix の語: 先頭の字 → [語, 置き換える字("" = 語ごと変えない)] の一覧(長い語が先)

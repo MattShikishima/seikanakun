@@ -77,6 +77,7 @@ button.addEventListener("click", convert);
 // 今の設定に合わせて、組み合わせの印と説明を直す
 const radios = [...document.querySelectorAll("input[name=preset]")];
 fillHentai($("hentaigana"), { jibo: JIBO });
+fillOptions();
 const style = () => $("hentaigana").value;      // 変体仮名の書き方
 function show() {
   const p = presetOf((k) => $(k).checked);

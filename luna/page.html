@@ -22,7 +22,7 @@
   button, select, input[type=text], textarea { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; }
   button { border-color: var(--accent); color: var(--accent); cursor: pointer; } button[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); } button:disabled { opacity: .6; cursor: default; }
   select { background: var(--bg); } input { accent-color: var(--accent); } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .cols label:has(:disabled) { opacity: .5; }
+  .cols label:has(:disabled) { opacity: .5; } .cols .name { margin-right: 10px; } .cols .eg { color: var(--muted); font: 14px var(--text-font); white-space: nowrap; } .cols .desc { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; } .cols label { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
   #namebox { margin: 12px 0 0; } #namebox summary { cursor: pointer; } #namecount { margin-left: 10px; } #candidates button { padding: 0 8px; font-size: 13px; }
   #names { list-style: none; margin: 0; padding: 0; } #names li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 4px 0; } #names b { font: 18px/1.6 var(--text-font); min-width: 5em; }
@@ -44,7 +44,7 @@
   <section id="gamebox" hidden>
     <h2>ゲーム</h2>
     <p id="game"></p>
-    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">もう一度押すまで、ゲームの文が「<span id="probeline"></span>」になります（名前と、短い文や選択肢はそのままです）。出ない字や化ける字が一目で分かります。步 か 戾 が出なければ、下の「Shift-JIS に無い旧字体」を「使はない」に、〳〵 が出なければ「踊り字を使ふ」をオフに、歸 か 黑 が出なければ「漢字を旧字体にする」をオフにしてください（LunaTranslator の「ゲームフォントを変更」で、字の多いフォントを選んでも直ります）。</span></div>
+    <div class="row"><button id="probe" aria-pressed="false">試験の字を出す</button><span class="muted">もう一度押すまで、ゲームの文が「<span id="probeline"></span>」になります（名前と、短い文や選択肢はそのままです）。出ない字や化ける字が一目で分かります。步 か 戾 が出なければ、下の「Shift-JIS に無い旧字体」を「使はない」に、〳〵 が出なければ「繰り返しを踊り字で書く」をオフに、歸 か 黑 が出なければ「漢字を旧字体にする」をオフにしてください（LunaTranslator の「ゲームフォントを変更」で、字の多いフォントを選んでも直ります）。</span></div>
     <p class="muted" id="probenote" hidden>試験の後は、もう一度押して止め、ゲームを起動し直してください（試験の間に出た文は、それまで試験の字のままです）。</p>
     <details><summary>動く・動かないの表に足す行を作る</summary>
       <div class="cols" id="checks"></div>
@@ -81,9 +81,12 @@
 const FACTS = {{facts}};
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const LABELS = { hira: "平仮名を歴史的仮名遣ひにする", small: "小さい仮名を残す（とほって・ちゃうど）", kata: "片仮名も変換する", kyuji: "漢字を旧字体にする", charset: "Shift-JIS に無い旧字体（步・每・歷 など。このゲームだけ）", oldwords: "戦前の表記の語に戻す", common: "昔の本に多い綴りを優先する", odoriji: "踊り字を使ふ",
-  jibo: "平仮名を、もとの漢字（字母）で書く（和太之波。読み仮名は付きません）",
-  names: "名前も変換する", sense: "仮名で書いた語を見分ける", model: "前後の文から推定する" };
+// 欄の並び。名前・例・説明は拡張機能と同じ(src/presets.js の OPTIONS)。ここだけの設定は charset と jibo。登場人物の名前は、設定を切るのではなく、下の欄で残す
+FACTS.options.names[2] = "登場人物の名前を今の表記で残したい時は、これを切らずに、下の「このゲームの名前を残す」に足してください";
+// くの字点は Shift-JIS に無いので、そのゲームでは いろいろ のまま(luna/README.md の --odoriji)
+FACTS.options.odoriji = [FACTS.options.odoriji[0], "こころ→こゝろ", "いろ〳〵 のやうな長い踊り字は、Shift-JIS のゲームでは使ひません"];
+const LABELS = Object.fromEntries(["hira", "small", "kata", "kyuji", "charset", "oldwords", "common", "odoriji", "jibo", "names", "sense", "model"].map((k) => [k, FACTS.options[k] ||
+  { charset: ["Shift-JIS に無い旧字体", "步・每・歷", "このゲームだけの設定です。「自動」は、ゲームの文字コードから決めます"], jibo: ["平仮名を、もとの漢字で書く", "和太之波", "読み仮名は付きません"] }[k]]));
 let seen = 0, view = null, lines = [], open = null, dead = false;
 
 async function call(path, body) {
@@ -180,7 +183,8 @@ $("copy").addEventListener("click", async () => {
 });
 $("probe").addEventListener("click", () => change("probe", { value: !view.probe }));
 
-for (const [k, label] of Object.entries(LABELS)) {
+for (const [k, [name, eg, desc]] of Object.entries(LABELS)) {
+  const label = el("span", {}, el("span", { className: "name", textContent: name }), el("span", { className: "eg", textContent: eg }), desc && el("span", { className: "desc", textContent: desc }));
   if (k === "charset") {   // 自動: ゲームのフックが Unicode なら使ふ
     const pick = el("select", { id: "s-charset", title: "試験の字の 步 か 戾 が出ないゲームでは「使はない」にしてください" }, el("option", { value: "auto" }), el("option", { value: "unicode", textContent: "使ふ" }), el("option", { value: "sjis", textContent: "使はない" }));
     pick.addEventListener("change", () => { charsetShown = ""; change("set", { key: k, value: pick.value, game: view.game.id }); });

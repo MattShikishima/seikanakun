@@ -53,6 +53,8 @@
     legend { padding: 0; color: var(--muted); font-size: 11px; }
     fieldset label { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
     fieldset label:has(input:disabled) { opacity: .5; cursor: default; }
+    label:has(input:disabled) + .note { opacity: .5; }
+    .note samp { font: inherit; }
     .eg { margin-left: auto; color: var(--muted); font-size: 12px; font-family: var(--text-font); white-space: nowrap; }
     .note { margin: 0 0 2px 24px; color: var(--muted); font-size: 11px; }
   </style>
@@ -76,22 +78,22 @@
     <details id="more">
       <summary>詳しい設定</summary>
       <fieldset>
-        <legend>どの語まで直すか</legend>
-        <label><input type="checkbox" id="model"><span class="name">文脈から推定して補ふ</span><span class="eg">とほり・ゐる</span></label>
-        <label><input type="checkbox" id="names"><span class="name">名前も変換する</span><span class="eg">ゐのうへ・かをり</span></label>
-        <label><input type="checkbox" id="sense"><span class="name">仮名で書いた語を見分ける</span><span class="eg">こうえん→こうゑん</span></label>
-        <p class="note">前後の文から見分けます。誤りも少し増えます<br><a href="models.html" target="_blank" id="models">大きいモデルを追加…</a></p>
+        <legend>平仮名をどこまで直すか</legend>
+        <label><input type="checkbox" id="model"></label>
+        <label><input type="checkbox" id="names"></label>
+        <label><input type="checkbox" id="sense"></label>
+        <p class="note"><a href="models.html" target="_blank" id="models">大きいモデルを追加…</a></p>
       </fieldset>
       <fieldset>
-        <legend>書き方</legend>
-        <label><input type="checkbox" id="hira"><span class="name">平仮名を歴史的仮名遣ひにする</span><span class="eg">思ふ・さう</span></label>
-        <label><input type="checkbox" id="small"><span class="name">小さい仮名を残す</span><span class="eg">とほって</span></label>
-        <label><input type="checkbox" id="kata"><span class="name">片仮名も変換する</span><span class="eg">ラヂオ・ニユース</span></label>
-        <label><input type="checkbox" id="kyuji"><span class="name">漢字を旧字体にする</span><span class="eg">國・學・辯</span></label>
-        <label><input type="checkbox" id="oldwords"><span class="name">戦前の表記の語に戻す</span><span class="eg">颱風・綜合</span></label>
-        <label><input type="checkbox" id="common"><span class="name">昔の本に多い綴りを優先する</span><span class="eg">ずゐぶん</span></label>
-        <label><input type="checkbox" id="odoriji"><span class="name">踊り字を使ふ</span><span class="eg">いろ〳〵</span></label>
-        <label><input type="checkbox" id="ligature"><span class="name">合略仮名を使ふ</span><span class="eg">より→ゟ</span></label>
+        <legend>仮名と漢字の書き方</legend>
+        <label><input type="checkbox" id="hira"></label>
+        <label><input type="checkbox" id="small"></label>
+        <label><input type="checkbox" id="kata"></label>
+        <label><input type="checkbox" id="kyuji"></label>
+        <label><input type="checkbox" id="oldwords"></label>
+        <label><input type="checkbox" id="common"></label>
+        <label><input type="checkbox" id="odoriji"></label>
+        <label><input type="checkbox" id="ligature"></label>
       </fieldset>
     </details>
     </div>

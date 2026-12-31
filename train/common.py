@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""common.py — 設定「昔の本に多い綴りを優先する」の表(src/engine/common-table.js)を作る。
+"""common.py — 設定「辞書より昔の本に合はせる」の表(src/engine/common-table.js)を作る。
 
   python3 train/common.py WORDS.json src/engine/common-table.js
 
@@ -70,7 +70,7 @@ def main():
     js = lambda L: json.dumps("\n".join(L), ensure_ascii=False)
     open(sys.argv[2], "w", encoding="utf-8").write("\n".join([
         "// ★自動生成★ train/common.py が作る。手で編集しない。",
-        "// 設定「昔の本に多い綴りを優先する」の表(ruby.js が使う)。青空文庫の旧仮名の作品のルビで多い綴り。語の一覧は ruby-table.js と同じ出典(CC BY-SA 4.0。NOTICE 参照)",
+        "// 設定「辞書より昔の本に合はせる」の表(ruby.js が使う)。青空文庫の旧仮名の作品のルビで多い綴り。語の一覧は ruby-table.js と同じ出典(CC BY-SA 4.0。NOTICE 参照)",
         '"use strict";', "(globalThis.SK = globalThis.SK || {}).COMMON = {",
         "  jion: " + js(f"{k}\t{h}" for k, h in over.items()) + ",", "  words: " + js(f"{k}\t{h}" for k, h in extra.items()) + ",",
         "  stem: " + js([f"{term}\t{st}\t{sh}"]) + ",", "  kana: " + js(kana), "};", ""]))
