@@ -99,7 +99,7 @@ Planned: 0.17.0 only fewer wrong and missed conversions, from the misses the use
 - `explain.js` (highlight, card, 「違ふ」 notes) and `SK.explainRun` can show the checker's findings.
 - Old books and present-day writers often use other spellings than the dictionaries (README「表記の方針」), so the checker has to tell a variant from a mistake: 迷ったら変えない applies here as well.
 
-Known mistakes and misses that stay on purpose or are still open: 「いた！」 (居た, left alone because it can be a cry of pain), じしん (地震, 自信, 自身) and せいじ (政治, also a name) where the sentence does not decide, スイカズラ (スイカヅラ, should be スヒカヅラ: `kata-table.js` is made on the main PC), words read across a bare `<br>` (な / お母さん → なほ母さん; a fix must not harm hard-wrapped text), `GAPS` in `luna/vn-cases.cjs`. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
+Known mistakes and misses that stay on purpose or are still open: 「いた！」 (居た, left alone because it can be a cry of pain), じしん (地震, 自信, 自身) and せいじ (政治, also a name) where the sentence does not decide, words read across a bare `<br>` (な / お母さん → なほ母さん; a fix must not harm hard-wrapped text), `GAPS` in `luna/vn-cases.cjs`. Page cases that stay wrong: `KNOWN` in `browser-test/run.py`.
 
 ## Architecture
 

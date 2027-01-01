@@ -237,7 +237,7 @@ src/
     names.js             仮名で書いた名前の変換
     names-table.js     ★ どの漢字で書いても綴りの同じ名前の表(train/names.cjs, 約100KB)
     kata.js              片仮名の変換
-    kata-table.js      ★ ヂ・ヅ・ヰ・ヱ で書いた片仮名の語の表(train/katakana.py, 69 語)
+    kata-table.js      ★ ヂ・ヅ・ヰ・ヱ で書いた片仮名の語の表(train/katakana.py, 72 語)
     kyuji.js             旧字体への変換
     kyuji-table.js     ★ 旧字体の表(train/kyuji.py js, 約5KB)
     kyuji-model.js     ★ 弁・予・余 の分類器の重み(train/kanjimodel.py export, 約360KB)
