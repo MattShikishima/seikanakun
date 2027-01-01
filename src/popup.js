@@ -12,10 +12,12 @@ fillOptions();
 const font = seikanaFont(() => browser.runtime.sendMessage({ type: "font" }));      // 変体仮名のフォント(signfont.js)
 const style = () => $("hentaigana").value;      // 変体仮名の書き方
 
+let before = null;      // 保存してある hira と small。読み終はるまでは null(save)
 async function load() {
   $("sample").textContent = SAMPLE; // 背景が起きるまでの間は元の文を見せておく
   const r = await browser.storage.local.get(DEFAULTS);
   for (const k of ["enabled", ...KEYS]) $(k).checked = r[k];
+  before = { hira: r.hira, small: r.small };
   $("hentaigana").value = hentaiOf(r.hentaigana);
   show();
   // どの組み合はせとも違ふ時は、何が入つてゐるか分かるやうに開いておく
@@ -41,12 +43,14 @@ async function show() {
 }
 
 async function save() {
+  if (!before) return;      // 欄はまだ保存してある設定ではない。今保存すると、ほかの設定まで初めの値で上書きする(この後で load が欄を直す)
   show();
   const v = { hentaigana: style() };
   for (const k of ["enabled", ...KEYS]) v[k] = $(k).checked;
-  // 小さい仮名を残した頁と、平仮名を変へない頁は、字からは変換したと分からない。設定を戻した時を覚えておく(content.js の reinjected)
-  const old = await browser.storage.local.get({ hira: true, small: false });
-  if (old.small || !old.hira) v.mixed = Date.now();
+  // 小さい仮名を残した頁と、平仮名を変へない頁は、字からは変換したと分からない。設定を戻した時を覚えておく(content.js の reinjected)。
+  // 保存の前に storage を読まない: 返事を待つ間にこの窓が閉ぢると、選んだ設定が保存されない
+  if (before.small || !before.hira) v.mixed = Date.now();
+  before = { hira: v.hira, small: v.small };
   await browser.storage.local.set(v);
   await toTab({ type: "apply" });
 }
@@ -63,14 +67,14 @@ const MAIN = { frameId: 0 };
 async function loadSite() {
   const host = await toTab({ type: "site" }, MAIN);
   if (!host) return;
-  const { offSites } = await browser.storage.local.get({ offSites: [] });
+  let { offSites } = await browser.storage.local.get({ offSites: [] });
   $("siteoff").checked = offSites.includes(host);
   $("site").textContent = host;
   $("siterow").hidden = false;
   $("siteoff").addEventListener("change", async () => {
-    const r = await browser.storage.local.get({ offSites: [] });
-    const rest = r.offSites.filter((h) => h !== host);
-    await browser.storage.local.set({ offSites: $("siteoff").checked ? rest.concat(host) : rest });
+    const rest = offSites.filter((h) => h !== host);      // ここでも、保存の前に storage を読まない(save)
+    offSites = $("siteoff").checked ? rest.concat(host) : rest;
+    await browser.storage.local.set({ offSites });
     await toTab({ type: "apply" });
   });
 }

@@ -111,8 +111,8 @@ for (const r of radios) r.addEventListener("change", () => {
   changed();
 });
 if (location.hash === "#modern") ways[1].checked = true;      // README などから、向きを決めて開く
-// 向きを変えたら # も合わせる(読み直した時に、選んだ向きのまま開く)。開いてある頁の # を変えた時も、向きを変える
+// 向きを変えたら # も合わせる(読み直した時に、選んだ向きのまま開く)。開いてある頁の # を変えた時も、「戻る」で # が消えた時も、向きを合わせる
 for (const w of ways) w.addEventListener("change", () => history.replaceState(null, "", way() === "modern" ? "#modern" : location.pathname + location.search));
-addEventListener("hashchange", () => { if (location.hash === "#modern" && way() !== "modern") ways[1].click(); });
+addEventListener("hashchange", () => { const to = { "#modern": "modern", "": "hist" }[location.hash]; if (to && way() !== to) ways.find((w) => w.value === to).click(); });
 show();
 window.addEventListener("pageshow", show);            // Chrome は、捨てたタブや「戻る」で、この後に欄の印を戻す

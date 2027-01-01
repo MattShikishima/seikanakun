@@ -410,10 +410,12 @@ function seikanaContent(framed, late) {
   // その度に変換し直すと、一秒に何度も字がちらついて、記憶も使ひ続ける。それで、続けて戻された所(塊)は休ませて、頁のどこでも字が戻されなくなつてから、まとめて変換する。
   // 塊ごとに待つと、一つを戻した時の見回りで別の塊が戻され、互ひにいつまでも続く。書いた途端にまた戻された塊は、休みを倍にする(docs/extension.md「変えた字を戻し続けるページ」)
   const TIMES = new WeakMap();    // textNode → [続けて戻された回数, 前の時刻]。ノードを入れ替へて戻す頁では、新しいノードに引き継ぐ
-  const FIGHTS = new WeakMap();   // 塊 → { wait: 休む長さ, wrote: 休んだ後で書いた時刻, rest: 休んでゐるか, texts: 休ませてゐる字 }
+  // 塊 → { wait: 休む長さ, wrote: 休んだ後で書いた時刻, rest: 休んでゐるか, texts・nodes: 休ませてゐる字とノード,
+  //        seen: 前に戻されるか書き直された時刻, hold: 休みを延ばした時刻, run・slow: 一度の休みの間に、続けて・間を空けて書き直された回数, own: 頁が、こちらの書いた字と関はりなく書き直してゐる }
+  const FIGHTS = new WeakMap();
   const REST = new WeakMap();     // textNode → その塊の FIGHTS
   const tired = new Map();        // 休んでゐる塊 → FIGHTS
-  let stir = 0, nap = 0, fought = false;      // 最後に戻された時刻 / 時計 / この頁で休ませたことがあるか
+  let stir = 0, nap = 0, fought = false;      // 変へた字が最後に戻された時刻 / 時計 / この頁で休ませたことがあるか
   const resting = (nd) => { const f = REST.get(nd); return !!f && f.rest; };
   function undone(el, nodes) {
     const now = performance.now();
@@ -424,31 +426,57 @@ function seikanaContent(framed, late) {
     }
     if (!f) {
       if (most < (fought ? 2 : 5)) return;
-      FIGHTS.set(el, f = { wait: 3000, wrote: 0, rest: false, texts: new Set() }); fought = true;
-    } else if (!f.rest) f.wait = now - f.wrote < 500 ? Math.min(f.wait * 2, 1e9) : 3000;
-    f.rest = true; tired.set(el, f); stir = now;
-    for (const nd of nodes) { REST.set(nd, f); f.texts.add(nd.nodeValue); }
-    sleep();
+      FIGHTS.set(el, f = { wait: 3000, wrote: 0, rest: false, texts: new Set(), nodes: new Set(), own: false }); fought = true;
+    } else if (!f.rest) {
+      // 休みの間にも書き直してゐた頁は、時計で書き直してゐるだけなので、書いてすぐに戻されたのでなければ、休ませずに変換し直す
+      const lived = now - f.wrote;
+      if (f.own && lived >= 500 && most < 5) { for (const nd of nodes) REST.set(nd, f); return; }
+      f.wait = lived < 500 ? Math.min(f.wait * 2, 1e9) : lived < 3000 ? Math.max(f.wait, Math.min(f.wait * 2, 12000)) : 3000;
+    }
+    Object.assign(f, { rest: true, own: false, run: 0, slow: 0, seen: now, hold: now }); tired.set(el, f); stir = now;
+    lay(f, nodes); sleep();
   }
+  // 休んでゐる所を、頁が同じ字で書き直した。変へた字はもう無いので、その塊の休みだけを延ばし、ほかの塊は待たせない。
+  // 一度だけなら、戻した後で念の為にもう一度書いたのかも知れない。一度の休みの間に、間を空けて二度書き直したら、時計で書き直してゐると見て、もう延ばさない
+  function again(el, nodes) {
+    const f = FIGHTS.get(el), now = performance.now();
+    if (now - f.seen < 700) f.run++; else { f.run = 0; if (++f.slow > 1) f.own = true; }
+    if (!f.own || f.run > 3) f.hold = now;
+    f.seen = now; lay(f, nodes); sleep();
+  }
+  function lay(f, nodes) {
+    for (const nd of f.nodes) if (!nd.isConnected) f.nodes.delete(nd);      // 入れ替へて書き直す頁で、外れたノードを溜めない
+    for (const nd of nodes) {
+      REST.set(nd, f); f.texts.add(nd.nodeValue); f.nodes.add(nd);
+      if (f.texts.size > 50) f.texts.delete(f.texts.values().next().value);      // 字を変へながら書き続ける所で、溜めない
+      if (WRITTEN.has(nd) && ORIGINAL.get(nd) === nd.nodeValue) WRITTEN.set(nd, nd.nodeValue);      // 見えてゐるのは、もう元の字。次に同じ字を書かれても、変へた字を戻されたのではない
+    }
+  }
+  const due = (f) => Math.max(stir, f.hold) + f.wait;
   function sleep() {
     clearTimeout(nap);
-    if (tired.size) nap = setTimeout(wake, stir + Math.min(...Array.from(tired.values(), (f) => f.wait)) - performance.now());
+    if (tired.size) nap = setTimeout(wake, Math.min(...Array.from(tired.values(), due)) - performance.now());
   }
   function wake() {
-    const now = performance.now(), up = Array.from(tired).filter(([el, f]) => !el.isConnected || now - stir > f.wait - 5);
-    for (const [el, f] of up) { tired.delete(el); f.rest = false; f.texts.clear(); }
-    if (enabled) for (const [el] of up) if (el.isConnected) process(el);
+    const now = performance.now(), up = Array.from(tired).filter(([el, f]) => !el.isConnected || now > due(f) - 5), roots = new Set();
+    for (const [el, f] of up) {
+      tired.delete(el); f.rest = false; if (el.isConnected) roots.add(el);
+      for (const nd of f.nodes) if (nd.isConnected && !el.contains(nd)) roots.add(nearestBlock(nd));      // 休む間に、字だけがよその塊へ移された
+      f.texts.clear(); f.nodes.clear();
+    }
+    if (enabled) for (const el of roots) process(el);
     sleep();
   }
-  // 元の字に戻つた所(塊 → テキストノード)。ノードを入れ替へて戻す頁では、外れたノードの元の字と比べる。休ませてゐる所では、同じ字を書き直しただけでも、休みを延ばす
+  // 元の字に戻つた所(back: 塊 → テキストノード)と、休ませてゐる所で同じ字を書き直した所(same)。ノードを入れ替へて戻す頁では、外れたノードの元の字と比べる
   function restored(muts) {
-    const back = new Map(), gone = new Map(), put = (el, nd) => { if (!back.has(el)) back.set(el, new Set()); back.get(el).add(nd); };
+    const back = new Map(), same = new Map(), gone = new Map(), put = (to, el, nd) => { if (!to.has(el)) to.set(el, new Set()); to.get(el).add(nd); };
     const block = (el) => inline(el) ? nearestBlock(el) : el, rests = (el, s) => { const f = FIGHTS.get(el); return !!f && f.rest && f.texts.has(s); };
     const ours = (nd) => ORIGINAL.has(nd) && WRITTEN.has(nd) && WRITTEN.get(nd) !== ORIGINAL.get(nd);
     for (const m of muts) {
       if (m.type === "characterData") {
         const nd = m.target, s = nd.nodeValue;
-        if (s && nd.isConnected && ((ours(nd) && s === ORIGINAL.get(nd)) || rests(nearestBlock(nd), s))) put(nearestBlock(nd), nd);
+        if (!s || !nd.isConnected) continue;
+        if (ours(nd) && s === ORIGINAL.get(nd)) put(back, nearestBlock(nd), nd); else if (rests(nearestBlock(nd), s)) put(same, nearestBlock(nd), nd);
       } else for (const nd of texts(m.removedNodes || [])) if (ours(nd)) {
         if (!gone.has(m.target)) gone.set(m.target, new Map());
         const was = gone.get(m.target), s = ORIGINAL.get(nd), times = TIMES.get(nd) || [0, 0];
@@ -459,10 +487,12 @@ function seikanaContent(framed, late) {
       const el = block(m.target), was = gone.get(m.target);
       if (was || FIGHTS.has(el)) for (const nd of texts(m.addedNodes)) {
         const s = nd.nodeValue, times = was && was.get(s);
-        if (nd.isConnected && (times || rests(el, s))) { if (times) TIMES.set(nd, times); put(el, nd); }
+        if (!nd.isConnected) continue;
+        if (times) { TIMES.set(nd, times); put(back, el, nd); } else if (rests(el, s)) put(same, el, nd);
       }
     }
     for (const [el, nodes] of back) undone(el, nodes);
+    for (const [el, nodes] of same) if (!back.has(el)) again(el, nodes);
   }
   // ルビの読み(rt の中のテキストノード)の親文字。読みの歴史的仮名は親文字で決まる(学校《がっこう》→ がくかう)。
   //   <ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>          → 東京

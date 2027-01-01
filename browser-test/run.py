@@ -160,6 +160,9 @@ def basic(b, url, out, ext, old, old_ext):
     b.click(P, "siteoff"); out.ok("このサイトでは変換しない", until(ORIG), ORIG); b.page(A, "document.getElementById('n').firstChild.nodeValue = '残りは8個だった。'"); time.sleep(.5); out.ok("切つてゐる間の書き換へ", text(b, A, "n"), "残りは8個だった。")
     b.click(P, "siteoff"); out.ok("入れ直す", [until(CONV), text(b, A, "n")], [CONV, "残りは8個だつた。"])
     if not old_ext:
+        # 保存の前に storage を読むと、返事を待つ間に窓が閉ぢた時に、選んだ設定が失はれる(popup.js の save)。読んでも返事が来ないやうにして確かめる
+        b.ext(P, "(() => { browser.storage.local.get = () => new Promise(() => {}); return 1; })()"); pick("standard"); got = [until(K)]; b.click(P, "siteoff"); got.append(until(ORIG)); b.click(P, "siteoff"); got.append(until(K)); pick("kana"); got.append(until(CONV))
+        out.ok("storage の返事を待たずに保存する", got, [K, ORIG, K, CONV]); b.ext(P, "location.reload()"); time.sleep(1.2)
         pick("prewar"); out.ok("書き方: 戦前の本", [until(K), until("隨分ずゐぶん・泥鰌どぜう", "r")], [K, "隨分ずゐぶん・泥鰌どぜう"]); pick("standard"); out.ok("書き方: 標準", [until("隨分ずいぶん・泥鰌どぢやう", "r"), until(K)], ["隨分ずいぶん・泥鰌どぢやう", K])
         # 漢字だけ・小さい仮名を使ふ。「平仮名をどこまで直すか」の欄は、平仮名を変へない時は働かない
         KO, KM = ORIG.replace("気", "氣"), "ゐのうへさんは福島縣いはき市のをがは齒科へ行った。"; gray = lambda: b.ext(P, "[...document.querySelectorAll('input[type=checkbox]:disabled')].map((e) => e.id)")
@@ -207,6 +210,11 @@ def undo(b, url, out):
     N = b.open(url + "undo.html?now"); W = b.open(url + "undo.html?watch")      # W を最後に(前に)開く。後ろのタブでは、Firefox が頁の時計を一秒に一度まで遅らせる
     done = lambda: (lambda s: s["rows"] == 12 and not s["left"] and s["quiet"] > 5000)(state(W)); wait(done, 25, .5); s = state(W)
     out.ok("見回つて戻す頁: 終はりには変換した字で落ち着く", [s["rows"], s["left"], s["quiet"] > 5000], [12, 0, True]); out.ok("見回つて戻す頁: 戻された回数", s["most"] if s["most"] > 20 else "20 回まで", "20 回まで")
+    few = lambda n: "ほとんどいつも" if n >= 32 else f"{n} / 40"
+    for node, how in (("false", ""), ("true", "(nodeValue)")):
+        T = b.open(url + "undo.html?own"); converted(b, T); wait(lambda: b.page(T, "return hud.textContent !== SAY"), 5); r = b.page(T, f"return await own({node})")
+        out.ok("一秒ごとに同じ字を書き直す所" + how, few(r["beat"]), few(40)); out.ok("ほかの所が書き直され続けてゐる間の、二度書き直した所" + how, few(r["log"]), few(40)); out.ok("休む間によその塊へ移した字" + how, few(r["move"]), few(40))
+        out.ok("0.1 秒ごとに書き直す所は休ませておき、止まつたら変換する" + how, [r["hud"] if r["hud"] > 4 else "4 回まで", r["end"]], ["4 回まで", True])
     s = state(N); out.ok("すぐに戻す頁: 戻された回数", s["most"] if not 1 <= s["most"] <= 20 else "20 回まで", "20 回まで")
 
 
@@ -492,6 +500,7 @@ def web(b, url, out):
     H = "けふは學校《がくかう》で、いろ〳〵考へてゐた。\n\nニユースを聞く。"; way("modern"); put(T, H); M = "きょうは学校《がっこう》で、いろいろ考えていた。\n\nニュースを聞く。"; out.ok("歴史的 → 現代", conv(T, M), M)
     b.page(T, "newkanji.click()"); M = M.replace("学校", "學校"); wait(lambda: got(T) == M, 10); out.ok("漢字は元のまま", got(T), M); put(T, W); way("hist"); wait(lambda: got(T) == W, 10); out.ok("書いた文は向きを変へても残る", [b.page(T, "return input.value"), got(T), state(T)], [W, W, ["standard", "", True, True]]); b.close_tab(T)
     T = b.open(url + "root/index.html#modern"); ready(T); out.ok("#modern で開く", shown()[:5], [True, False, "歴史的仮名遣ひ", "現代仮名遣い", True]); way("hist"); b.page(T, "location.reload()"); time.sleep(2); ready(T); out.ok("向きを選び直して読み直した時", [b.page(T, "return location.hash"), shown()[0]], ["", False]); b.page(T, "location.hash = 'modern'"); wait(lambda: shown()[0], 5); out.ok("開いてある頁に #modern を付ける", shown()[:4], [True, False, "歴史的仮名遣ひ", "現代仮名遣い"]); b.nav(T, url + "blank.html"); time.sleep(1); b.back(T); time.sleep(1.5); ready(T); out.ok("戻つた時の向き", shown()[:5], [True, False, "歴史的仮名遣ひ", "現代仮名遣い", True]); b.close_tab(T)
+    T = opened(); way = lambda v: pick(T, "way", v); b.page(T, "location.hash = 'modern'"); wait(lambda: shown()[0], 5); b.page(T, "history.back()"); wait(lambda: shown()[1], 5); out.ok("「戻る」で #modern が消えた時", [b.page(T, "return location.hash"), shown()[:4]], ["", [False, True, "現代仮名遣い", "歴史的仮名遣ひ"]]); b.close_tab(T)
     # この頁でも拡張機能が働く時。設定の画面で変へても、出力欄の目印を取らない
     P = b.popup(); b.ext(P, "browser.storage.local.set({ offSites: [] }).then(() => 1)"); T = opened(); time.sleep(1.5); put(T, W); pick(T, "hentaigana", "meiji"); conv(T, V); time.sleep(1); b.close_tab(P); P = b.popup(); b.front(T); time.sleep(.5)
     for v in ("meiji", ""): b.ext(P, picked(v)); time.sleep(1.5); out.ok(f"設定の画面で「{v or '使はない'}」にした後の出力欄", [got(T), seen(T)], [V, True])
