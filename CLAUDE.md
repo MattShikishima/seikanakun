@@ -67,6 +67,17 @@ A fresh clone plus `npm install` (for web-ext) is enough for the rules, tables, 
 - Signing needs the AMO keys in `WEB_EXT_API_KEY` / `WEB_EXT_API_SECRET`; releases need `gh auth login`.
 - Not in the repository: the training data, trained PyTorch checkpoints and Python environments (`~/.cache/seikanakun` on the main PC, about 35 GB). Every generated file in the table below needs them, except `dict.js` (`node build-dict.cjs`), `names-table.js` (`node train/names.cjs`) and `lone-table.js` (`node train/lone.cjs`), so retrain on the main PC.
 
+### Cleaning up `~/.cache/seikanakun`
+
+Claude may delete past experiments, obsolete models and similar files there (intermediate output, old copies of the engine or the repository) without asking, if it is reasonably certain that they will not be of use again. This covers only that folder. When in doubt, ask.
+
+- "Reasonably certain" means checked, not guessed from a name or a date: look at what is inside, and search the scripts that stay and the notes for anything that still reads it. Save first what exists nowhere else (hand-made labels, reports, changes that are not in git).
+- Delete by an explicit list of paths. Afterwards tell the user what was deleted and how much space it freed, and update the notes.
+- **Always keep, unless the user says otherwise:**
+  - what training or testing a larger model needs: `venv-gpu`, the base models `exp11/models/{30m,70m,130m,310m}`, `exp11/models/b30-new2.pt`, `exp12/models`. The add-on can import such models, and larger ones are not ruled out.
+  - what running 古猶今 needs: `koyukon-v11`, `koyukon-hf`, `keep/koyukon-repo`, `keep/hiscmp`, `venv13`. New comparisons may follow.
+  - what the generated files below are made from, and the checkpoints of the shipped models.
+
 ## The next version (0.17.0), the last ones (0.16.0, 0.15.0) and the plan
 
 0.17.0 is being made on the branch `0.17.0-dev`; until the release, `manifest.json` and `index.html` stay at 0.16.0 and `CHANGELOG.md` has 「未公開（0.17.0）」. No new features, only fewer faults. What to keep in mind:
